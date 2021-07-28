@@ -207,6 +207,8 @@ deleteIncompleteGenerations[WolframModelEvolutionObject[data_]] := ModuleScope[
 
 (* Unknown property *)
 
+(* TODO: remove caller from everywhere if not needed *)
+
 propertyEvaluate[masterOptions___][
     obj_WolframModelEvolutionObject, property : Alternatives @@ Keys[$oldToNewPropertyNames], args___] :=
   propertyEvaluate[masterOptions][obj, $oldToNewPropertyNames[property], args];
