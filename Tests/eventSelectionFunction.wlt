@@ -147,7 +147,38 @@
                      "EventSelectionFunction" -> #],
         {{o1}, {o1, a1}, {o1, b1}, {a1, a2}, {a2, a3}, {a3, m1}, {b1, b2}, {b2, m1}, {m1, m2}, {a1}, {b1}, {a2}, {b2},
          {a3}, {m1}, {m1}, {m2}, {m2}, ##2}
-      ] & @@@ {{None, {m1, m1, m1}, {m1, m1, m1}, {m2, m2, m2}, {m2, m2, m2}}, {"MultiwaySpacelike"}}
+      ] & @@@ {{None, {m1, m1, m1}, {m1, m1, m1}, {m2, m2, m2}, {m2, m2, m2}}, {"MultiwaySpacelike"}},
+
+      (* final-state step limits are not supported for multiway systems *)
+      testUnevaluated[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, <|#1 -> 10|>, "EventSelectionFunction" -> #2],
+        {WolframModel::multiwayFinalStepLimit}
+      ] & @@@ Tuples[{{"MaxVertices", "MaxVertexDegree", "MaxEdges"}, {None, "MultiwaySpacelike"}}],
+
+      VerificationTest[
+        ToString[StringForm[General::multiwayFinalStepLimit, "number of edges"]],
+        "The limit for the number of edges is not supported for multiway systems."
+      ],
+
+      (* but they are supported if there is only one history *)
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}},
+                     {{1, 2}},
+                     <|"MaxEdges" -> 10, "MaxDestroyerEvents" -> 1|>,
+                     {"EventsCount", "TerminationReason"},
+                     "EventSelectionFunction" -> #],
+        {9, "MaxEdges"}
+      ] & /@ {"GlobalSpacelike", None, "MultiwaySpacelike"},
+
+      (* automatic steps do not limit the number of edges in multiway systems *)
+      VerificationTest[
+        WolframModel[{{1, 2}, {2, 3}} -> {{1, 3}},
+                     {{1, 2}, {2, 3}, {2, 4}},
+                     Automatic,
+                     "AllEventsList",
+                     "EventSelectionFunction" -> #],
+        {{1, {1, 2} -> {4}}, {1, {1, 3} -> {5}}}
+      ] & /@ {None, "MultiwaySpacelike"}
     }
   |>
 |>
