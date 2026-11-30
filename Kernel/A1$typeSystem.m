@@ -280,6 +280,8 @@ initializeTypeSystem[] := (
    it defines first search for the best path to compute a property and then evaluate the corresponding property
    implementation/translation functions. *)
 
+declareMessage[General::unknownType, "The type `type` of the object in `expr` is not known to the type system."];
+
 declareMessage[General::noPropertyPath, "Cannot compute the property `property` for type `type` in `expr`."];
 
 (* invalidPropertyArgumentCount message is not thrown here, but is defined here because it needs to be intercepted in
@@ -334,7 +336,7 @@ defineDownValuesForProperty[publicProperty_] := (
     If[path === {},
       throw[Failure["noPropertyPath", <|"type" -> fromType, "property" -> publicProperty|>]];
     ];
-    expectedTypeObject = typeConvert[path[[-2, 1]]][object];
+    expectedTypeObject = typeConvert[path[[-2]]][object];
     propertyFunction = $propertyEvaluationFunctions[DirectedEdge[path[[-2]], path[[-1]]]];
     propertyFunction[args][expectedTypeObject]
   ];

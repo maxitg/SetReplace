@@ -921,6 +921,11 @@ evolutionDataQ[2, data_Association] :=
 
 evolutionDataQ[___] := False;
 
+(* Type system *)
+
+objectType[WolframModelEvolutionObject[data_ ? evolutionDataQ]] :=
+  SetReplaceType[WolframModelEvolutionObject, Lookup[data, $version, 1]];
+
 WolframModelEvolutionObject::migrationInputOrdering =
   "Migrating the evolution object from version 1. The ordering of event inputs may be incorrect.";
 

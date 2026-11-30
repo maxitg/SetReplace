@@ -185,7 +185,7 @@ defineGeneratorImplementation[generator_] := With[{packageScopeGenerator = $gene
       ];
     ];
     If[!MatchQ[init, Lookup[$systemInitPatterns, Head[system]]],
-      throw[Failure["argNotInit", <|"arg" -> arg, "pattern" -> $systemInitPatterns[Head[system]]|>]]
+      throw[Failure["argNotInit", <|"arg" -> init, "pattern" -> $systemInitPatterns[Head[system]]|>]]
     ];
     checkSystemGeneratorCompatibility[Head[system], generator];
     $generatorProperties[generator] @

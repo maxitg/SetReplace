@@ -311,6 +311,20 @@
         2
       ] & /@ {"LowLevel", "Symbolic"},
 
+      (* Type system *)
+
+      VerificationTest[
+        SetReplaceObjectType @ WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, 1, Method -> #],
+        SetReplaceType[WolframModelEvolutionObject, 2]
+      ] & /@ {"LowLevel", "Symbolic"},
+
+      VerificationTest[SetReplaceObjectQ @ WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, 1]],
+
+      VerificationTest[
+        SetReplaceTypeConvert[WolframModelEvolutionObject] @ WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, 1],
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, 1]
+      ],
+
       (* Rules *)
 
       VerificationTest[

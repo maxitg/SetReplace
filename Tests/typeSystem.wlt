@@ -81,6 +81,10 @@
       declareTypeTranslation[#[[2, 1]] &, SetReplaceType["Versioned", 2], "String"];
       declareTypeTranslation[versionedObject[1, #] &, "String", SetReplaceType["Versioned", 1]];
 
+      (* The property is only implemented for the older version. *)
+      declareRawProperty[versionedObjectPayload, SetReplaceType["Versioned", 1], payload];
+      versionedObjectPayload[][versionedObject[1, x_]] := x;
+
       originalTypes = $SetReplaceTypes;
       originalProperties = $SetReplaceProperties;
 
@@ -101,7 +105,7 @@
         Sort @ Join[originalTypes,
                     SetReplaceType /@ {"String", "Expression", "HalfInteger", "EvenInteger", "Real"},
                     SetReplaceType["Versioned", #] & /@ {1, 2}]],
-      VerificationTest[$SetReplaceProperties, Sort @ Join[originalProperties, {description, multipliedHalf}]],
+      VerificationTest[$SetReplaceProperties, Sort @ Join[originalProperties, {description, multipliedHalf, payload}]],
 
       VerificationTest[GraphQ @ $SetReplaceTypeGraph],
       VerificationTest[ContainsOnly[Head /@ VertexList[$SetReplaceTypeGraph],
@@ -169,6 +173,7 @@
       testUnevaluated[multipliedHalf[x] @ halfInteger[3], multipliedHalf::nonIntegerFactor],
       testUnevaluated[multipliedHalf @ cookie, {}], (* should not throw a message because it might be an operator *)
       testUnevaluated[description @ cookie, {}],
+      testUnevaluated[description @ unknownObject[4], description::unknownType],
 
       (* Versions *)
       VerificationTest[
@@ -177,7 +182,12 @@
                        SetReplaceType["Versioned", 1]],
       VerificationTest[
         SetReplaceTypeConvert[SetReplaceType["String"]] @ SetReplaceTypeConvert[SetReplaceType["Versioned", 1]] @ "abc",
-        "abc"]
+        "abc"],
+
+      (* Properties of older versions receive objects of that version *)
+      VerificationTest[payload @ versionedObject[1, "abc"], "abc"],
+      VerificationTest[payload @ versionedObject[2, {"abc"}], "abc"],
+      VerificationTest[payload @ "abc", "abc"]
     }
   |>
 |>

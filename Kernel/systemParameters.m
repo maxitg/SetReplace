@@ -8,7 +8,7 @@ PackageExport["MinEventInputs"]
 PackageExport["MaxEventInputs"]
 PackageExport["MaxEvents"]
 
-declareSystemParameter[#, #2, _ ? (GreaterEqualThan[0]), #3] & @@@ {
+declareSystemParameter[#, #2, Infinity | (_Integer ? NonNegative), #3] & @@@ {
   {MaxGeneration,
    Infinity,
    "is an event-selection parameter specifying the maximum generation of created tokens.\n" <>
@@ -27,5 +27,5 @@ declareSystemParameter[#, #2, _ ? (GreaterEqualThan[0]), #3] & @@@ {
 declareSystemParameter[
   MaxEvents,
   Infinity,
-  _ ? (GreaterEqualThan[0]),
+  Infinity | (_Integer ? NonNegative),
   "is a stopping-condition parameter that stops evaluation after a specified number of events."];

@@ -18,12 +18,13 @@
 
       (* Init *)
       testUnevaluated[
-        GenerateMultihistory[MultisetSubstitutionSystem[{1} -> {2}]][1], {GenerateMultihistory::argNotInit}],
+        GenerateMultihistory[MultisetSubstitutionSystem[{1} -> {2}]][1],
+        {HoldForm[Message[GenerateMultihistory::argNotInit, 1, _, Verbatim[_List]]]}],
 
       (* Parameters *)
-      testUnevaluated[GenerateMultihistory[MultisetSubstitutionSystem[{1} -> {2}], # -> -1] @ {1},
-                      {GenerateMultihistory::invalidParameter}] & /@
-        {MaxGeneration, MaxDestroyerEvents, MinEventInputs, MaxEventInputs, MaxEvents}
+      testUnevaluated[GenerateMultihistory[MultisetSubstitutionSystem[{1} -> {2}], #1 -> #2] @ {1},
+                      {GenerateMultihistory::invalidParameter}] & @@@
+        Tuples[{{MaxGeneration, MaxDestroyerEvents, MinEventInputs, MaxEventInputs, MaxEvents}, {-1, 2., 3 / 2}}]
     }
   |>,
   "Multiset System Rules" -> <|
