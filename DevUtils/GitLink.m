@@ -44,7 +44,8 @@ GitSHAWithDirtyStar[repositoryDirectory_] /; TrueQ[$GitLinkAvailableQ] := Module
 
 GitSHAWithDirtyStar[repositoryDirectory_] /; !TrueQ[$GitLinkAvailableQ] := ModuleScope[
   sha = runGit[repositoryDirectory, "rev-parse", "HEAD"];
-  status = runGit[repositoryDirectory, "status", "--porcelain"];
+  (* GitLink counts untracked files whatever status.showUntrackedFiles is set to *)
+  status = runGit[repositoryDirectory, "status", "--porcelain", "--untracked-files=normal"];
   Which[
     !StringQ[sha] || !StringQ[status], Missing["NotAvailable"],
     status === "", sha,
@@ -86,7 +87,10 @@ CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] /; TrueQ[$GitLi
 CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] /; !TrueQ[$GitLinkAvailableQ] := ModuleScope[
   versionInformation = Import[FileNameJoin[{repositoryDirectory, "scripts", "version.wl"}]];
   mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", masterBranch];
-  commitCount =
-    runGit[repositoryDirectory, "rev-list", "--count", versionInformation["Checkpoint"] <> ".." <> mergeBase];
-  Max[0, FromDigits[commitCount] - 1]
+  commitCount = If[StringQ[mergeBase],
+    runGit[repositoryDirectory, "rev-list", "--count", versionInformation["Checkpoint"] <> ".." <> mergeBase]
+  ,
+    $Failed
+  ];
+  If[StringQ[commitCount], Max[0, FromDigits[commitCount] - 1], Missing["NotAvailable"]]
 ];
