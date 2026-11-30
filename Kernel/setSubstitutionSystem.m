@@ -253,21 +253,27 @@ simpleRuleQ[rule_] := inertConditionSimpleRuleQ[rule /. Condition -> inertCondit
 (* Left-hand side of the rule must refer either to specific atoms, *)
 atomPatternQ[pattern_ ? AtomQ] := True;
 
-(* or to patterns referring to one atom at-a-time. *)
-atomPatternQ[pattern_Pattern ? (AtomQ[#[[1]]] && #[[2]] === Blank[] &)] := True;
+(* or to patterns referring to one atom at-a-time. Pattern names are not evaluated, as they might have global values. *)
+atomPatternQ[Verbatim[Pattern][_Symbol, Verbatim[Blank][]]] := True;
 
 atomPatternQ[_] := False;
+
+(* Right-hand side elements must be atoms before evaluation. AtomQ would evaluate them, which can have side effects
+   (e.g., assignments in Module[{x = 1}, ...]), and would accept expressions such as ToString[x] or Unique[] that only
+   evaluate to atoms. *)
+SetAttributes[unevaluatedAtomQ, HoldAllComplete];
+unevaluatedAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 
 inertConditionSimpleRuleQ[
     (* empty expressions/subsets are not supported in the input, conditions are not supported *)
     inertCondition[left : {{__ ? atomPatternQ}..}, True]
-    :> right : Module[{___ ? AtomQ} (* newly created atoms *), {{___ ? AtomQ}...}]] := Module[{p},
+    :> right : Module[{___ ? unevaluatedAtomQ} (* newly created atoms *), {{___ ? unevaluatedAtomQ}...}]] := Module[{p},
   ConnectedGraphQ @ Graph[
     Flatten[Apply[
         UndirectedEdge,
         (Partition[#, 2, 1] & /@ (Append[#, #[[1]]] &) /@ left),
         {2}]]
-      /. x_Pattern :> p[x[[1]]]]
+      /. Verbatim[Pattern][name_, _] :> p[Hold[name]]]
 ];
 
 inertConditionSimpleRuleQ[___] := False;

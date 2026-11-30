@@ -86,12 +86,18 @@ ruleAtoms[left_ :> right_] := ModuleScope[
   rightAtoms = Complement[
     Union @ Catenate @ Map[Hold, Hold[right], {4}][[1, 2]],
     Join[patternSymbols, createdAtoms]];
-  (* {global, local} *)
-  {Union @ Join[Hold /@ leftAtoms, rightAtoms],
-    Union @ Join[patternSymbols, createdAtoms]}
+  (* Global atoms on the right-hand side (e.g., symbols with values) are evaluated once, so that they refer to the same
+     vertices as the evaluated atoms in the set and on the left-hand side. *)
+  rightAtomValues = AssociationMap[heldEvaluate, rightAtoms];
+  (* {global, local, values of global right-hand side atoms} *)
+  {Union @ Join[Hold /@ leftAtoms, Values[rightAtomValues]],
+    Union @ Join[patternSymbols, createdAtoms],
+    rightAtomValues}
 ];
 
-ruleAtomsToIndices[left_ :> right_, globalIndex_, localIndex_] := ModuleScope[
+heldEvaluate[Hold[x_]] := With[{value = x}, Hold[value]];
+
+ruleAtomsToIndices[left_ :> right_, globalIndex_, localIndex_, rightAtomValues_] := ModuleScope[
   newLeft = Replace[
     left[[1]],
     {x_ ? AtomQ :> globalIndex[Hold[x]],
@@ -99,7 +105,7 @@ ruleAtomsToIndices[left_ :> right_, globalIndex_, localIndex_] := ModuleScope[
     {2}];
   newRight = Replace[
     Map[Hold, Hold[right], {4}][[1, 2]],
-    x_ :> Lookup[localIndex, x, globalIndex[x]],
+    x_ :> Lookup[localIndex, x, globalIndex[rightAtomValues[x]]],
     {2}];
   newLeft -> newRight
 ];
@@ -162,7 +168,8 @@ setSubstitutionSystem$cpp[
     ruleAtomsToIndices[
       canonicalRules[[K]],
       globalIndex,
-      localIndices[[K]]],
+      localIndices[[K]],
+      atomsInRules[[K, 3]]],
     {K, Length[canonicalRules]}];
   setHandle = CreateManagedLibraryExpression["SetReplace", managedSet];
   setID = ManagedLibraryExpressionID[setHandle, "SetReplace"];
