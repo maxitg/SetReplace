@@ -270,7 +270,8 @@ renameRuleInputs[patternRules_] := Catch[Module[{pattern, inputAtoms, newInputAt
         ,
           With[{originalP = p /. pattern -> Pattern}, Message[Pattern::patvar, originalP]]; Throw[$Failed]
         ],
-        All]
+        All,
+        Heads -> True]
     ,
       {RuleDelayed::rhs}
     ]];

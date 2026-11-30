@@ -29,6 +29,23 @@
         SameTest -> MatchQ
       ],
 
+      (** Pattern names in heads **)
+      VerificationTest[
+        SetReplace[{3}, {{op_[a_, b_]} :> {a + b}, {x_Integer} :> {op[x, x]}}, Method -> "Symbolic"],
+        {op[3, 3]}
+      ],
+
+      VerificationTest[
+        SetReplace[{5}, {{(p : f | g)[u_]} :> {u}, {5} :> {p}}, Method -> "Symbolic"],
+        {p}
+      ],
+
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{{h_[u_]}} :> {{u}}, {{5}} :> {{h, 1}}}|>, {{5}}, 1, "FinalState", Method -> "Symbolic"],
+        {{h, 1}}
+      ],
+
       (** Check invalid patterns produce a single message. **)
       testUnevaluated[
         SetReplace[
@@ -44,6 +61,12 @@
           {{1}},
           {{{Pattern[Pattern[a, _], _], v2_}} :> {}, {{Pattern[2, _], v1_}} :> Module[{v2}, {v2}]},
           Method -> "Symbolic"],
+        {Pattern::patvar}
+      ],
+
+      (** Invalid Pattern in a head **)
+      testUnevaluated[
+        SetReplace[{{1}}, {{Pattern[1, _][v2_]} :> {}, {{v1_}} :> {v1}}, Method -> "Symbolic"],
         {Pattern::patvar}
       ],
 
@@ -104,6 +127,13 @@
       VerificationTest[
         SetReplace[{1, f[x]}, {x_Integer, y_ ? (FreeQ[#, x] &)} :> {g[x, y]}, Method -> "Symbolic"],
         {1, f[x]}
+      ],
+
+      (** A pattern name in a head and a literal symbol with the same name **)
+
+      VerificationTest[
+        SetReplace[{g[1], 5}, {{h_[u_], h} :> {u}, {5} :> {h}}, 2, Method -> "Symbolic"],
+        {1}
       ]
     }
   |>
