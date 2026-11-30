@@ -8,12 +8,22 @@ PackageExport["InstallGitLink"]
 PackageExport["CalculateMinorVersionNumber"]
 
 SetUsage @ "
-$GitLinkAvailableQ gets GitLink`, yields True in case of success and False otherwise.
+$GitLinkAvailableQ gets GitLink` and opens the SetReplace repository with it, yields True in case of success and \
+False otherwise.
+* If $GitLinkAvailableQ is False, the git command is used instead of GitLink.
 ";
 
 (* unfortunately, owing to a bug in GitLink, GitLink *needs* to be on the $ContextPath or GitRepo objects
 end up in the wrong context, since they are generated in a loopback link unqualified *)
-$GitLinkAvailableQ := !FailureQ[Quiet @ Check[Needs["GitLink`"], $Failed]];
+(* if GitLink's library cannot be loaded (e.g., GitLink-2019.11.26.01 has no MacOSX-ARM64 library), only the first
+Needs fails, so we also check that GitOpen works *)
+$GitLinkAvailableQ :=
+  TrueQ @ Quiet @ Check[Needs["GitLink`"]; !FailureQ[GitLink`GitOpen[$SetReplaceRoot]], False];
+
+runGit[repositoryDirectory_, args___String] := ModuleScope[
+  result = Quiet @ RunProcess[{"git", "-C", repositoryDirectory, args}];
+  If[AssociationQ[result] && result["ExitCode"] === 0, StringTrim[result["StandardOutput"]], $Failed]
+];
 
 SyntaxInformation[GitSHAWithDirtyStar] = {"ArgumentsPattern" -> {repositoryDirectory_}};
 
@@ -32,7 +42,15 @@ GitSHAWithDirtyStar[repositoryDirectory_] /; TrueQ[$GitLinkAvailableQ] := Module
   If[cleanQ, sha, sha <> "*"]
 ];
 
-GitSHAWithDirtyStar[_] /; FalseQ[$GitLinkAvailableQ] := Missing["NotAvailable"];
+GitSHAWithDirtyStar[repositoryDirectory_] /; !TrueQ[$GitLinkAvailableQ] := ModuleScope[
+  sha = runGit[repositoryDirectory, "rev-parse", "HEAD"];
+  status = runGit[repositoryDirectory, "status", "--porcelain"];
+  Which[
+    !StringQ[sha] || !StringQ[status], Missing["NotAvailable"],
+    status === "", sha,
+    True, sha <> "*"
+  ]
+];
 
 SyntaxInformation[InstallGitLink] = {"ArgumentsPattern" -> {}};
 
@@ -54,7 +72,7 @@ derived from the number of commits between the last checkpoint and the masterBra
 The checkpoint is defined in scripts/version.wl.
 ";
 
-CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] := ModuleScope[
+CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] /; TrueQ[$GitLinkAvailableQ] := ModuleScope[
   versionInformation = Import[FileNameJoin[{repositoryDirectory, "scripts", "version.wl"}]];
   gitRepo = GitLink`GitOpen[repositoryDirectory];
   If[$internalBuildQ, GitLink`GitFetch[gitRepo, "origin"]];
@@ -63,4 +81,12 @@ CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] := ModuleScope[
     Except[versionInformation["Checkpoint"]],
     GitLink`GitMergeBase[gitRepo, "HEAD", masterBranch]]] - 1];
   minorVersionNumber
+];
+
+CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] /; !TrueQ[$GitLinkAvailableQ] := ModuleScope[
+  versionInformation = Import[FileNameJoin[{repositoryDirectory, "scripts", "version.wl"}]];
+  mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", masterBranch];
+  commitCount =
+    runGit[repositoryDirectory, "rev-list", "--count", versionInformation["Checkpoint"] <> ".." <> mergeBase];
+  Max[0, FromDigits[commitCount] - 1]
 ];
