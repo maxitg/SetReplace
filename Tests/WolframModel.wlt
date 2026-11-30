@@ -1772,6 +1772,26 @@
       VerificationTest[
         WolframModel[{1, {2}} -> {2, {3}}, Automatic][0],
         {1, {1}}
+      ],
+
+      VerificationTest[
+        WolframModel[{{}} -> {{1, 2}}, Automatic][0],
+        {{}}
+      ],
+
+      VerificationTest[
+        WolframModel[{{}} -> {{1, 2}}, Automatic, 1, "EventsCount"],
+        1
+      ],
+
+      VerificationTest[
+        WolframModel[{1, {}, {}, {2}} -> {{1, 2}}, Automatic][0],
+        {1, {}, {}, {1}}
+      ],
+
+      VerificationTest[
+        WolframModel[{{{1, 2}} -> {{}}, {{}} -> {{1, 2}}}, Automatic][0],
+        {{}, {1, 1}}
       ]
     }
   |>,
