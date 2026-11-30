@@ -49,16 +49,18 @@ expr : HypergraphToGraph[
   ];
 
 (* helper *)
+(* Each part is a {vertices, edges} pair. Graph is only called once, on the joined lists, because options such as
+   VertexLabels -> {1 -> "a"} or positional VertexCoordinates are not valid for the parts. *)
 graphJoin[{}, opts___] := Graph[{}, opts];
-graphJoin[graphs : {__Graph}, opts___] := With[{
-    vertices = Sort @ Union @ Catenate[VertexList /@ graphs],
-    edges = Sort @ Catenate[EdgeList /@ graphs]},
+graphJoin[parts : {{_List, _List}..}, opts___] := With[{
+    vertices = Sort @ Union @ Catenate[parts[[All, 1]]],
+    edges = Sort @ Catenate[parts[[All, 2]]]},
   Graph[vertices, edges, opts]
 ];
 
 (* Distance preserving *)
-toDistancePreserving[{directedness_, hyperedge_}, opts___] :=
-  Graph[hyperedge, directedness @@@ Subsets[hyperedge, {2}], opts];
+toDistancePreserving[{directedness_, hyperedge_}] :=
+  {hyperedge, directedness @@@ Subsets[hyperedge, {2}]};
 
 hypergraphToGraph[
     _,
@@ -67,31 +69,30 @@ hypergraphToGraph[
     opts : OptionsPattern[]] :=
   With[{directedness = Switch[method, "DirectedDistancePreserving", DirectedEdge, _, UndirectedEdge]},
     graphJoin[
-      toDistancePreserving[{directedness, #}, opts] & /@ hypergraph,
+      toDistancePreserving[{directedness, #}] & /@ hypergraph,
       opts]
   ];
 
 (* Structure preserving *)
-toStructurePreserving[{hyperedgeIndex_, {}}, opts___] :=
-  Graph[{{"Hyperedge", hyperedgeIndex, 0}}, {}, opts];
-toStructurePreserving[{hyperedgeIndex_, hyperedge_}, opts___] := ModuleScope[
+toStructurePreserving[{hyperedgeIndex_, {}}] :=
+  {{{"Hyperedge", hyperedgeIndex, 0}}, {}};
+toStructurePreserving[{hyperedgeIndex_, hyperedge_}] := ModuleScope[
   hyperedgeVertices = Table[
     {"Hyperedge", hyperedgeIndex, vertexPositionIndex},
     {vertexPositionIndex, 1, Length @ hyperedge}];
   vertexVertices = {"Vertex", #} & /@ hyperedge;
-  Graph[
-    hyperedgeVertices,
+  {
+    Join[hyperedgeVertices, vertexVertices],
     Join[
       DirectedEdge @@@ Partition[hyperedgeVertices, 2, 1],
-      Thread[DirectedEdge[hyperedgeVertices, vertexVertices]]],
-    opts]
+      Thread[DirectedEdge[hyperedgeVertices, vertexVertices]]]}
 ];
 
 hypergraphToGraph[_, hypergraph_ ? hypergraphQ, "StructurePreserving", opts : OptionsPattern[]] :=
   With[{
-      hyperedgeGraphs = MapIndexed[toStructurePreserving[{#2[[1]], #1}, opts] &, hypergraph]},
+      hyperedgeParts = MapIndexed[toStructurePreserving[{#2[[1]], #1}] &, hypergraph]},
     graphJoin[
-      hyperedgeGraphs,
+      hyperedgeParts,
       VertexStyle -> Replace[OptionValue[Graph, {opts}, VertexStyle],
         Automatic -> {{"Hyperedge", _, _} -> style[$lightTheme][$structurePreservingHyperedgeVertexStyle]}],
       EdgeStyle -> Replace[OptionValue[Graph, {opts}, EdgeStyle],
