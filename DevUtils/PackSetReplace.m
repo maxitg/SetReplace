@@ -18,9 +18,9 @@ PackSetReplace::nolibraries = "There were no library files in ``.";
 PackSetReplace::packfailed = "Could not pack paclet from `` into ``.";
 PackSetReplace::nopacletinfo = "Paclet info file was not present at ``.";
 PackSetReplace::nobuildinfo = "Build info file was not present at ``.";
-PackSetReplace::nogit = "Could not read HEAD and the commits from the version checkpoint to its merge base with `2` \
-in the Git repository at `1` with either GitLink or the git command, so the built paclet version cannot be correctly \
-calculated. Proceed with caution.";
+PackSetReplace::nogit = "Could not get the commit of HEAD, or count the commits from the version checkpoint to the \
+merge base of HEAD and `2`, in the Git repository at `1`. Check that it is a Git repository with a local branch `2` \
+or a remote-tracking branch origin/`2`. The paclet is built without the minor version.";
 
 SyntaxInformation[PackSetReplace] =
   {"ArgumentsPattern" -> {OptionsPattern[]}, "OptionNames" -> Options[PackSetReplace][[All, 1]]};
