@@ -17,6 +17,10 @@
       {$normalPlotTiming, $normalPlotMemory} =
         AbsoluteTiming[MaxMemoryUsed[GraphPlot[Rule @@@ Catenate[Partition[#, 2, 1] & /@ ReleaseHold[$largeSet]]]]];
 
+      (* the same number of events as the high-degree test below, but vertex degrees stay small *)
+      $lowDegreeEvolutionTiming = First @ AbsoluteTiming[
+        WolframModel[{{1, 2}} -> {{1, 2}, {2, 3}}, {{1, 2}}, <|"MaxEvents" -> 80000|>, "EventsCount"]];
+
       $edgeTypes = {"Ordered", "Cyclic"};
       $hyperedgeRenderings = {"Subgraphs", "Polygons"};
     ),
@@ -61,6 +65,15 @@
             MemoryConstraint -> 10*^6
         ]
       }],
+
+      (** C++ performance with a high-degree vertex **)
+
+      (* every event adds an edge to vertex 1, so removing an event's inputs must not scan all edges of that vertex *)
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 2}, {1, 3}}, {{1, 2}}, <|"MaxEvents" -> 80000|>, "EventsCount"],
+        80000,
+        TimeConstraint -> (4 $lowDegreeEvolutionTiming)
+      ],
 
       (** C++ aborting **)
 
