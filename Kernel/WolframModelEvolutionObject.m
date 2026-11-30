@@ -401,6 +401,35 @@ stateEdgeIndicesAfterEvents[WolframModelEvolutionObject[data_], events_] := Modu
   ]
 ];
 
+(* stateEdgeIndicesList (not a property) *)
+
+(* Computes stateEdgeIndicesAfterEvents for the events with keys <= k for each k from 0 to Max[eventKeys]. eventKeys
+   contains a key for each event (including the initial event 0), e.g., the event index or the generation. Each
+   expression has one creator event and, unless the system is multiway, at most one destroyer event. It belongs to the
+   states with creatorKey <= k < destroyerKey, so the states can be computed incrementally in time proportional to the
+   output size instead of computing each state from scratch. Returns Missing["Multiway"] for multiway systems so that
+   the caller can fall back to computing the states one by one, which produces the multiwayState message. *)
+
+expressionEventKeys[eventExpressions_, eventKeys_, expressionCount_, defaultKey_] := ModuleScope[
+  result = ConstantArray[defaultKey, expressionCount];
+  result[[Catenate[eventExpressions]]] =
+    Catenate[MapThread[ConstantArray[#1, Length[#2]] &, {eventKeys, eventExpressions}]];
+  result
+];
+
+stateEdgeIndicesList[WolframModelEvolutionObject[data_], eventKeys_] := ModuleScope[
+  If[!DuplicateFreeQ[Catenate[data[$eventInputs]]], Return[Missing["Multiway"]]];
+  maxKey = Max[eventKeys];
+  {creatorKeys, destroyerKeys} =
+    expressionEventKeys[data[#], eventKeys, Length[data[$atomLists]], maxKey + 1] & /@ {$eventOutputs, $eventInputs};
+  (* expressions destroyed no later than they are created never appear in any state *)
+  appearingQ = UnitStep[destroyerKeys - creatorKeys - 1];
+  {additions, deletions} =
+    Lookup[PositionIndex[# appearingQ + (maxKey + 1) (1 - appearingQ)], Range[0, maxKey], {}] & /@
+      {creatorKeys, destroyerKeys};
+  Rest @ FoldList[Union[Complement[#1, #2[[2]]], #2[[1]]] &, {}, Transpose[{additions, deletions}]]
+];
+
 (* StateEdgeIndicesAfterEvent *)
 
 propertyEvaluate[True, includeBoundaryEventsPattern][
@@ -440,14 +469,22 @@ propertyEvaluate[True, boundary : includeBoundaryEventsPattern][
 
 propertyEvaluate[True, boundary : includeBoundaryEventsPattern][
     evolution : WolframModelEvolutionObject[data_ ? evolutionDataQ],
-    property : "AllEventsStatesList" | "AllEventsStatesEdgeIndicesList"] :=
-  propertyEvaluate[True, boundary][
-      evolution,
-      Replace[
-        property,
-        {"AllEventsStatesList" -> "StateAfterEvent", "AllEventsStatesEdgeIndicesList" -> "StateEdgeIndicesAfterEvent"}],
-      #] & /@
-    Range[0, propertyEvaluate[True, None][WolframModelEvolutionObject[data], "AllEventsCount"]];
+    property : "AllEventsStatesList" | "AllEventsStatesEdgeIndicesList"] := ModuleScope[
+  events = Range[0, propertyEvaluate[True, None][evolution, "AllEventsCount"]];
+  statesEdgeIndices = stateEdgeIndicesList[evolution, events];
+  If[MissingQ[statesEdgeIndices],
+    propertyEvaluate[True, boundary][
+        evolution,
+        Replace[
+          property,
+          {"AllEventsStatesList" -> "StateAfterEvent",
+           "AllEventsStatesEdgeIndicesList" -> "StateEdgeIndicesAfterEvent"}],
+        #] & /@
+      events
+  ,
+    If[property === "AllEventsStatesList", data[$atomLists][[#]] & /@ statesEdgeIndices, statesEdgeIndices]
+  ]
+];
 
 (* GenerationEdgeIndices *)
 
@@ -477,9 +514,15 @@ propertyEvaluate[True, includeBoundaryEventsPattern][WolframModelEvolutionObject
 (* StatesList *)
 
 propertyEvaluate[True, boundary : includeBoundaryEventsPattern][
-    obj : WolframModelEvolutionObject[_ ? evolutionDataQ], "StatesList"] :=
-  propertyEvaluate[True, boundary][obj, "Generation", #] & /@
-    Range[0, propertyEvaluate[True, boundary][obj, "TotalGenerationsCount"]];
+    obj : WolframModelEvolutionObject[data_ ? evolutionDataQ], "StatesList"] := ModuleScope[
+  statesEdgeIndices = stateEdgeIndicesList[obj, data[$eventGenerations]];
+  If[MissingQ[statesEdgeIndices],
+    propertyEvaluate[True, boundary][obj, "Generation", #] & /@
+      Range[0, propertyEvaluate[True, boundary][obj, "TotalGenerationsCount"]]
+  ,
+    data[$atomLists][[#]] & /@ statesEdgeIndices
+  ]
+];
 
 (* StatesPlotsList *)
 

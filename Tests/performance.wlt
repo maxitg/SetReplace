@@ -62,6 +62,15 @@
         ]
       }],
 
+      (** Evolution object states lists **)
+
+      (* each of these takes over 20 s (quadratic time) if every state is computed from scratch *)
+      VerificationTest[
+        Length[WolframModel[{{1, 2}} -> {{2, 3}}, {{1, 2}}, 20000][#]],
+        20001,
+        TimeConstraint -> 10
+      ] & /@ {"StatesList", "EdgeCountList", "AllEventsStatesEdgeIndicesList"},
+
       (** C++ aborting **)
 
       (* assumes example below runs slow, may need to be replaced in the future *)

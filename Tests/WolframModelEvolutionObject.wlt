@@ -1022,6 +1022,34 @@
         ]
       ],
 
+      (* States lists are computed incrementally, check that they match the states computed one by one, including for
+         the evolutions where generations are not monotonic in event indices *)
+
+      Table[With[{evolution = evolution}, {
+        VerificationTest[
+          evolution["StatesList"],
+          evolution["Generation", #] & /@ Range[0, evolution["TotalGenerationsCount"]]
+        ],
+
+        VerificationTest[
+          evolution["AllEventsStatesEdgeIndicesList"],
+          evolution["StateEdgeIndicesAfterEvent", #] & /@ Range[0, evolution["AllEventsCount"]]
+        ]
+      }], {evolution, {
+        WolframModel[
+          {{1, 2}, {1, 3}} -> {{1, 2}, {2, 4}, {4, 3}},
+          {{1, 1}, {1, 1}},
+          <|"MaxEvents" -> 100|>,
+          "EventOrderingFunction" -> "Random"],
+        WolframModel[
+          {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}},
+          {{1, 1}},
+          <|"MaxEvents" -> 100|>,
+          "EventOrderingFunction" -> "NewestEdge"],
+        WolframModel[{{1, 2}, {2, 3}} -> {{1, 3}}, pathGraph17, <|"MaxEvents" -> 5|>],
+        WolframModel[{{1}} -> {}, {{1}, {2}, {3}}, Infinity],
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, 4, Method -> "Symbolic"]}}],
+
       (* AtomsCountFinal *)
 
       VerificationTest[
