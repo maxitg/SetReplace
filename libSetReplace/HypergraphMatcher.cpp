@@ -216,14 +216,17 @@ class HypergraphMatcher::Implementation {
       return getCurrentError() != None || abortRequested();
     };
 
-    MatchStorage matchStorage;
+    // The storage determines the order of matches in each bucket of matchQueue_, and hence the random choice, so it
+    // must not depend on the number of threads acquired below, which depends on the hardware and on other evolutions
+    // running at the same time. A single rule never gets threads, so its matches can be inserted directly.
+    const MatchStorage matchStorage = rules_.size() <= 1 && eventDeduplication_ == EventDeduplication::None
+                                          ? MatchStorage::Main
+                                          : MatchStorage::NewMatches;
     {
       // Only create threads if there is more than one rule
       const auto threadAcquisitionToken =
           Parallelism::acquire(Parallelism::HardwareType::StdCpu, static_cast<int>(rules_.size()));
       const int& numThreadsToUse = threadAcquisitionToken->numThreads();
-      matchStorage = numThreadsToUse == 0 && eventDeduplication_ == EventDeduplication::None ? MatchStorage::Main
-                                                                                             : MatchStorage::NewMatches;
 
       auto addMatchesForRuleRange = [=](RuleID start) {
         for (RuleID i = start; i < static_cast<RuleID>(rules_.size()); i += numThreadsToUse) {
@@ -453,7 +456,8 @@ class HypergraphMatcher::Implementation {
     std::vector<MatchPtr> sortedMatches(std::make_move_iterator(newMatches_.begin()),
                                         std::make_move_iterator(newMatches_.end()));
     newMatches_.clear();
-    // We should sort them in the same order they would be added if the evaluation was sequential.
+    // Matches of earlier rules go first. The resulting order only depends on the contents of newMatches_ (an ordered
+    // set), so it does not depend on how many threads were used.
     std::sort(sortedMatches.begin(), sortedMatches.end(), [](const MatchPtr& first, const MatchPtr& second) {
       return first->rule < second->rule;
     });

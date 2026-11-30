@@ -4,10 +4,13 @@
 
 #include <algorithm>
 #include <limits>
+#include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "HypergraphMatcher.hpp"
+#include "Parallelism.hpp"
 #include "Rule.hpp"
 
 namespace SetReplace {
@@ -162,5 +165,42 @@ TEST(HypergraphSubstitutionSystem, multiruleSeeding) {
     ++replacedTokenCounts[system.events()[1].inputTokens[0]];
   }
   EXPECT_EQ(std::max(replacedTokenCounts[0], replacedTokenCounts[1]), trialCount);
+}
+
+// Seeded evolutions should not depend on how many threads are available to the matcher.
+TEST(HypergraphSubstitutionSystem, multiruleSeedingIndependentOfHardwareThreads) {
+  constexpr auto cpu = Parallelism::HardwareType::StdCpu;
+  const auto evolutionEvents = [](const HypergraphMatcher::OrderingSpec& orderingSpec, const unsigned int seed) {
+    // {{x, y}, {x, z}} -> {{x, z}, {x, w}, {y, w}, {z, w}}, {{x, y}} -> {{x, y}, {y, z}}
+    HypergraphSubstitutionSystem system(
+        {{{{-1, -2}, {-1, -3}}, {{-1, -3}, {-1, -4}, {-2, -4}, {-3, -4}}}, {{{-1, -2}}, {{-1, -2}, {-2, -3}}}},
+        {{1, 2}, {1, 3}, {2, 3}},
+        1,
+        orderingSpec,
+        HypergraphMatcher::EventDeduplication::None,
+        seed);
+    HypergraphSubstitutionSystem::StepSpecification stepSpec;
+    stepSpec.maxEvents = 50;
+    system.replace(stepSpec, doNotAbort);
+    std::vector<std::pair<RuleID, std::vector<TokenID>>> events;
+    for (const auto& event : system.events()) events.emplace_back(event.rule, event.inputTokens);
+    return events;
+  };
+
+  const std::vector<HypergraphMatcher::OrderingSpec> orderingSpecs = {
+      {}, {{HypergraphMatcher::OrderingFunction::RuleIndex, HypergraphMatcher::OrderingDirection::Normal}}};
+  for (const auto& orderingSpec : orderingSpecs) {
+    for (unsigned int seed = 0; seed < 10; ++seed) {
+      // With a single hardware thread, the matches are found sequentially
+      Parallelism::Testing::overrideNumHardwareThreads(cpu, 1);
+      const auto sequentialEvents = evolutionEvents(orderingSpec, seed);
+      for (const int hardwareThreads : {2, 4}) {
+        Parallelism::Testing::overrideNumHardwareThreads(cpu, hardwareThreads);
+        EXPECT_EQ(evolutionEvents(orderingSpec, seed), sequentialEvents)
+            << "seed " << seed << ", " << hardwareThreads << " hardware threads";
+      }
+    }
+  }
+  Parallelism::Testing::overrideNumHardwareThreads(cpu, static_cast<int>(std::thread::hardware_concurrency()));
 }
 }  // namespace SetReplace
