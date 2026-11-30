@@ -55,11 +55,14 @@ allLeftHandSidePermutations[input_Condition :> output_Module] := ModuleScope[
                        (rule2 : PatternSequence[untouched1___, {b_, c_}, untouched2___, {a_, b_}] /; True)],
       untouched3___} :>
      Catenate[{{untouched1, untouched2, untouched3},
-               Replace[{rule1}, {match} :> Module[{c}, {{a, c}, {c, b}}]],
-               Replace[{rule2}, {match} :> Module[{}, {{a, c}}]]}] *)
+               Replace[{rule1}, Verbatim[{match}] :> Module[{c}, {{a, c}, {c, b}}]],
+               Replace[{rule2}, Verbatim[{match}] :> Module[{}, {{a, c}}]]}] *)
 
 (* untouched are the expressions that were not used in this event. Note that the Replace[...] arguments of Catenate
    effectively choose which rule should be used because all but one of the rule patterns will be empty sequences. *)
+
+(* Verbatim is needed because match is replaced with the matched expressions themselves, which can contain patterns
+   (e.g., a | b or HoldPattern[x]) that do not match themselves. *)
 
 toNormalRules[rules_List] := ModuleScope[
   ruleNames = Table[Unique["rule", {Temporary}], Length[rules]];
@@ -91,7 +94,7 @@ toNormalRules[rules_List] := ModuleScope[
         Transpose[{
           ruleNames,
           With[{outputExpression = (Hold /@ #)[[2]]},
-              {finalMatchName} :> outputExpression] & /@
+              Verbatim[{finalMatchName}] :> outputExpression] & /@
             separateNormalRules[[All, 1]]}],
     untouchedNames];
   With[{evaluatedOutput = output}, input :> evaluatedOutput] //. Hold[expr_] :> expr
