@@ -1,6 +1,7 @@
 #include "HypergraphMatcher.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <functional>
 #include <limits>
@@ -71,26 +72,55 @@ class MatchComparator {
   }
 
   static int compareVectors(const std::vector<TokenID>& first, const std::vector<TokenID>& second) {
-    const auto mismatchingIterators = std::mismatch(first.begin(), first.end(), second.begin(), second.end());
-    if (mismatchingIterators.first != first.end() && mismatchingIterators.second != second.end()) {
-      return compare(*mismatchingIterators.first, *mismatchingIterators.second);
-    } else {
-      return compare(first.size(), second.size());
+    return compareArrays(first.data(), first.size(), second.data(), second.size());
+  }
+
+  static int compareArrays(const TokenID* first, size_t firstSize, const TokenID* second, size_t secondSize) {
+    const size_t commonSize = std::min(firstSize, secondSize);
+    for (size_t i = 0; i < commonSize; ++i) {
+      if (first[i] != second[i]) return compare(first[i], second[i]);
     }
+    return compare(firstSize, secondSize);
   }
 
   static int compareSortedIDs(const MatchPtr& a, const MatchPtr& b, const bool reverseOrder) {
-    std::vector<TokenID> aTokens(a->inputTokens.begin(), a->inputTokens.end());
-    std::vector<TokenID> bTokens(b->inputTokens.begin(), b->inputTokens.end());
-
-    if (!reverseOrder) {
-      std::sort(aTokens.begin(), aTokens.end(), std::less<>());
-      std::sort(bTokens.begin(), bTokens.end(), std::less<>());
-    } else {
-      std::sort(aTokens.begin(), aTokens.end(), std::greater<>());
-      std::sort(bTokens.begin(), bTokens.end(), std::greater<>());
+    // The match queue calls this in every comparison, so we sort copies of the tokens on the stack rather than
+    // allocating vectors. Only rules with more than maxStackTokens inputs use the heap.
+    constexpr size_t maxStackTokens = 16;
+    if (a->inputTokens.size() > maxStackTokens || b->inputTokens.size() > maxStackTokens) {
+      std::vector<TokenID> aTokens(a->inputTokens.size());
+      std::vector<TokenID> bTokens(b->inputTokens.size());
+      return compareSortedCopies(a->inputTokens, b->inputTokens, aTokens.data(), bTokens.data(), reverseOrder);
     }
-    return compareVectors(aTokens, bTokens);
+    std::array<TokenID, maxStackTokens> aTokens;
+    std::array<TokenID, maxStackTokens> bTokens;
+    return compareSortedCopies(a->inputTokens, b->inputTokens, aTokens.data(), bTokens.data(), reverseOrder);
+  }
+
+  // Copies the tokens to the buffers, which must be large enough, sorts them there, and compares the results.
+  static int compareSortedCopies(const std::vector<TokenID>& a,
+                                 const std::vector<TokenID>& b,
+                                 TokenID* aBuffer,
+                                 TokenID* bBuffer,
+                                 const bool reverseOrder) {
+    std::copy(a.begin(), a.end(), aBuffer);
+    std::copy(b.begin(), b.end(), bBuffer);
+    sortTokens(aBuffer, a.size(), reverseOrder);
+    sortTokens(bBuffer, b.size(), reverseOrder);
+    return compareArrays(aBuffer, a.size(), bBuffer, b.size());
+  }
+
+  // Insertion sort, which for the typical rule sizes of a few inputs is faster than std::sort.
+  static void sortTokens(TokenID* tokens, const size_t size, const bool reverseOrder) {
+    for (size_t i = 1; i < size; ++i) {
+      const TokenID token = tokens[i];
+      size_t j = i;
+      while (j > 0 && (reverseOrder ? tokens[j - 1] < token : tokens[j - 1] > token)) {
+        tokens[j] = tokens[j - 1];
+        --j;
+      }
+      tokens[j] = token;
+    }
   }
 
   static int compareUnsortedIDs(const MatchPtr& a, const MatchPtr& b) {
@@ -150,15 +180,16 @@ class HypergraphMatcher::Implementation {
   // We use MatchPtr instead of Match to save memory, however, they are hashed and sorted according to their
   // dereferenced values in the corresponding classes above.
 
-  // We cannot directly select a random element from an unordered_map, which is why we use a vector here.
-  using Bucket = std::pair<std::unordered_map<MatchPtr, size_t, MatchHasher, MatchEquality>, std::vector<MatchPtr>>;
+  // We use a vector so that we can select a random element. The position of each match in its bucket is stored in
+  // allMatches_ below.
+  using Bucket = std::vector<MatchPtr>;
   std::map<MatchPtr, Bucket, MatchComparator> matchQueue_;
   std::unordered_map<TokenID, std::unordered_set<MatchPtr, MatchHasher, MatchEquality>> tokensToMatches_;
 
   // A frequent operation here is detection of duplicate matches. Hashing is much faster than searching for
   // duplicates in a std::map, so we separately keep a flat hash table of all matches to speed that up.
-  // That's purely an optimization.
-  std::unordered_set<MatchPtr, MatchHasher, MatchEquality> allMatches_;
+  // It maps each match to its position in its bucket, which allows O(1) deletion from buckets.
+  std::unordered_map<MatchPtr, size_t, MatchHasher, MatchEquality> allMatches_;
 
   std::mt19937 randomGenerator_;
   MatchPtr nextMatch_;
@@ -286,7 +317,9 @@ class HypergraphMatcher::Implementation {
   }
 
   void deleteMatch(const MatchPtr& matchPtr) {
-    allMatches_.erase(matchPtr);
+    const auto allMatchesIt = allMatches_.find(matchPtr);
+    const auto bucketIndex = allMatchesIt->second;
+    allMatches_.erase(allMatchesIt);
 
     const auto& tokens = matchPtr->inputTokens;
     for (const auto token : tokens) {
@@ -296,13 +329,13 @@ class HypergraphMatcher::Implementation {
 
     const auto bucketIt = matchQueue_.find(matchPtr);
     auto& bucket = bucketIt->second;
-    const auto bucketIndex = bucket.first.at(matchPtr);
     // O(1) order-non-preserving deletion from a vector
-    std::swap(bucket.second[bucketIndex], bucket.second[bucket.second.size() - 1]);
-    bucket.first[bucket.second[bucketIndex]] = bucketIndex;
-    bucket.first.erase(bucket.second[bucket.second.size() - 1]);
-    bucket.second.pop_back();
-    if (bucket.first.empty()) matchQueue_.erase(bucketIt);
+    if (bucketIndex != bucket.size() - 1) {
+      std::swap(bucket[bucketIndex], bucket.back());
+      allMatches_.at(bucket[bucketIndex]) = bucketIndex;
+    }
+    bucket.pop_back();
+    if (bucket.empty()) matchQueue_.erase(bucketIt);
   }
 
   bool empty() const { return matchQueue_.empty(); }
@@ -312,7 +345,7 @@ class HypergraphMatcher::Implementation {
   std::vector<MatchPtr> allMatches() const {
     std::vector<MatchPtr> result;
     for (const auto& exampleAndBucket : matchQueue_) {
-      result.insert(result.end(), exampleAndBucket.second.second.begin(), exampleAndBucket.second.second.end());
+      result.insert(result.end(), exampleAndBucket.second.begin(), exampleAndBucket.second.end());
     }
     return result;
   }
@@ -463,20 +496,18 @@ class HypergraphMatcher::Implementation {
   }
 
   void insertMatch(const MatchPtr matchPtr) {
-    if (!allMatches_.insert(matchPtr).second) {
+    const auto allMatchesInsertion = allMatches_.emplace(matchPtr, 0);
+    if (!allMatchesInsertion.second) {
       return;
     }
 
-    const auto bucketIt = matchQueue_.emplace(matchPtr, Bucket()).first;  // works because comparison is smart
-    auto& bucket = bucketIt->second;
-    if (!bucket.first.count(matchPtr)) {  // works because hashing is smart
-      bucket.second.push_back(matchPtr);
-      bucket.first[matchPtr] = bucket.second.size() - 1;
+    auto& bucket = matchQueue_.try_emplace(matchPtr).first->second;  // works because comparison is smart
+    allMatchesInsertion.first->second = bucket.size();
+    bucket.push_back(matchPtr);
 
-      const auto& tokens = matchPtr->inputTokens;
-      for (const auto token : tokens) {
-        tokensToMatches_[token].insert(matchPtr);
-      }
+    const auto& tokens = matchPtr->inputTokens;
+    for (const auto token : tokens) {
+      tokensToMatches_[token].insert(matchPtr);
     }
   }
 
@@ -552,7 +583,7 @@ class HypergraphMatcher::Implementation {
   // This should be called every time matches are updated.
   void chooseNextMatch() {
     if (empty()) return;
-    const auto& allPossibleMatches = matchQueue_.begin()->second.second;
+    const auto& allPossibleMatches = matchQueue_.begin()->second;
     if (matchAny()) {
       nextMatch_ = allPossibleMatches.front();
     } else {

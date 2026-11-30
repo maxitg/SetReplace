@@ -82,6 +82,22 @@
         {"ReverseRuleOrdering", {{1, 2}, {3, 4}, {2, 3}, {a, b}, {b, c}}}
       },
 
+      (* Rules with more than 16 inputs take a separate code path in the C++ match comparator *)
+      VerificationTest[
+        WolframModel[
+          Partition[Range[18], 2, 1] -> {},
+          Join[{{1, 2}, {18, 19}, {19, 20}}, Partition[Range[3, 18], 2, 1], {{2, 3}}],
+          <|"MaxEvents" -> 1|>,
+          "FinalState",
+          "EventOrderingFunction" -> #1],
+        #2
+      ] & @@@ {
+        {"OldestEdge", {{18, 19}, {19, 20}}},
+        {"LeastOldEdge", {{1, 2}, {19, 20}}},
+        {"LeastRecentEdge", {{1, 2}, {2, 3}}},
+        {"NewestEdge", {{1, 2}, {19, 20}}}
+      },
+
       Function[{ordering, result}, VerificationTest[
           WolframModel[
               <|"PatternRules" -> {{{1, 2}, {2, 3}} -> {{R1}}, {{4, 5}, {5, 6}} -> {{R2}}}|>,
