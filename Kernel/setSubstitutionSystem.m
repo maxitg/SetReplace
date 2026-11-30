@@ -104,7 +104,7 @@ $stepSpecNamesInErrorMessage = <|
 
 stepCountQ[n_] := IntegerQ[n] && n >= 0 || n == \[Infinity];
 
-multiwayEventSelectionFunctionQ[None | $spacelike] = True;
+multiwayEventSelectionFunctionQ[None | "MultiwaySpacelike"] = True;
 
 multiwayEventSelectionFunctionQ[_] = False;
 
@@ -118,7 +118,7 @@ General::tooSmallStepLimit =
   "The maximum `1` `2` is smaller than that in initial condition `3`.";
 
 General::multiwayFinalStepLimit =
-  "The limit for the `2` is not supported for multiway systems.";
+  "The limit for the `1` is not supported for multiway systems.";
 
 stepSpecQ[caller_, set_, spec_, eventSelectionFunction_] :=
   (* Check everything is a non-negative integer. *)
@@ -150,6 +150,8 @@ stepSpecQ[caller_, set_, spec_, eventSelectionFunction_] :=
     {$maxFinalExpressions, Length[set]}}) &&
   (* Check final step constraints are not requested for a multiway system *)
   (!multiwayEventSelectionFunctionQ[eventSelectionFunction] ||
+    (* with at most one destroyer event per expression, there is only one history *)
+    Lookup[spec, $maxDestroyerEvents, Infinity] <= 1 ||
     AllTrue[
       {$maxFinalVertices, $maxFinalExpressions, $maxFinalVertexDegree},
       If[spec[#] === Infinity || MissingQ[spec[#]],
