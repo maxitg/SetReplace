@@ -47,15 +47,17 @@ toPatternRules[rule : _Rule, caller_] := ModuleScope[
   newVertexNames =
     ToHeldExpression /@ StringTemplate["v``"] /@ Range @ Length @ symbols;
   vertexPatterns = Pattern[#, Blank[]] & /@ newVertexNames;
+  (* Symbols such as x_ or a | b are vertex names, not patterns, so they must only match themselves. *)
+  literalSymbols = Verbatim /@ symbols;
   (* In Replace expressions at deeper levels are matched first, unlike ReplaceAll.
      Compare: {ReplaceAll[##], Replace[##, {0, 2}]} &[{{1}, {{1}}}, {1 -> "v1", {1} -> "v2"}] *)
-  newLeft = Replace[rule[[1]], Thread[symbols -> vertexPatterns], {0, 2}];
+  newLeft = Replace[rule[[1]], Thread[literalSymbols -> vertexPatterns], {0, 2}];
   {leftVertices, rightVertices} =
-    Replace[{leftSymbols, rightSymbols}, Thread[symbols -> newVertexNames], {1, 2}];
+    Replace[{leftSymbols, rightSymbols}, Thread[literalSymbols -> newVertexNames], {1, 2}];
   rightOnlyVertices = Complement[rightVertices, leftVertices];
   With[
       {moduleVariables = rightOnlyVertices,
-      moduleExpression = Replace[rule[[2]], Thread[symbols -> newVertexNames], {0, 2}]},
+      moduleExpression = Replace[rule[[2]], Thread[literalSymbols -> newVertexNames], {0, 2}]},
     If[moduleVariables =!= {},
       newLeft :> Module[moduleVariables, moduleExpression]
     ,

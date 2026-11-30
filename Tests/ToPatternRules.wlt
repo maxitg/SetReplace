@@ -170,6 +170,27 @@
       VerificationTest[
         ToPatternRules[{{{1, 2}}} -> {{1, 2}}],
         {{v1_}} :> Module[{v2, v3}, {{v2, v3}}]
+      ],
+
+      (** Vertex names are not used as patterns **)
+      VerificationTest[
+        ToPatternRules[{{1, a | b}} -> {}],
+        {{v1_, v2_}} :> {}
+      ],
+
+      VerificationTest[
+        ToPatternRules[{{1, _}} -> {}],
+        {{v1_, v2_}} :> {}
+      ],
+
+      VerificationTest[
+        ToPatternRules[{{1, 2}} -> {{1, x__}, {x__, 2}}],
+        {{v1_, v2_}} :> Module[{v3}, {{v1, v3}, {v3, v2}}]
+      ],
+
+      VerificationTest[
+        SetReplace[{{7, 8}, {8, 9}}, ToPatternRules[{{1, HoldPattern[x]}, {HoldPattern[x], 3}} -> {{1, 3}}]],
+        {{7, 9}}
       ]
     }
   |>

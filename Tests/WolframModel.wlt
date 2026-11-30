@@ -1431,6 +1431,59 @@
         {{1, 1}, {2, 3}, {2, 2}, {4, 3}, {4, 4}}
       ],
 
+      (*** vertices are renamed literally, they are not used as patterns ***)
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{a | b, 2}}, 0, "FinalState", Method -> #],
+        {{a | b, 2}}
+      ] & /@ $SetReplaceMethods,
+
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{_Integer, 5}, {5, 6}}, 0, "FinalState", Method -> #],
+        {{_Integer, 5}, {5, 6}}
+      ] & /@ $SetReplaceMethods,
+
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{_Integer, 5}, {5, 6}}, 1, "FinalState"],
+        {{_Integer, 1}, {1, 5}, {5, 2}, {2, 6}}
+      ],
+
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{_, 2}}, 1, "FinalState"],
+        {{_, 1}, {1, 2}}
+      ],
+
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{HoldPattern[x], 2}}, 1, "FinalState"],
+        {{HoldPattern[x], 1}, {1, 2}}
+      ],
+
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{x_, 2}}, 1, "FinalState", "VertexNamingFunction" -> All],
+        {{1, 3}, {3, 2}}
+      ],
+
+      (*** only vertices are renamed, not whole edges or parts of Flat expressions ***)
+      VerificationTest[
+        WolframModel[{{1}} -> {{1}}, {{{x}}, {x}}, 0, "FinalState", "VertexNamingFunction" -> All],
+        {{1}, {2}}
+      ],
+
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{a_Integer, b_Integer}} :> {{a, b + 1}, {{a, b}, 0}}|>,
+          {{1, 2}},
+          2,
+          "StatesList",
+          "VertexNamingFunction" -> All],
+        {{{1, 2}}, {{1, 3}, {4, 5}}, {{4, 5}, {1, 6}, {7, 5}}}
+      ],
+
+      VerificationTest[
+        WolframModel[
+          {{1, 2}} -> {{1, 3}, {3, 2}}, {{a + b, a + b + c}}, 0, "FinalState", "VertexNamingFunction" -> All],
+        {{1, 2}}
+      ],
+
       (** TimeConstraint **)
 
       With[{timeConstraintRule = $timeConstraintRule, timeConstraintInit = $timeConstraintInit}, {

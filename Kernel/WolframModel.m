@@ -104,15 +104,18 @@ renameNodesExceptExisting[
     evolution_, patternRulesQ_, existing_List] := ModuleScope[
   {evolutionAtoms, existingAtoms} = (DeleteDuplicates @ Catenate[If[ListQ[#], #, {#}] & /@ #]) & /@
     {evolution[[1]][$atomLists], existing};
-  atomsToName = DeleteCases[evolutionAtoms, Alternatives @@ existingAtoms];
+  (* Vertices are data, not patterns, so they are compared and looked up as association keys. Only vertices are
+     renamed: elements of list expressions, and whole non-list expressions. *)
+  existingAtomsIndex = AssociationThread[existingAtoms -> True];
+  atomsToName = Select[evolutionAtoms, !KeyExistsQ[existingAtomsIndex, #] &];
   newNames = Take[
     Complement[Range[Length[atomsToName] + Length[existingAtoms]], existingAtoms],
     Length[atomsToName]];
+  newNamesIndex = AssociationThread[atomsToName -> newNames];
+  rename = Lookup[newNamesIndex, Key[#], #] &;
   WolframModelEvolutionObject[Join[
     evolution[[1]],
-    <|$atomLists ->
-      (evolution[[1]][$atomLists] /.
-        Dispatch @ Thread[atomsToName -> newNames])|>]]
+    <|$atomLists -> (If[ListQ[#], rename /@ #, rename[#]] & /@ evolution[[1]][$atomLists])|>]]
 ];
 
 renameNodes[evolution_, patternRulesQ_, All] :=
