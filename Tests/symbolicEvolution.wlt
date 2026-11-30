@@ -77,6 +77,48 @@
         AllTrue[
           WolframModel[<|"PatternRules" -> {x_, y_} /; x >= 8 :> {x - 8, y + 8}|>, Range[10], 20]["AllExpressions"],
           Not @* Negative]
+      ],
+
+      (** Expressions that do not match themselves as patterns **)
+
+      VerificationTest[
+        SetReplace[{a | b, c}, {x_, y_} :> {f[x, y]}, Method -> "Symbolic"],
+        {f[a | b, c]}
+      ],
+
+      VerificationTest[
+        SetReplace[{1, a | b, 2}, {x_Integer, y_Integer} :> {x + y}, Method -> "Symbolic"],
+        {a | b, 3}
+      ],
+
+      VerificationTest[
+        SetReplace[{a | b, c | d, e | f}, {x_, y_} :> {g[x, y]}, 2, Method -> "Symbolic"],
+        {g[e | f, g[a | b, c | d]]}
+      ],
+
+      VerificationTest[
+        SetReplace[{x_, c}, {u_, v_} :> {f[u, v]}, Method -> "Symbolic"],
+        {f[x_, c]}
+      ],
+
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {x_Integer, y_Integer} :> {x + y}|>,
+          {1, a | b, 2},
+          <|"MaxEvents" -> 5|>,
+          {"EventsCount", "AllExpressions"},
+          Method -> "Symbolic"],
+        {1, {1, a | b, 2, 3}}
+      ],
+
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{a_, b_}} :> {{b, a}}|>,
+          {{0}, {1, HoldPattern[2]}},
+          <|"MaxEvents" -> 3|>,
+          {"EventsCount", "FinalState"},
+          Method -> #] & /@ {"LowLevel", "Symbolic"},
+        ConstantArray[{3, {{0}, {HoldPattern[2], 1}}}, 2]
       ]
     }
   |>
