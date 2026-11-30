@@ -20,8 +20,17 @@ Needs fails, so we also check that GitOpen works *)
 $GitLinkAvailableQ :=
   TrueQ @ Quiet @ Check[Needs["GitLink`"]; !FailureQ[GitLink`GitOpen[$SetReplaceRoot]], False];
 
+(* variables such as GIT_DIR, which git sets for hooks and git rebase --exec, would make git read another repository
+than repositoryDirectory, so runGit removes them (this is the list from git rev-parse --local-env-vars) *)
+$localGitEnvironmentVariables = {
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+  "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR"};
+
 runGit[repositoryDirectory_, args___String] := ModuleScope[
-  result = Quiet @ RunProcess[{"git", "-C", repositoryDirectory, args}];
+  environment =
+    Association @ DeleteCases[Normal @ GetEnvironment[], Rule[Alternatives @@ $localGitEnvironmentVariables, _]];
+  result = Quiet @ RunProcess[{"git", "-C", repositoryDirectory, args}, ProcessEnvironment -> environment];
   If[AssociationQ[result] && result["ExitCode"] === 0, StringTrim[result["StandardOutput"]], $Failed]
 ];
 
@@ -45,7 +54,8 @@ GitSHAWithDirtyStar[repositoryDirectory_] /; TrueQ[$GitLinkAvailableQ] := Module
 GitSHAWithDirtyStar[repositoryDirectory_] /; !TrueQ[$GitLinkAvailableQ] := ModuleScope[
   sha = runGit[repositoryDirectory, "rev-parse", "HEAD"];
   (* GitLink counts untracked files whatever status.showUntrackedFiles is set to *)
-  status = runGit[repositoryDirectory, "status", "--porcelain", "--untracked-files=normal"];
+  status =
+    runGit[repositoryDirectory, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"];
   Which[
     !StringQ[sha] || !StringQ[status], Missing["NotAvailable"],
     status === "", sha,
@@ -71,26 +81,37 @@ SetUsage @ "
 CalculateMinorVersionNumber[repositoryDirectory$, masterBranch$] will calculate a minor version \
 derived from the number of commits between the last checkpoint and the masterBranch$. \
 The checkpoint is defined in scripts/version.wl.
+* If there is no local masterBranch$, origin/masterBranch$ is used.
+* If the commits cannot be counted, Missing['NotAvailable'] is returned.
 ";
 
-CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] /; TrueQ[$GitLinkAvailableQ] := ModuleScope[
-  versionInformation = Import[FileNameJoin[{repositoryDirectory, "scripts", "version.wl"}]];
-  gitRepo = GitLink`GitOpen[repositoryDirectory];
-  If[$internalBuildQ, GitLink`GitFetch[gitRepo, "origin"]];
-  minorVersionNumber = Max[0, Length[GitLink`GitRange[
-    gitRepo,
-    Except[versionInformation["Checkpoint"]],
-    GitLink`GitMergeBase[gitRepo, "HEAD", masterBranch]]] - 1];
-  minorVersionNumber
+CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] := ModuleScope[
+  checkpoint = Import[FileNameJoin[{repositoryDirectory, "scripts", "version.wl"}]]["Checkpoint"];
+  commitCount =
+    If[TrueQ[$GitLinkAvailableQ], gitLinkCommitCount[repositoryDirectory, checkpoint, masterBranch], $Failed];
+  If[!IntegerQ[commitCount], commitCount = gitCommitCount[repositoryDirectory, checkpoint, masterBranch]];
+  If[IntegerQ[commitCount], Max[0, commitCount - 1], Missing["NotAvailable"]]
 ];
 
-CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] /; !TrueQ[$GitLinkAvailableQ] := ModuleScope[
-  versionInformation = Import[FileNameJoin[{repositoryDirectory, "scripts", "version.wl"}]];
+(* both count the commits after the checkpoint up to the merge base of HEAD and masterBranch *)
+
+gitLinkCommitCount[repositoryDirectory_, checkpoint_, masterBranch_] := ModuleScope[
+  gitRepo = GitLink`GitOpen[repositoryDirectory];
+  If[$internalBuildQ, GitLink`GitFetch[gitRepo, "origin"]];
+  mergeBase = Quiet @ GitLink`GitMergeBase[gitRepo, "HEAD", masterBranch];
+  (* GitRange stays unevaluated (an expression of length 3) if it gets $Failed *)
+  commits = If[FailureQ[mergeBase], $Failed, Quiet @ GitLink`GitRange[gitRepo, Except[checkpoint], mergeBase]];
+  If[ListQ[commits], Length[commits], $Failed]
+];
+
+gitCommitCount[repositoryDirectory_, checkpoint_, masterBranch_] := ModuleScope[
   mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", masterBranch];
+  (* a clone of another branch has origin/masterBranch but no local masterBranch *)
+  If[!StringQ[mergeBase], mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", "origin/" <> masterBranch]];
   commitCount = If[StringQ[mergeBase],
-    runGit[repositoryDirectory, "rev-list", "--count", versionInformation["Checkpoint"] <> ".." <> mergeBase]
+    runGit[repositoryDirectory, "rev-list", "--count", checkpoint <> ".." <> mergeBase]
   ,
     $Failed
   ];
-  If[StringQ[commitCount], Max[0, FromDigits[commitCount] - 1], Missing["NotAvailable"]]
+  If[StringQ[commitCount], FromDigits[commitCount], $Failed]
 ];
