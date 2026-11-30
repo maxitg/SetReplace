@@ -17,36 +17,63 @@
       ];
       $devUtilsLoadedQ = MemberQ[$Packages, "SetReplaceDevUtils`"];
 
-      (* The tests use a repository with six commits, the second of which is the version checkpoint, and a clone of it.
-      The repository has an untracked scripts/version.wl, so it is dirty, and the clone is clean. Variables such as
-      GIT_DIR, which git sets for git rebase --exec and hooks, are unset so that git uses these repositories. *)
+      (* The tests use a repository with commits 1-5 and 7 on master, and commit 6 on feature, which branches off at 5.
+      Commit 2 adds scripts/version.wl with commit 1 as the checkpoint. The repository has master checked out and an
+      untracked file, so it is dirty. Its clone has feature checked out and no local master, and it is clean. The git
+      commands here ignore the user's hooks and variables such as GIT_DIR, which git sets for hooks and for
+      git rebase --exec. *)
       If[$devUtilsLoadedQ,
         Attributes[withoutGitLink] = {HoldAll};
         withoutGitLink[expr_] := Block[{SetReplaceDevUtils`$GitLinkAvailableQ = False}, expr];
-        git[args___] := StringTrim @ RunProcess[{"git", args}, "StandardOutput"];
-
-        $gitEnvironment = Select[Normal @ GetEnvironment[], StringStartsQ[First[#], "GIT_"] &];
-        SetEnvironment[Thread[Keys[$gitEnvironment] -> None]];
 
         $gitTestDirectory = CreateDirectory[];
         $gitTestRepository = FileNameJoin[{$gitTestDirectory, "repository"}];
         $gitTestClone = FileNameJoin[{$gitTestDirectory, "clone"}];
-        git["init", "--quiet", $gitTestRepository];
-        Do[
-          git[
-            "-C", $gitTestRepository,
-            "-c", "user.name=SetReplace",
-            "-c", "user.email=setreplace@example.com",
-            "-c", "commit.gpgsign=false",
-            "commit", "--allow-empty", "--no-verify", "--quiet", "--message=Test"]
-        ,
-          6
+        $gitTestHooks = CreateDirectory[FileNameJoin[{$gitTestDirectory, "hooks"}]];
+        $gitTestEnvironment = Association @ Select[Normal @ GetEnvironment[], !StringStartsQ[First[#], "GIT_"] &];
+
+        git::failed = "`1` failed: `2`";
+        git[args___] := Module[{result},
+          result = RunProcess[
+            {
+              "git",
+              "-c", "core.hooksPath=" <> $gitTestHooks,
+              "-c", "user.name=SetReplace",
+              "-c", "user.email=setreplace@example.com",
+              "-c", "commit.gpgsign=false",
+              args},
+            ProcessEnvironment -> $gitTestEnvironment];
+          If[AssociationQ[result] && result["ExitCode"] === 0,
+            StringTrim[result["StandardOutput"]]
+          ,
+            Message[
+              git::failed, StringRiffle[{"git", args}], If[AssociationQ[result], result["StandardError"], result]];
+            $Failed
+          ]
         ];
-        git["clone", "--quiet", $gitTestRepository, $gitTestClone];
-        $gitTestHeadSHA = git["-C", $gitTestRepository, "rev-parse", "HEAD"];
+        (* the messages differ, so that commits 6 and 7 with the same parent and time have different SHAs *)
+        commit[n_] := git[
+          "-C", $gitTestRepository,
+          "commit", "--allow-empty", "--no-verify", "--quiet", "--message=Commit " <> ToString[n]];
+
+        git["init", "--quiet", $gitTestRepository];
+        git["-C", $gitTestRepository, "symbolic-ref", "HEAD", "refs/heads/master"];
+        commit[1];
         Put[
-          <|"Checkpoint" -> git["-C", $gitTestRepository, "rev-parse", "HEAD~4"]|>,
+          <|"Checkpoint" -> git["-C", $gitTestRepository, "rev-parse", "HEAD"]|>,
           FileNameJoin[{CreateDirectory[FileNameJoin[{$gitTestRepository, "scripts"}]], "version.wl"}]];
+        git["-C", $gitTestRepository, "add", "scripts/version.wl"];
+        Do[commit[n], {n, 2, 5}];
+        git["-C", $gitTestRepository, "checkout", "--quiet", "-b", "feature"];
+        commit[6];
+        git["-C", $gitTestRepository, "checkout", "--quiet", "master"];
+        commit[7];
+        git["clone", "--quiet", "--origin", "origin", "--branch", "feature", $gitTestRepository, $gitTestClone];
+        Put[Null, FileNameJoin[{$gitTestRepository, "untracked.m"}]];
+
+        $gitTestHeadSHA = git["-C", $gitTestRepository, "rev-parse", "HEAD"];
+        $gitTestCloneHeadSHA = git["-C", $gitTestClone, "rev-parse", "HEAD"];
+        $gitTestEnvironmentToRestore = # -> Replace[Environment[#], $Failed -> None] & /@ {"GIT_DIR", "GIT_WORK_TREE"};
       ];
     ),
     "tests" -> {
@@ -55,10 +82,15 @@
       ],
 
       If[$devUtilsLoadedQ,
-        With[{repository = $gitTestRepository, clone = $gitTestClone, headSHA = $gitTestHeadSHA}, {
+        With[{
+            repository = $gitTestRepository,
+            clone = $gitTestClone,
+            headSHA = $gitTestHeadSHA,
+            cloneHeadSHA = $gitTestCloneHeadSHA,
+            environmentToRestore = $gitTestEnvironmentToRestore}, {
           VerificationTest[
             withoutGitLink @ SetReplaceDevUtils`GitSHAWithDirtyStar[clone],
-            headSHA
+            cloneHeadSHA
           ],
 
           VerificationTest[
@@ -71,8 +103,27 @@
             Missing["NotAvailable"]
           ],
 
+          (* GIT_DIR and GIT_WORK_TREE are ignored, so the SHA is that of the clone, not of the repository *)
           VerificationTest[
-            withoutGitLink @ SetReplaceDevUtils`CalculateMinorVersionNumber[repository, "HEAD"],
+            Internal`WithLocalSettings[
+              SetEnvironment[{"GIT_DIR" -> FileNameJoin[{repository, ".git"}], "GIT_WORK_TREE" -> repository}]
+            ,
+              withoutGitLink @ SetReplaceDevUtils`GitSHAWithDirtyStar[clone]
+            ,
+              SetEnvironment[environmentToRestore]
+            ],
+            cloneHeadSHA
+          ],
+
+          (* commits 2, 3, 4, 5, 7 minus 1 *)
+          VerificationTest[
+            withoutGitLink @ SetReplaceDevUtils`CalculateMinorVersionNumber[repository, "master"],
+            4
+          ],
+
+          (* the clone has no local master, so origin/master is used: commits 2, 3, 4, 5 up to the merge base minus 1 *)
+          VerificationTest[
+            withoutGitLink @ SetReplaceDevUtils`CalculateMinorVersionNumber[clone, "master"],
             3
           ],
 
@@ -85,10 +136,7 @@
         {}
       ]
     },
-    "cleanup" -> If[$devUtilsLoadedQ,
-      SetEnvironment[$gitEnvironment];
-      Quiet @ DeleteDirectory[$gitTestDirectory, DeleteContents -> True];
-    ],
+    "cleanup" -> If[$devUtilsLoadedQ, Quiet @ DeleteDirectory[$gitTestDirectory, DeleteContents -> True]],
     "options" -> <|"Parallel" -> False|>
   |>,
 
