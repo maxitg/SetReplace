@@ -365,10 +365,9 @@ normalToHypergraphEmbedding[edges_, normalEdges_, normalEmbedding_] := ModuleSco
   vertexEmbedding = Sort[#[[1]] -> {Point[#[[2]]]} & /@ normalEmbedding[[1]]];
 
   indexedHyperedges = MapIndexed[{#, #2[[1]]} &, edges];
-  (* vertices in the normalEdges should already be sorted by now. *)
   normalEdgeToIndexedHyperedge = Sort[Catenate[MapThread[Thread[#2 -> Defer[#]] &, {indexedHyperedges, normalEdges}]]];
 
-  normalEdgeToLinePoints = Sort[If[Head[#] === DirectedEdge, #, Sort[#]] & /@ normalEmbedding[[2]]];
+  normalEdgeToLinePoints = Sort[normalEmbedding[[2]]];
   lineSegments = Line /@ normalEdgeToLinePoints[[All, 2]];
 
   indexedHyperedgesToLineSegments =

@@ -261,6 +261,11 @@
         Not @ MatchQ[checkGraphics @ RulePlot[WolframModel[{{1, 2, 3}} -> {{3, 4, 5}}]], Legended[___]]
       ],
 
+      VerificationTest[
+        Not @ MatchQ[
+          checkGraphics @ RulePlot[WolframModel[{{1, 2, 3}} -> {{3, 4, 5}}], PlotLegends -> None], Legended[___]]
+      ],
+
       (** Spacings **)
 
       VerificationTest[
