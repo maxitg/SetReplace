@@ -278,8 +278,10 @@ sequencePatternLengthRange[Verbatim[RepeatedNull][___]] := {Infinity, 0};
 sequencePatternLengthRange[_Except] := {1, 1};
 
 sequencePatternLengthRange[Verbatim[Longest][p_]] := sequencePatternLengthRange[p];
+sequencePatternLengthRange[Verbatim[Longest][p_, _]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Longest][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[Shortest][p_]] := sequencePatternLengthRange[p];
+sequencePatternLengthRange[Verbatim[Shortest][p_, _]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Shortest][___]] := {Infinity, 0};
 
 sequencePatternLengthRange[_OptionsPattern] := {0, Infinity};
@@ -300,6 +302,7 @@ sequencePatternLengthRange[Verbatim[Condition][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[PatternTest][p_, _]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[PatternTest][___]] := {Infinity, 0};
 
+sequencePatternLengthRange[Verbatim[Optional][p_]] := {0, Max @ sequencePatternLengthRange[p]};
 sequencePatternLengthRange[Verbatim[Optional][p_, _]] := {0, Max @ sequencePatternLengthRange[p]};
 sequencePatternLengthRange[Verbatim[Optional][___]] := {Infinity, 0};
 
