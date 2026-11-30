@@ -31,6 +31,15 @@ lint:
       extensions: [cfg, in]
       filenames: [.clang-format, .gitignore, .shellcheckrc, LICENSE]
   definitions:
+    - name: mypy
+      commands:
+        - name: lint
+          # Check imports as well as annotations; avoid the plugin's missing-import suppression.
+          run: mypy --show-error-codes --show-column-numbers --no-incremental ${target}
+    - name: ruff
+      commands:
+        - name: format
+          enabled: true
     # shfmt ignores .editorconfig if any formatting flags are passed, and Trunk passes -s, so set the indentation here
     - name: shfmt
       commands:
@@ -91,8 +100,10 @@ lint:
     - git-diff-check
     - line-width
     - markdownlint@0.50.1
+    - mypy@2.4.1
     - oxipng@10.2.1
     - prettier@3.10.1
+    - ruff@0.17.6
     - shellcheck@0.11.0
     - shfmt@3.14.1
     - trufflehog@3.100.1
