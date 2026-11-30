@@ -6,10 +6,8 @@
 #include <limits>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <random>
 #include <set>
-#include <shared_mutex>  // NOLINT cpplint thinks this is a C system header for some reason
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -140,6 +138,7 @@ class HypergraphMatcher::Implementation {
   const GetAtomsVectorFunc getAtomsVector_;
   const GetTokenSeparationFunc getTokenSeparation_;
   const OrderingSpec orderingSpec_;
+  const size_t ruleInputsCount_;
 
   // Matches are arranged in buckets. Each bucket contains matches that are equivalent in terms of the ordering
   // function, however, buckets themselves are ordered according to that function.
@@ -169,19 +168,22 @@ class HypergraphMatcher::Implementation {
   // We sort them for event deduplication purposes by sets they match to, and then by the chosen ordering function,
   // so that each batch with identical inputs can be processed together, and it's obvious which copy should be retained.
   std::set<MatchPtr, MatchComparator> newMatches_;
+  // Matches found for each rule before they are moved to newMatches_. Each rule is matched by a single thread, so
+  // threads can append to these without a lock.
+  std::vector<std::vector<MatchPtr>> newMatchesByRule_;
 
   /**
    * This variable is typically monitored in shouldAbort such that other threads can check if they should abort.
-   * It is volatile, but not atomic because it is locked before being written to.
+   * It is read for every attempted token, so it is atomic rather than guarded by a lock that all threads would contend
+   * for.
    */
-  mutable volatile Error currentError;
-  mutable std::shared_mutex currentErrorMutex;
+  mutable std::atomic<Error> currentError;
 
-  /**
-   * This mutex should be used to gain access to the above match structures.
-   * Currently only insertMatch is executed concurrently, and therefore it is only used there (for now).
-   */
-  mutable std::mutex matchMutex;
+  // Starting and joining threads takes tens of microseconds. Matching new tokens uses threads only if there are at
+  // least this many (new token, rule input) pairs to try, which is the case for large batches of tokens, such as the
+  // initial state, and for events of systems with many large rules. Most events have only a few pairs, which take less
+  // time to match than it takes to start a thread.
+  static constexpr size_t minTokenInputPairsForThreads = 512;
 
  public:
   Implementation(const std::vector<Rule>& rules,
@@ -196,10 +198,12 @@ class HypergraphMatcher::Implementation {
         getAtomsVector_(std::move(getAtomsVector)),
         getTokenSeparation_(std::move(getTokenSeparation)),
         orderingSpec_(orderingSpec),
+        ruleInputsCount_(countRuleInputs(rules)),
         matchQueue_(MatchComparator(orderingSpec)),
         randomGenerator_(randomSeed),
         eventDeduplication_(eventDeduplication),
         newMatches_(MatchComparator(newMatchesOrderingSpec(orderingSpec))),
+        newMatchesByRule_(rules.size()),
         currentError(None) {
     for (const auto& ordering : orderingSpec) {
       if (ordering.first < OrderingFunction::First || ordering.first >= OrderingFunction::Last) {
@@ -216,14 +220,18 @@ class HypergraphMatcher::Implementation {
       return getCurrentError() != None || abortRequested();
     };
 
-    MatchStorage matchStorage;
+    // The storage determines the order of matches in each bucket of matchQueue_, and hence the random choice, so it
+    // must not depend on the number of threads acquired below, which depends on the hardware and on other evolutions
+    // running at the same time. A single rule never gets threads, so its matches can be inserted directly.
+    const MatchStorage matchStorage = rules_.size() <= 1 && eventDeduplication_ == EventDeduplication::None
+                                          ? MatchStorage::Main
+                                          : MatchStorage::NewMatches;
     {
-      // Only create threads if there is more than one rule
-      const auto threadAcquisitionToken =
-          Parallelism::acquire(Parallelism::HardwareType::StdCpu, static_cast<int>(rules_.size()));
+      // Only create threads if there is more than one rule, and enough work to pay for starting them
+      const int numThreadsToRequest =
+          tokenIDs.size() * ruleInputsCount_ >= minTokenInputPairsForThreads ? static_cast<int>(rules_.size()) : 0;
+      const auto threadAcquisitionToken = Parallelism::acquire(Parallelism::HardwareType::StdCpu, numThreadsToRequest);
       const int& numThreadsToUse = threadAcquisitionToken->numThreads();
-      matchStorage = numThreadsToUse == 0 && eventDeduplication_ == EventDeduplication::None ? MatchStorage::Main
-                                                                                             : MatchStorage::NewMatches;
 
       auto addMatchesForRuleRange = [=](RuleID start) {
         for (RuleID i = start; i < static_cast<RuleID>(rules_.size()); i += numThreadsToUse) {
@@ -247,10 +255,14 @@ class HypergraphMatcher::Implementation {
         }
       }
     }
-    if (currentError != None) {
-      // Reset currentError before throwing
-      Error toThrow(currentError);
-      currentError = None;
+    // newMatches_ is ordered, so the order of insertion does not matter
+    for (auto& ruleMatches : newMatchesByRule_) {
+      newMatches_.insert(ruleMatches.begin(), ruleMatches.end());
+      ruleMatches.clear();
+    }
+    // Reset currentError before throwing
+    const Error toThrow = currentError.exchange(None);
+    if (toThrow != None) {
       throw toThrow;
     }
 
@@ -333,6 +345,12 @@ class HypergraphMatcher::Implementation {
  private:
   enum class MatchStorage { Main, NewMatches };
 
+  static size_t countRuleInputs(const std::vector<Rule>& rules) {
+    size_t result = 0;
+    for (const auto& rule : rules) result += rule.inputs.size();
+    return result;
+  }
+
   void addMatchesForRule(const std::vector<TokenID>& tokenIDs,
                          const RuleID& ruleID,
                          const std::function<bool()>& shouldAbort,
@@ -373,16 +391,11 @@ class HypergraphMatcher::Implementation {
   }
 
   void setCurrentErrorIfNone(Error newError) const {
-    std::unique_lock lock(currentErrorMutex);
-    if (currentError == None) {
-      currentError = newError;
-    }
+    Error expected = None;
+    currentError.compare_exchange_strong(expected, newError);
   }
 
-  Error getCurrentError() const {
-    std::shared_lock lock(currentErrorMutex);
-    return currentError;
-  }
+  Error getCurrentError() const { return currentError.load(std::memory_order_relaxed); }
 
   void attemptMatchTokenToInput(const Match& incompleteMatch,
                                 const std::vector<AtomsVector>& partiallyMatchedInputs,
@@ -418,10 +431,9 @@ class HypergraphMatcher::Implementation {
     }
 
     if (isMatchComplete(newMatch)) {
-      std::lock_guard<std::mutex> lock(matchMutex);
       if (matchStorage == MatchStorage::NewMatches) {
-        newMatches_.insert(std::make_shared<Match>(newMatch));
-      } else {
+        newMatchesByRule_[newMatch.rule].push_back(std::make_shared<Match>(newMatch));
+      } else {  // only used for a single rule, which never gets threads
         insertMatch(std::make_shared<Match>(newMatch));
       }
       return;
@@ -453,7 +465,8 @@ class HypergraphMatcher::Implementation {
     std::vector<MatchPtr> sortedMatches(std::make_move_iterator(newMatches_.begin()),
                                         std::make_move_iterator(newMatches_.end()));
     newMatches_.clear();
-    // We should sort them in the same order they would be added if the evaluation was sequential.
+    // Matches of earlier rules go first. The resulting order only depends on the contents of newMatches_ (an ordered
+    // set), so it does not depend on how many threads were used.
     std::sort(sortedMatches.begin(), sortedMatches.end(), [](const MatchPtr& first, const MatchPtr& second) {
       return first->rule < second->rule;
     });
