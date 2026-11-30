@@ -391,10 +391,17 @@ class HypergraphMatcher::Implementation {
                                 const TokenID potentialTokenID,
                                 const std::function<bool()>& shouldAbort,
                                 const MatchStorage matchStorage) {
-    // If WL wants to abort, abort
-    if (shouldAbort()) {
-      setCurrentErrorIfNone(Error::Aborted);
-      return;
+    // If WL wants to abort, abort. This check (which also checks the time constraint) costs more than a typical
+    // attempt, so we only do it on the first attempt in each thread and then on every 256th attempt. Multi-rule
+    // systems match in new threads for every event, so they still check at least once per event.
+    constexpr uint32_t attemptsPerAbortCheck = 256;
+    thread_local uint32_t attemptsUntilAbortCheck = 0;
+    if (attemptsUntilAbortCheck-- == 0) {
+      attemptsUntilAbortCheck = attemptsPerAbortCheck - 1;
+      if (shouldAbort()) {
+        setCurrentErrorIfNone(Error::Aborted);
+        return;
+      }
     }
 
     const auto& input = partiallyMatchedInputs[nextInputIdx];
@@ -405,15 +412,29 @@ class HypergraphMatcher::Implementation {
       return;
     }
 
+    // Most attempts fail here, so check before copying anything: explicit atoms must coincide, and repeated pattern
+    // atoms must correspond to the same atom.
+    for (size_t i = 0; i < input.size(); ++i) {
+      if (input[i] >= 0) {
+        if (input[i] != tokenAtoms[i]) return;
+      } else {
+        for (size_t j = 0; j < i; ++j) {
+          if (input[j] == input[i] && tokenAtoms[j] != tokenAtoms[i]) return;
+        }
+      }
+    }
+
+    // incompleteMatch has -1 at nextInputIdx, which isSpacelikeSeparated skips.
+    if (eventSelectionFunction == EventSelectionFunction::Spacelike &&
+        !isSpacelikeSeparated(potentialTokenID, incompleteMatch.inputTokens)) {
+      return;
+    }
+
     Match newMatch = incompleteMatch;
     newMatch.inputTokens[nextInputIdx] = potentialTokenID;
 
     auto newInputs = partiallyMatchedInputs;
     if (!substituteMissingAtomsIfPossible(input, tokenAtoms, &newInputs)) {
-      return;
-    }
-    if (eventSelectionFunction == EventSelectionFunction::Spacelike &&
-        !isSpacelikeSeparated(potentialTokenID, newMatch.inputTokens)) {
       return;
     }
 

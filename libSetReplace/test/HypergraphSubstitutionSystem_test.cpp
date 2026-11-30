@@ -163,4 +163,18 @@ TEST(HypergraphSubstitutionSystem, multiruleSeeding) {
   }
   EXPECT_EQ(std::max(replacedTokenCounts[0], replacedTokenCounts[1]), trialCount);
 }
+
+TEST(HypergraphSubstitutionSystem, abort) {
+  // The matcher only checks for aborts periodically. Multi-rule systems match each event in new threads, so they need
+  // to be checked separately.
+  const Rule growthRule = {{{-1, -2}}, {{-1, -3}, {-3, -2}}, EventSelectionFunction::All};
+  const Rule unusedRule = {{{-1, -2, -3}}, {}, EventSelectionFunction::All};
+  for (const auto& rules : {std::vector<Rule>{growthRule}, std::vector<Rule>{growthRule, unusedRule}}) {
+    HypergraphSubstitutionSystem system(rules, {{1, 1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+    HypergraphSubstitutionSystem::StepSpecification stepSpec;
+    stepSpec.maxEvents = 10000;
+    EXPECT_THROW(system.replace(stepSpec, []() { return true; }), HypergraphMatcher::Error);
+    EXPECT_EQ(system.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Aborted);
+  }
+}
 }  // namespace SetReplace
