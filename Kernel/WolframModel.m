@@ -52,9 +52,12 @@ fromInitSpec[rulesSpec_, initSpec_List] := initSpec;
 
 fromInitSpec[rulesSpec_Rule, Automatic] := fromInitSpec[{rulesSpec}, Automatic];
 
+(* Atoms get the arity -1 to distinguish them from empty edges, which have the arity 0. *)
+
 fromInitSpec[rulesSpec_List, Automatic] := Catenate[
-  If[#2 === 0, ConstantArray[1, #1], ConstantArray[1, {##}]] & @@@
-    Reverse /@ Sort[Normal[Merge[Counts /@ Map[Length, If[ListQ[#], #, {#}] & /@ rulesSpec[[All, 1]], {2}], Max]]]];
+  If[#2 === -1, ConstantArray[1, #1], ConstantArray[1, {##}]] & @@@
+    Reverse /@ Sort[Normal[Merge[
+      Counts /@ Map[If[ListQ[#], Length[#], -1] &, If[ListQ[#], #, {#}] & /@ rulesSpec[[All, 1]], {2}], Max]]]];
 
 declareMessage[
   WolframModel::noPatternAutomatic, "Automatic initial state is not supported for pattern rules `rulesSpec`"];
