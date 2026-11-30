@@ -198,6 +198,44 @@
         {{1, 3}}
       ],
 
+      (*** global values of pattern names are ignored ***)
+      VerificationTest[
+        Block[{a = {1, 2}}, SetReplace[{{1, 2}}, {{a_, b_}} :> {{b, a}}, Method -> "LowLevel"]],
+        {{2, 1}}
+      ],
+
+      VerificationTest[
+        Block[{a = 1, b = 1}, SetReplace[{{1}, {2}}, {{a_}, {b_}} :> {{a, b}}, Method -> #]],
+        {{1, 2}}
+      ] & /@ {Automatic, "Symbolic"},
+
+      (** Right-hand sides are evaluated after the match, as with Replace **)
+
+      VerificationTest[
+        SetReplace[{{1}}, {{x_}} :> {{ToString[x]}}, Method -> #],
+        {{"1"}}
+      ] & /@ {Automatic, "Symbolic"},
+
+      VerificationTest[
+        Block[{x = 5}, SetReplace[{{1}}, {{x_}} :> {{x + 1}}, Method -> #]],
+        {{2}}
+      ] & /@ {Automatic, "Symbolic"},
+
+      VerificationTest[
+        Block[{x = 0}, SetReplace[{{1}}, {{{1}} :> {{x}}, {{0}} :> {{2}}}, 2, Method -> #]],
+        {{2}}
+      ] & /@ $SetReplaceMethods,
+
+      VerificationTest[
+        Length @ SetReplace[{{1}}, {{{1}} :> {{Unique[], Unique[]}}, {{a_, a_}} :> {}}, 2, Method -> #],
+        1
+      ] & /@ {Automatic, "Symbolic"},
+
+      VerificationTest[
+        Block[{y}, {SetReplace[{{1}}, {{x_}} :> Module[{y = x + 1}, {{x, y}}], Method -> #], ValueQ[y]}],
+        {{{1, 2}}, False}
+      ] & /@ {Automatic, "Symbolic"},
+
       (** Examples not supported by LowLevel implementation **)
 
       (*** not a hypergraph ***)
@@ -215,6 +253,12 @@
       (*** nothing -> something ***)
       testUnevaluated[
         SetReplace[{{1, 2}, {3, 4}}, {} -> {{1, 3}, {2, 4}}, Method -> "LowLevel"],
+        {SetReplace::lowLevelNotImplemented}
+      ],
+
+      (*** right-hand side elements that are not atoms before evaluation ***)
+      testUnevaluated[
+        SetReplace[{{1}}, {{x_}} :> {{ToString[x]}}, Method -> "LowLevel"],
         {SetReplace::lowLevelNotImplemented}
       ],
 
