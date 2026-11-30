@@ -87,12 +87,6 @@ evaluateSingleEvent[
 
 findMatch[rules_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEventInputs_] := ModuleScope[
   If[minEventInputs === Infinity || minEventInputs > maxEventInputs, Throw["Complete", $$terminationReason]];
-  eventInputsCountRange = {minEventInputs, Min[maxEventInputs, expressions["Length"]]};
-  subsetCount = With[{n = expressions["Length"], a = eventInputsCountRange[[1]], b = eventInputsCountRange[[2]]},
-    (* Sum[Binomial[n, k], {k, a, b}] *)
-    Binomial[n, a] * Hypergeometric2F1[1, a - n, 1 + a, -1] -
-      Binomial[n, 1 + b] * Hypergeometric2F1[1, 1 + b - n, 2 + b, -1]
-  ];
 
   (* Matching is currently rather inefficient, because it enumerates all subsets no matter what.
      Three things need to happen to make it faster:
@@ -101,23 +95,40 @@ findMatch[rules_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEvent
         anymore. We can also make an atoms index for some rules (like we do in Matcher of libSetReplace). In this case,
         we can avoid searching entire subtrees if we see some expressions as non-intersecting.
      2. We need to skip expressions from matching based on metadata. For example, we shouldn't continue matching groups
-        that are not spacelike or have exceeding generations or destroyer event count.
+        that are not spacelike. Expressions with exceeding generations or destroyer event counts are already skipped.
      3. We need to save partial searching results. They can probably be saved as non-intersecting ranges. Note that they
         have to be ranges because adding new expressions will introduce gaps in the sequence of matches ordered
         according to some (but not all) ordering functions. This new data structure will replace instantiationCounts
         which currently uses unnecessarily large amount of memory by storing each tried match individually. *)
-  ScopeVariable[subsetIndex, possibleMatch, ruleIndex];
+  (* Expressions with exceeding generations or destroyer event counts can never become inputs again. *)
+  usableExpressions = Select[Range @ expressions["Length"],
+    expressionDestroyerEventCounts["Part", #] < maxDestroyerEvents &&
+      eventGenerations["Part", expressionCreatorEvents["Part", #]] < maxGeneration &];
+  usableCount = Length[usableExpressions];
+  ScopeVariable[subsetSize, possibleMatch, ruleIndex, laterPosition];
+  (* Subsets are enumerated in the same order as in Subsets[usableExpressions, {minEventInputs, maxEventInputs}]. *)
   Do[
-    If[Lookup[instantiationCounts, Key[{ruleIndex, possibleMatch}], 0] =!= All &&
-        AllTrue[expressionDestroyerEventCounts["Part", #] & /@ possibleMatch, # < maxDestroyerEvents &] &&
-        AllTrue[possibleMatch, eventGenerations["Part", expressionCreatorEvents["Part", #]] < maxGeneration &] &&
-        createInstantiationsIfPossible[rules][ruleIndex, possibleMatch],
-      Return[{ruleIndex, possibleMatch}, Module]
+    subset = Range[subsetSize];
+    While[True,
+      Do[
+        If[Lookup[instantiationCounts, Key[{ruleIndex, possibleMatch}], 0] =!= All &&
+            createInstantiationsIfPossible[rules][ruleIndex, possibleMatch],
+          Return[{ruleIndex, possibleMatch}, Module]
+        ];
+      ,
+        {possibleMatch, Permutations[usableExpressions[[subset]]]},
+        {ruleIndex, Range @ Length @ rules}
+      ];
+      (* Move to the next subset in lexicographic order. Unlike Subsets[Range[n], {k}, {i}], this does not take time
+         proportional to n. *)
+      position = subsetSize;
+      While[position >= 1 && subset[[position]] == usableCount - subsetSize + position, position--];
+      If[position < 1, Break[]];
+      subset[[position]]++;
+      Do[subset[[laterPosition]] = subset[[laterPosition - 1]] + 1, {laterPosition, position + 1, subsetSize}];
     ];
   ,
-    {subsetIndex, 1, Min[subsetCount, 2 ^ 63 - 1]},
-    {possibleMatch, Permutations[First @ Subsets[Range @ expressions["Length"], eventInputsCountRange, {subsetIndex}]]},
-    {ruleIndex, Range @ Length @ rules}
+    {subsetSize, minEventInputs, Min[maxEventInputs, usableCount]}
   ];
   Throw["Complete", $$terminationReason];
 ];

@@ -272,6 +272,7 @@
       (* These will not be necessary once we have properties. *)
       lastEventInputs[Multihistory[_, data_]] := data["EventInputs"]["Part", -1];
       lastExpression[Multihistory[_, data_]] := data["Expressions"]["Part", -1];
+      allEventInputs[Multihistory[_, data_]] := Normal @ data["EventInputs"];
     ),
     "tests" -> {
       Function[{rule, init, lastEventInputsOutput},
@@ -297,7 +298,14 @@
          {{x, y}, {x, z}, {y, x}, {y, z}, {z, x}, {z, y}}},
         {{{{1, 2, x_}, {1, 3, z_}} :> {{1, x, z}}, {{1, 2, x_}, {1, 2, z_}} :> {{2, x, z}}},
          Permutations[{{1, 2, x}, {1, 2, y}, {1, 3, z}}],
-         {{2, x, y}, {1, x, z}, {2, y, x}, {1, y, z}, {1, x, z}, {1, y, z}}}}
+         {{2, x, y}, {1, x, z}, {2, y, x}, {1, y, z}, {1, x, z}, {1, y, z}}}},
+
+      (* Expressions that can no longer be inputs should not change the order of the remaining events *)
+      VerificationTest[
+        allEventInputs @ GenerateMultihistory[
+            MultisetSubstitutionSystem[{a_, b_} /; a < b :> {a + b}], MaxDestroyerEvents -> 2, MaxGeneration -> 2] @
+          {1, 2, 3, 4},
+        {{}, {1, 2}, {1, 3}, {2, 3}, {5, 4}, {4, 7}}]
     }
   |>,
   "Multiset System Selection and Stopping" -> <|

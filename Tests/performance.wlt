@@ -62,6 +62,16 @@
         ]
       }],
 
+      (** MultisetSubstitutionSystem performance **)
+
+      (* findMatch used to take time proportional to the number of expressions for each subset it checked *)
+      VerificationTest[
+        SetReplaceTypeConvert[WolframModelEvolutionObject][
+          GenerateSingleHistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}]] @ Range[128]]["FinalState"],
+        {8256},
+        TimeConstraint -> 10
+      ],
+
       (** C++ aborting **)
 
       (* assumes example below runs slow, may need to be replaced in the future *)
