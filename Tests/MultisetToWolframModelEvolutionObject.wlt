@@ -16,6 +16,22 @@
         (#["EventsCount"] &) @
           SetReplaceTypeConvert[WolframModelEvolutionObject] @
             GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], MaxEvents -> 10] @ {1, 2, 3},
+        10],
+
+      VerificationTest[
+        (#["Rules"] &) @
+          SetReplaceTypeConvert[WolframModelEvolutionObject] @
+            GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], MaxEvents -> 10] @ {1, 2, 3},
+        {{a_, b_} :> {a + b}}],
+
+      (* Version 0 did not have "OutputFunction" *)
+      VerificationTest[
+        With[{
+            data = Last @ GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], MaxEvents -> 10] @
+              {1, 2, 3}},
+          (#["EventsCount"] &) @
+            SetReplaceTypeConvert[WolframModelEvolutionObject] @
+              Multihistory[SetReplaceType[MultisetSubstitutionSystem, 0], KeyDrop[data, "OutputFunction"]]],
         10]
     }
   |>

@@ -4,6 +4,8 @@ PackageImport["GeneralUtilities`"]
 
 PackageExport["MultisetSubstitutionSystem"]
 
+PackageScope["generateMultisetSubstitutionSystem"]
+
 SetUsage @ "
 MultisetSubstitutionSystem[{pattern$1, pattern$2, $$} :> output$] is a rewriting system that replaces subsets with \
 elements matching pattern$1, pattern$2, $$ by a list produced by evaluating output$, where pattern$i can be matched in \
@@ -19,14 +21,20 @@ declareSystem[MultisetSubstitutionSystem,
               {MaxGeneration, MaxDestroyerEvents, MinEventInputs, MaxEventInputs, MaxEvents},
               True];
 
-generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init_, parameters_] := Block[{
+(* outputFunction is applied to each element of ReplaceList[inputs, rule], i.e., after the right-hand side of the rule
+   is evaluated. Systems implemented on top of this one (such as AtomicStateSystem) use it to convert outputs to lists
+   without examining the right-hand sides of their rules. *)
+
+generateMultisetSubstitutionSystem[
+    MultisetSubstitutionSystem[rawRules___], init_, parameters_, outputFunction_ : Identity] := Block[{
     expressions, eventRuleIndices, eventInputs, eventOutputs, eventGenerations, expressionCreatorEvents,
     expressionDestroyerEventCounts, destroyerChoices, instantiationCounts, instantiations},
   Module[{rules, ruleInputCountRanges, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents,
           terminationReason},
     rules = parseRules[rawRules];
     ruleInputCountRanges = inputCountRange /@ rules;
-    {maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents} = Values @ parameters;
+    {maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents} =
+      Lookup[parameters, {MaxGeneration, MaxDestroyerEvents, MinEventInputs, MaxEventInputs, MaxEvents}];
     minEventInputs = Max[minEventInputs, Min[ruleInputCountRanges[[All, 1]]]];
     maxEventInputs = Min[maxEventInputs, Max[ruleInputCountRanges[[All, 2]]]];
 
@@ -52,7 +60,7 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
     (* Data structures are modified in-place. If the system runs out of matches, it throws an exception. *)
     terminationReason = Catch[
       Do[
-        evaluateSingleEvent[rules, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs],
+        evaluateSingleEvent[rules, outputFunction, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs],
           Replace[maxEvents, Infinity -> 2^63 - 1]];
       "MaxEvents"
     ,
@@ -60,8 +68,9 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
     ];
 
     Multihistory[
-      SetReplaceType[MultisetSubstitutionSystem, 0],
+      SetReplaceType[MultisetSubstitutionSystem, 1],
       <|"Rules" -> rules,
+        "OutputFunction" -> outputFunction,
         "TerminationReason" -> terminationReason,
         "Expressions" -> expressions,
         "EventRuleIndices" -> eventRuleIndices,
@@ -78,14 +87,16 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
 (* Evaluation *)
 
 evaluateSingleEvent[
-    rules_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEventInputs_] := ModuleScope[
-  {ruleIndex, matchedExpressions} = findMatch[rules, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs];
+    rules_, outputFunction_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEventInputs_] := ModuleScope[
+  {ruleIndex, matchedExpressions} =
+    findMatch[rules, outputFunction, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs];
   createEvent[ruleIndex, matchedExpressions]
 ];
 
 (* Matching *)
 
-findMatch[rules_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEventInputs_] := ModuleScope[
+findMatch[
+    rules_, outputFunction_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEventInputs_] := ModuleScope[
   If[minEventInputs === Infinity || minEventInputs > maxEventInputs, Throw["Complete", $$terminationReason]];
   eventInputsCountRange = {minEventInputs, Min[maxEventInputs, expressions["Length"]]};
   subsetCount = With[{n = expressions["Length"], a = eventInputsCountRange[[1]], b = eventInputsCountRange[[2]]},
@@ -111,7 +122,7 @@ findMatch[rules_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEvent
     If[Lookup[instantiationCounts, Key[{ruleIndex, possibleMatch}], 0] =!= All &&
         AllTrue[expressionDestroyerEventCounts["Part", #] & /@ possibleMatch, # < maxDestroyerEvents &] &&
         AllTrue[possibleMatch, eventGenerations["Part", expressionCreatorEvents["Part", #]] < maxGeneration &] &&
-        createInstantiationsIfPossible[rules][ruleIndex, possibleMatch],
+        createInstantiationsIfPossible[rules, outputFunction][ruleIndex, possibleMatch],
       Return[{ruleIndex, possibleMatch}, Module]
     ];
   ,
@@ -129,12 +140,12 @@ declareMessage[General::ruleOutputNotList, "Rule `rule` for inputs `inputs` did 
 (* This checks if possibleMatch matches the rules and that its expressions are spacelike separated. If so, it generates
    the instantiations, and returns True. If the match is not possible, adds All to instantiationCounts to avoid checking
    the same potential match in the future. *)
-createInstantiationsIfPossible[rules_][ruleIndex_, possibleMatch_] := ModuleScope[
+createInstantiationsIfPossible[rules_, outputFunction_][ruleIndex_, possibleMatch_] := ModuleScope[
   ruleInputContents = expressions["Part", #] & /@ possibleMatch;
   Check[
     outputs = Lookup[instantiations,
                      Key[{ruleIndex, possibleMatch}],
-                     ReplaceList[expressions["Part", #] & /@ possibleMatch, rules[[ruleIndex]]]];
+                     outputFunction /@ ReplaceList[expressions["Part", #] & /@ possibleMatch, rules[[ruleIndex]]]];
   ,
     throw[Failure[
       "ruleInstantiationMessage",
@@ -306,3 +317,14 @@ sequencePatternLengthRange[Verbatim[Optional][___]] := {Infinity, 0};
 (* Since we have enumerated all pattern constructs above, this case does not correspond to a pattern.
    However, the completeness of checks above needs to be checked for every new WL version. *)
 sequencePatternLengthRange[_] := If[$VersionNumber <= 12.3, {1, 1}, {0, Infinity}];
+
+(* Migration *)
+
+(* Version 1 added "OutputFunction". Version 0 always used the outputs of rules as is. *)
+
+declareTypeTranslation[toMultisetMultihistoryVersion1,
+                       SetReplaceType[MultisetSubstitutionSystem, 0],
+                       SetReplaceType[MultisetSubstitutionSystem, 1]];
+
+toMultisetMultihistoryVersion1[Multihistory[_, data_]] :=
+  Multihistory[SetReplaceType[MultisetSubstitutionSystem, 1], Insert[data, "OutputFunction" -> Identity, 2]];

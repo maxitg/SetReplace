@@ -2,13 +2,31 @@ Package["SetReplace`"]
 
 PackageImport["GeneralUtilities`"]
 
+PackageScope["multisetDataToWolframModelEvolutionObject"]
+
 declareTypeTranslation[toWolframModelEvolutionObject,
-                       SetReplaceType[MultisetSubstitutionSystem, 0],
+                       SetReplaceType[MultisetSubstitutionSystem, 1],
                        SetReplaceType[WolframModelEvolutionObject, 2]];
 
-toWolframModelEvolutionObject[Multihistory[_, data_]] := WolframModelEvolutionObject[<|
+declareMessage[General::unrepresentableOutputFunction,
+               "The rules of the multihistory in `expr` produce outputs only after applying `function` to them, " <>
+               "which WolframModelEvolutionObject cannot represent."];
+
+(* The rules alone describe the evolution only if their outputs are used as is. *)
+
+toWolframModelEvolutionObject[Multihistory[_, data_]] := (
+  If[checkNotMissing[data["OutputFunction"]] =!= Identity,
+    throw[Failure["unrepresentableOutputFunction", <|"function" -> data["OutputFunction"]|>]]
+  ];
+  multisetDataToWolframModelEvolutionObject[data, data["Rules"]]
+);
+
+(* The rules are given separately because systems implemented on top of MultisetSubstitutionSystem (such as
+   AtomicStateSystem) store their original rules elsewhere. *)
+
+multisetDataToWolframModelEvolutionObject[data_, rules_] := WolframModelEvolutionObject[<|
   "Version" -> 2,
-  "Rules" -> Normal @ checkNotMissing[data["Rules"]],
+  "Rules" -> Normal @ checkNotMissing[rules],
   "MaxCompleteGeneration" -> Missing[],
   "TerminationReason" -> Switch[data["TerminationReason"],
     "Complete", "FixedPoint",
