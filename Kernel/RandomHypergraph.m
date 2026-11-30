@@ -34,8 +34,10 @@ The argument at position `2` in `1` should be a positive integer or a hypergraph
 (* Support functions *)
 randomPartition[n_] :=
   randomPartition[n, RandomInteger[{1, n}]];
+(* Same distribution as RandomVariate @ MultinomialDistribution[n, ConstantArray[1 / nparts, nparts]], but much faster
+   for large nparts *)
 randomPartition[n_Integer ? Positive, nparts_Integer ? Positive] :=
-  RandomVariate @ MultinomialDistribution[n, ConstantArray[1 / nparts, nparts]];
+  BinCounts[RandomInteger[{1, nparts}, n], {1, nparts + 1}];
 
 $sizeSpecPattern = {_Integer ? NonNegative, _Integer ? NonNegative};
 

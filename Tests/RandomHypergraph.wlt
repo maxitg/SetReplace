@@ -73,6 +73,14 @@
           Total[Length /@ #] === 8 &]
       ],
 
+      (** Large sizes should be fast (this seed splits the size into about 6 * 10^4 parts) **)
+      VerificationTest[
+        SeedRandom[123];
+        Total[Length /@ RandomHypergraph[10^5]],
+        10^5,
+        TimeConstraint -> 10
+      ],
+
       (** All generated hypergraphs should not be the same **)
       VerificationTest[
         SeedRandom[123];
