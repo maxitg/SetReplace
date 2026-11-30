@@ -204,6 +204,19 @@ class HypergraphSubstitutionSystem::Implementation {
         incrementNextAtom();
       }
     }
+    // Explicit (positive) atoms in the rules might not appear in the initial state. New atoms must not reuse them.
+    for (const auto& rule : rules_) {
+      for (const auto* ruleTokens : {&rule.inputs, &rule.outputs}) {
+        for (const auto& token : *ruleTokens) {
+          for (const auto& atom : token) {
+            if (atom > 0) {
+              nextAtom_ = std::max(nextAtom_ - 1, atom);
+              incrementNextAtom();
+            }
+          }
+        }
+      }
+    }
     addTokens(causalGraph_.allTokenIDs(), initialTokens);
   }
 
