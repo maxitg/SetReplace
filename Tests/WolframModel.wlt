@@ -1462,6 +1462,13 @@
         VerificationTest[
           WolframModel[timeConstraintRule, timeConstraintInit, 100, "FinalState", Method -> #, TimeConstraint -> 0.1],
           $Aborted
+        ] & /@ $SetReplaceMethods,
+
+        (*** The timeout should not turn into a user abort that escapes TimeConstrained (CheckAbort in WL 13.2+). ***)
+        VerificationTest[
+          TimeConstrained[
+            WolframModel[timeConstraintRule, timeConstraintInit, 100, "FinalState", Method -> #], 0.1, "timedOut"],
+          "timedOut"
         ] & /@ $SetReplaceMethods
       }],
 
