@@ -60,6 +60,22 @@
         {0, 0}
       ],
 
+      (* Events with no inputs have generation 0 like the initial event, same as in MultisetSubstitutionSystem *)
+      VerificationTest[
+        WolframModel[<|"PatternRules" -> {} :> {0}|>,
+                     {1},
+                     <|"MaxEvents" -> 2|>,
+                     {"AllEventsGenerationsList", "EdgeGenerationsList"},
+                     Method -> "Symbolic"],
+        {{0, 0}, {0, 0, 0}}
+      ],
+
+      (* Vertices created by events with no inputs are renamed even though these events have generation 0 *)
+      VerificationTest[
+        WolframModel[{} -> {{1, 2}}, {{1, 1}}, <|"MaxEvents" -> 2|>, "FinalState", Method -> "Symbolic"],
+        {{1, 1}, {2, 3}, {4, 5}}
+      ],
+
       (** Conditions **)
 
       VerificationTest[

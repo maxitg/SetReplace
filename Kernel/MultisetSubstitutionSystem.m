@@ -62,6 +62,7 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
     Multihistory[
       SetReplaceType[MultisetSubstitutionSystem, 0],
       <|"Rules" -> rules,
+        "Parameters" -> parameters,
         "TerminationReason" -> terminationReason,
         "Expressions" -> expressions,
         "EventRuleIndices" -> eventRuleIndices,

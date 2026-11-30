@@ -250,10 +250,11 @@
       (* non-overlapping systems produce the same behavior *)
       (* "InstantiationCounts" stores the sequences of expressions that were tried but do not match.
          "MaxDestroyerEvents" prevents some of these sequences to be tried in the first place, thus changing
-         "InstantiationCounts" *)
+         "InstantiationCounts". "Parameters" differ because they include "MaxDestroyerEvents". *)
       VerificationTest[
         With[{
-            serializeMultihistory = (Normal /@ # &) /@ Normal /@ KeyDrop[Last @ #, "InstantiationCounts"] &,
+            serializeMultihistory =
+              (Normal /@ # &) /@ Normal /@ KeyDrop[Last @ #, {"InstantiationCounts", "Parameters"}] &,
             multihistories = GenerateMultihistory[
               MultisetSubstitutionSystem[
                 {{v1_, v2_}, {v2_, v3_, v4_}} :>

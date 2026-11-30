@@ -1484,9 +1484,10 @@
           {{{1, 2}, {2, 3}} -> {{1, 2, 3}}, {{1, 2}, {2, 3}, {3, 4}}, 2, {0, 1, 1}},
           {{{1, 2}, {2, 3}} -> {{1, 2, 3}}, {{1, 2}, {2, 3}, {3, 4}, {4, 5}}, 3, {0, 0, 1, 1}}},
 
+        (* generation 0 is incomplete because events with no inputs have generation 0 and can always happen *)
         VerificationTest[
           WolframModel[{} -> {{1}}, {}, <|"MaxEvents" -> 10|>, "MaxCompleteGeneration"],
-          0
+          -1
         ]
       }], {method, DeleteCases[$SetReplaceMethods, Automatic]}],
 

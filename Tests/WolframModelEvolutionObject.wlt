@@ -141,6 +141,7 @@
         {MessageName[WolframModelEvolutionObject, #]},
         SameTest -> MatchQ
       ] & @@@ {
+        {"pargx", "InitialState", {}, {}},
         {"pargx", "FinalState", {}, {}},
         {"pargx", "FinalState", {{}, {}}},
         {"nonopt", "CausalGraph", {}},
@@ -738,6 +739,32 @@
           {WolframModelEvolutionObject::multiwayState}
         ]
       ] & /@ {2, 3, 4, 5, 6, 7},
+
+      (* InitialState *)
+
+      VerificationTest[
+        WolframModel[
+          {{1, 2}, {2, 3}} -> {{1, 3}},
+          pathGraph17,
+          4]["InitialState"],
+        pathGraph17
+      ],
+
+      VerificationTest[
+        WolframModel[{{{1, 2}, {2, 3}} -> {{1, 3}}, {{1, 2}, {1, 2}} -> {}},
+                     {{1, 2}, {2, 3}, {3, 4}, {2, 5}},
+                     Infinity,
+                     "InitialState",
+                     "EventSelectionFunction" -> None],
+        {{1, 2}, {2, 3}, {3, 4}, {2, 5}}
+      ],
+
+      (* Events with no inputs have generation 0, but their outputs are not a part of the initial state *)
+      VerificationTest[
+        With[{evolution = WolframModel[<|"PatternRules" -> {} :> {{1}}|>, {{2}}, <|"MaxEvents" -> 2|>]},
+          {evolution["InitialState"], evolution[0]}],
+        {{{2}}, {{2}, {1}, {1}}}
+      ],
 
       (* FinalState *)
 
@@ -2078,6 +2105,22 @@
       Global`graphicsQ[args___] := SetReplace`PackageScope`graphicsQ[args];
     ),
     "tests" -> {
+      (* InitialStatePlot *)
+
+      VerificationTest[
+        graphicsQ[WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 3]["InitialStatePlot"]]
+      ],
+
+      With[{evo = WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 3]}, testUnevaluated[
+        evo["InitialStatePlot", "$$$invalid$$$" -> 3],
+        {WolframModelEvolutionObject::optx}
+      ]],
+
+      testUnevaluated[
+        WolframModel[1 -> 2, {1}, 2, "InitialStatePlot"],
+        {WolframModel::nonHypergraphPlot}
+      ],
+
       (* FinalStatePlot *)
 
       VerificationTest[
@@ -2297,6 +2340,28 @@
                                       "EventInputs" -> {{}, {1, 2}, {3, 4}, {5, 6}},
                                       "EventOutputs" -> {{1, 2, 3, 4}, {5}, {6}, {7}},
                                       "EventGenerations" -> {0, 1, 1, 2}|>],
+        {WolframModelEvolutionObject::migrationInputOrdering}
+      ],
+
+      (* events with no inputs had generation 1 in v1, and have generation 0 in v2 *)
+      VerificationTest[
+        WolframModelEvolutionObject[<|"CreatorEvents" -> {1},
+                                      "DestroyerEvents" -> {2},
+                                      "Generations" -> {1},
+                                      "AtomLists" -> {{1}},
+                                      "Rules" -> {{} -> {{1}}, {{1}} -> {}},
+                                      "MaxCompleteGeneration" -> 2,
+                                      "TerminationReason" -> "FixedPoint",
+                                      "EventRuleIDs" -> {1, 2}|>],
+        WolframModelEvolutionObject[<|"Version" -> 2,
+                                      "Rules" -> {{} -> {{1}}, {{1}} -> {}},
+                                      "MaxCompleteGeneration" -> 2,
+                                      "TerminationReason" -> "FixedPoint",
+                                      "AtomLists" -> {{1}},
+                                      "EventRuleIDs" -> {0, 1, 2},
+                                      "EventInputs" -> {{}, {}, {1}},
+                                      "EventOutputs" -> {{}, {1}, {}},
+                                      "EventGenerations" -> {0, 0, 1}|>],
         {WolframModelEvolutionObject::migrationInputOrdering}
       ],
 

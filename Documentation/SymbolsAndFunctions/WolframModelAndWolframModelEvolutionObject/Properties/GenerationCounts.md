@@ -29,6 +29,14 @@ Note, in this case, only one generation is complete, and seven are partial. That
 each generation, so it becomes more likely for a random choice to pick an edge from a later generation. Thus earlier
 ones are left unevolved.
 
+If a rule with no inputs, such as `{} -> {{1}}`, can still be applied, generation 0 is not complete, and
+`"CompleteGenerationsCount"` is `-1`:
+
+```wl
+In[] := WolframModel[{} -> {{1}}, {}, <|"MaxEvents" -> 10|>, "CompleteGenerationsCount"]
+Out[] = -1
+```
+
 **`"PartialGenerationsCount"`** is simply a difference of `"TotalGenerationsCount"` and `"CompleteGenerationsCount"`,
 and **`"GenerationsCount"`** is equivalent to `{"CompleteGenerationsCount", "PartialGenerationsCount"}`.
 

@@ -14,7 +14,7 @@ In[] := GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], Ma
 
 It is implemented as an [`Association`](https://reference.wolfram.com/language/guide/Associations.html) of
 [data structures](https://reference.wolfram.com/language/ref/DataStructure.html) containing information about the rules,
-termination reason, contents of expressions, rule indices used for each event, event inputs and outputs, generations,
+parameters, termination reason, contents of expressions, rule indices used for each event, event inputs and outputs, generations,
 separations of expressions and other values used for optimization.
 
 There are no properties implemented for it yet, however, it can be

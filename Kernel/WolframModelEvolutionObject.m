@@ -67,7 +67,7 @@ WolframModelEvolutionObject /:
   eventsCount = evo["AllEventsCount"];
   terminationReason = evo["TerminationReason"];
   rules = evo["Rules"];
-  initialSet = evo[0];
+  initialSet = evo["InitialState"];
   BoxForm`ArrangeSummaryBox[
     WolframModelEvolutionObject,
     evo,
@@ -94,6 +94,8 @@ $accessorProperties = <|
 $propertyArgumentCounts = Join[
   <|
     "EvolutionObject" -> {0, 0},
+    "InitialState" -> {0, 0},
+    "InitialStatePlot" -> {0, Infinity},
     "FinalState" -> {0, 0},
     "FinalStatePlot" -> {0, Infinity},
     "StatesList" -> {0, 0},
@@ -190,7 +192,8 @@ propertyEvaluate[_, boundary : Except[includeBoundaryEventsPattern]][__] := thro
 
 deleteIncompleteGenerations[WolframModelEvolutionObject[data_]] := ModuleScope[
   maxCompleteGeneration = data[$maxCompleteGeneration];
-  eventIndicesToKeep = Position[data[$eventGenerations], _ ? (# <= maxCompleteGeneration &)][[All, 1]];
+  (* The initial event is always kept, even if generation 0 is incomplete (CompleteGenerationsCount is -1). *)
+  eventIndicesToKeep = Union[{1}, Position[data[$eventGenerations], _ ? (# <= maxCompleteGeneration &)][[All, 1]]];
   newEventOutputs = data[$eventOutputs][[eventIndicesToKeep]];
   expressionIndicesToKeep = Union[Catenate[newEventOutputs]];
   oldToNewExpressionIndices = Dispatch @ Thread[expressionIndicesToKeep -> Range[Length[expressionIndicesToKeep]]];
@@ -273,6 +276,7 @@ $propertyOptions = <|
   "LayeredCausalGraph" -> $layeredCausalGraphOptions,
   "StatesPlotsList" -> Options[HypergraphPlot],
   "EventsStatesPlotsList" -> Options[HypergraphPlot],
+  "InitialStatePlot" -> Options[HypergraphPlot],
   "FinalStatePlot" -> Options[HypergraphPlot]
 |>;
 
@@ -417,22 +421,34 @@ propertyEvaluate[True, boundary : includeBoundaryEventsPattern][
     obj : WolframModelEvolutionObject[data_ ? evolutionDataQ], "StateAfterEvent", s_] :=
   data[$atomLists][[propertyEvaluate[True, boundary][obj, "StateEdgeIndicesAfterEvent", s]]];
 
+(* InitialState *)
+
+(* These are the outputs of the initial event. Note that generation 0 can contain more expressions if there are events
+   with no inputs, which also have generation 0. *)
+
+propertyEvaluate[True, boundary: includeBoundaryEventsPattern][
+    obj : WolframModelEvolutionObject[_ ? evolutionDataQ], "InitialState"] :=
+  propertyEvaluate[True, boundary][obj, "StateAfterEvent", 0];
+
 (* FinalState *)
 
 propertyEvaluate[True, boundary: includeBoundaryEventsPattern][
     obj : WolframModelEvolutionObject[_ ? evolutionDataQ], "FinalState"] :=
   propertyEvaluate[True, boundary][obj, "StateAfterEvent", -1];
 
-(* FinalStatePlot *)
+(* InitialStatePlot & FinalStatePlot *)
 
 declareMessage[General::nonHypergraphPlot, "`property` is only supported for states that are hypergraphs."];
 
 propertyEvaluate[True, boundary : includeBoundaryEventsPattern][
     obj : WolframModelEvolutionObject[_ ? evolutionDataQ],
-    property : "FinalStatePlot",
+    property : "InitialStatePlot" | "FinalStatePlot",
     o : $nonEmptyOptionsPattern /; (Complement[{o}, FilterRules[{o}, Options[HypergraphPlot]]] == {})] :=
   Catch[
-    hypergraphPlot[propertyEvaluate[True, boundary][obj, "FinalState"], o],
+    hypergraphPlot[
+      propertyEvaluate[True, boundary][
+        obj, Replace[property, {"InitialStatePlot" -> "InitialState", "FinalStatePlot" -> "FinalState"}]],
+      o],
     Failure["invalidEdges", _],
     throw[Failure["nonHypergraphPlot", <|"property" -> property|>]] &];
 
@@ -930,6 +946,16 @@ migrateEvolutionObjectData[data_, 1, 2] := ModuleScope[
     GroupBy[Thread[data[#] -> Range[Length[data[#]]]], First][[All, All, 2]] & /@ {$destroyerEvents, $creatorEvents};
   {eventInputs, eventOutputs} = Function[{eventsToExpressions},
     Lookup[eventsToExpressions, #, {}] & /@ Range[0, Length[data[$eventRuleIDs]]]] /@ {eventsToInputs, eventsToOutputs};
+  (* Version 1 objects store generation 1 for the outputs of events with no inputs. Event generations are recomputed
+     from the creator events instead, so that such events have generation 0 as in version 2, and their descendants are
+     consistent with them. Creator events always precede destroyer events in version 1. *)
+  eventGenerations = ConstantArray[0, Length[eventInputs]];
+  Do[
+    eventGenerations[[event + 1]] =
+      Max[eventGenerations[[data[$creatorEvents][[eventInputs[[event + 1]]]] + 1]], -1] + 1;
+  ,
+    {event, Length[eventInputs] - 1}
+  ];
   <|$version -> 2,
     $rules -> data[$rules],
     $maxCompleteGeneration -> data[$maxCompleteGeneration],
@@ -938,7 +964,7 @@ migrateEvolutionObjectData[data_, 1, 2] := ModuleScope[
     $eventRuleIDs -> Join[{0}, data[$eventRuleIDs]],
     $eventInputs -> eventInputs,
     $eventOutputs -> eventOutputs,
-    $eventGenerations -> (Max[Append[#, -1]] + 1 &) /@ Map[data[$generations][[#]] &, eventInputs, {2}]|>
+    $eventGenerations -> eventGenerations|>
 ];
 
 WolframModelEvolutionObject[data_] /;

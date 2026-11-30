@@ -197,7 +197,8 @@ addMetadataManagement[
             (* Given that these look just like normal expressions,
               which just output Nothing at the end,
               they pass just fine through all the transformation. *)
-            {With[{event = {ruleID, inputIDs -> newExpressionIDs, Max[0, inputGenerations] + 1}},
+            (* Events with no inputs have generation 0, same as the initial event. *)
+            {With[{event = {ruleID, inputIDs -> newExpressionIDs, Max[-1, inputGenerations] + 1}},
               Hold[Sow[event, $$events]; Nothing]]},
             (* old expressions *)
             (* don't put them in the main set, sow them instead,
@@ -213,7 +214,7 @@ addMetadataManagement[
               Function[
                 {expr, index},
                 {Hold[newExpressionIDs[[index[[-1]]]]],
-                 Max[0, inputGenerations] + 1,
+                 Max[-1, inputGenerations] + 1,
                  Hold[addToVertexIndex[vertexIndex, expr, maxVertexDegree]]},
                 HoldAll],
               moduleOutput,
@@ -248,8 +249,8 @@ maxCompleteGeneration[output_, rulesNoMetadata_] := ModuleScope[
   Switch[matches,
     {{$noMatch}},
       Infinity,
-    {}, (* nothing -> something rule *)
-      0,
+    {}, (* nothing -> something rule, which can create more generation-0 expressions, so no generation is complete *)
+      -1,
     _,
       Max[matches[[1, All, $generationMetadataIndex]]]
   ]

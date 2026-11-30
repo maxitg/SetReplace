@@ -4,8 +4,9 @@
 
 Roughly speaking, **generation** corresponds to how many "steps" it took to get to a particular token or event starting
 from the initial state. More precisely, the generation of the tokens in the initial state is defined to be zero. The
-generation of an event is defined as the maximum of the generations of its inputs plus one. The generation of a token is
-the same as the generation of its creator event.
+generation of an event is defined as the maximum of the generations of its inputs plus one. An event with no inputs has
+generation zero, same as the initial event. The generation of a token is the same as the generation of its creator
+event.
 
 A neat feature of the `TokenEventGraph` property is that it arranges tokens and events in layers corresponding to their
 generations. In the following example, the tokens and events are labeled with their generation numbers:

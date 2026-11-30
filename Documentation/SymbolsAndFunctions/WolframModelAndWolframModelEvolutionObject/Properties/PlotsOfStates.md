@@ -3,7 +3,7 @@
 # Plots of States
 
 Instead of explicitly calling [`HypergraphPlot`](../../HypergraphPlot.md), one can use short-hand
-properties **`"FinalStatePlot"`** and **`"StatesPlotsList"`**:
+properties **`"InitialStatePlot"`**, **`"FinalStatePlot"`** and **`"StatesPlotsList"`**:
 
 ```wl
 In[] := WolframModel[{{1, 2, 3}, {4, 5, 6}, {1, 4}} ->

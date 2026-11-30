@@ -126,7 +126,8 @@ Other properties of the evolution object describe the relationships between edge
   appear multiple times in [multiway systems](Options/EventSelectionFunction.md).
 - `"EventOutputs"` similarly shows which edge indices from `"AtomLists"` were produced by each event. There are no
   duplicates in these lists because events always generate new edges.
-- `"EventGenerations"` shows how many layers of predecessors a given event has.
+- `"EventGenerations"` shows how many layers of predecessors a given event has. Events with no inputs have generation 0,
+  same as the initial event.
 
 A specific property can be requested from an evolution object by supplying it as an argument to the object itself:
 
@@ -146,7 +147,8 @@ also be obtained with the `"Properties"` property:
      alt='In[] := WolframModelEvolutionObject[... Generations: 10, Events: 109 ...]["Properties"]'>
 
 ```wl
-Out[] = {"EvolutionObject", "FinalState", "FinalStatePlot", "StatesList",
+Out[] = {"EvolutionObject", "InitialState", "InitialStatePlot",
+  "FinalState", "FinalStatePlot", "StatesList",
   "StatesPlotsList", "EventsStatesPlotsList",
   "AllEventsStatesEdgeIndicesList", "AllEventsStatesList",
   "GenerationEdgeIndices", "Generation", "StateEdgeIndicesAfterEvent",
@@ -217,7 +219,8 @@ Out[] = {"AllEventsCount", "AllEventsDistinctElementsCount",
   "ExpressionsEventsGraph", "FinalDistinctElementsCount",
   "FinalEdgeCount", "FinalState", "FinalStatePlot",
   "GenerationComplete", "GenerationEventsCountList",
-  "GenerationEventsList", "GenerationsCount", "LayeredCausalGraph",
+  "GenerationEventsList", "GenerationsCount", "InitialState",
+  "InitialStatePlot", "LayeredCausalGraph",
   "MaxCompleteGeneration", "PartialGenerationsCount", "StatesList",
   "StatesPlotsList", "TerminationReason", "TotalGenerationsCount", "FeatureVector", "FeatureAssociation"
   "UpdatedStatesList", "Version", "VertexCountList"}

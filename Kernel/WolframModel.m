@@ -120,8 +120,9 @@ renameNodes[evolution_, patternRulesQ_, All] :=
 
 renameNodes[evolution_, True, Automatic] := renameNodes[evolution, True, None];
 
+(* Generation 0 can also contain outputs of events with no inputs, so the initial state is used instead. *)
 renameNodes[evolution_, False, Automatic] :=
-  renameNodesExceptExisting[evolution, False, evolution[0]];
+  renameNodesExceptExisting[evolution, False, evolution["InitialState"]];
 
 declareMessage[
   WolframModel::unknownVertexNamingFunction, "VertexNamingFunction `namingFunction` should be one of `choices`."];
