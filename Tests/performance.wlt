@@ -77,6 +77,14 @@
         TimeConstraint -> 3
       ],
 
+      (** IndexHypergraph **)
+
+      VerificationTest[
+        IndexHypergraph[Partition[Range[100000], 2, 1], 0],
+        Partition[Range[0, 99999], 2, 1],
+        TimeConstraint -> 10
+      ],
+
       (** HypergraphPlot **)
 
       Table[

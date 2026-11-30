@@ -36,6 +36,22 @@
         {{10, 9, 8, 7, 6}, {1, 2, 3, 4, 5}}
       ],
 
+      (* vertices are not used as patterns *)
+      VerificationTest[
+        IndexHypergraph[{{a_, b_}, {b_, c_}}],
+        {{1, 2}, {2, 3}}
+      ],
+
+      VerificationTest[
+        IndexHypergraph[{{_Integer, 1, 2}, {a | b, a}}],
+        {{5, 1, 2}, {4, 3}}
+      ],
+
+      VerificationTest[
+        IndexHypergraph[{{Key[a], a, Key[Key[a]]}}],
+        {{2, 1, 3}}
+      ],
+
       (* unevaluated *)
 
       (** argument count **)

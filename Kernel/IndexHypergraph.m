@@ -28,7 +28,9 @@ expr : IndexHypergraph[hypergraph_, startIndex : _ : 1] := ModuleScope[
 indexHypergraph[_, hypergraph_ ? hypergraphQ, startIndex : _Integer ? IntegerQ] := ModuleScope[
   vertices = vertexList @ hypergraph;
   vertexIndices = Range[0, Length[vertices] - 1] + startIndex;
-  Replace[hypergraph, Thread[vertices -> vertexIndices], {2}]
+  TakeList[
+    Lookup[AssociationThread[vertices -> vertexIndices], Key /@ Catenate[hypergraph]],
+    Length /@ hypergraph]
 ];
 
 (* Incorrect arguments messages *)
