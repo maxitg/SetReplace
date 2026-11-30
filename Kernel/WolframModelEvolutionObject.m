@@ -188,15 +188,41 @@ propertyEvaluate[_, boundary : Except[includeBoundaryEventsPattern]][__] := thro
   "invalidOptionChoice",
   <|"option" -> "IncludeBoundaryEvents", "value" -> boundary, "choices" -> {None, "Initial", "Final", All}|>]];
 
-deleteIncompleteGenerations[WolframModelEvolutionObject[data_]] := ModuleScope[
-  maxCompleteGeneration = data[$maxCompleteGeneration];
+(* $maxCompleteGeneration only guarantees that no event of a generation <= it can occur after the last event. If the
+   evolution is not generation-ordered (e.g., with "Random" ordering), the deleted events of later generations might
+   have destroyed expressions of earlier generations. Restoring these expressions can allow new events of the
+   generations that were complete before. As a stopgap for singleway evolutions, we go down one generation at a time
+   until the trimmed state has no such matches. This reruns the rules, so they need to be a valid WolframModel spec.
+   BlockRandom keeps the random state of the caller unchanged. *)
+
+trimmedCompleteGeneration[obj : WolframModelEvolutionObject[data_]] := ModuleScope[
+  generation = data[$maxCompleteGeneration];
+  destroyerEvents = propertyEvaluate[True, None][obj, "EdgeDestroyerEventsIndices"];
+  If[!IntegerQ[generation] || Max[0, Length /@ destroyerEvents] > 1, Return[generation]];
+  expressionGenerations = propertyEvaluate[True, None][obj, "EdgeGenerationsList"];
+  eventGenerations = propertyEvaluate[True, None][obj, "AllEventsGenerationsList"];
+  destroyerGenerations = Min[eventGenerations[[#]]] & /@ destroyerEvents;
+  While[generation > 0 &&
+      BlockRandom @ WolframModel[
+          data[$rules],
+          Pick[
+            data[$atomLists],
+            MapThread[#1 < generation && #2 > generation &, {expressionGenerations, destroyerGenerations}]],
+          <|"MaxEvents" -> 1|>,
+          "AllEventsCount"] > 0,
+    generation--];
+  generation
+];
+
+deleteIncompleteGenerations[evolution : WolframModelEvolutionObject[data_]] := ModuleScope[
+  maxCompleteGeneration = trimmedCompleteGeneration[evolution];
   eventIndicesToKeep = Position[data[$eventGenerations], _ ? (# <= maxCompleteGeneration &)][[All, 1]];
   newEventOutputs = data[$eventOutputs][[eventIndicesToKeep]];
   expressionIndicesToKeep = Union[Catenate[newEventOutputs]];
   oldToNewExpressionIndices = Dispatch @ Thread[expressionIndicesToKeep -> Range[Length[expressionIndicesToKeep]]];
   WolframModelEvolutionObject[<|$version -> data[$version],
     $rules -> data[$rules],
-    $maxCompleteGeneration -> data[$maxCompleteGeneration],
+    $maxCompleteGeneration -> maxCompleteGeneration,
     $terminationReason -> data[$terminationReason],
     $atomLists -> data[$atomLists][[expressionIndicesToKeep]],
     $eventRuleIDs -> data[$eventRuleIDs][[eventIndicesToKeep]],

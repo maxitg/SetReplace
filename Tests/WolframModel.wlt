@@ -1641,6 +1641,108 @@
         WolframModel[{} -> {{1, 2}}, {}, <|"MaxEvents" -> 0|>]
       ],
 
+      (* The deleted events of later generations might have destroyed expressions of earlier generations, which then
+         allow new events of these generations *)
+
+      VerificationTest[
+        WolframModel[
+          {{{1}, {1, 2}} -> {}, {{1, 1, 2}} -> {{1, 2}}},
+          {{5}, {5, 5, 6}, {1}, {1, 2}, {1, 1, 3}},
+          <|"MaxEvents" -> 3|>,
+          {"GenerationsCount", "AllEventsCount"},
+          "EventOrderingFunction" -> {"NewestEdge", "RuleOrdering", "RuleIndex"},
+          "IncludePartialGenerations" -> False],
+        {{0, 0}, 0}
+      ],
+
+      With[{evolution = WolframModel[
+          {{{1}, {1, 2}} -> {}, {{1, 1, 2}} -> {{1, 2}}},
+          {{5}, {5, 5, 6}, {1}, {1, 2}, {1, 1, 3}},
+          <|"MaxEvents" -> 3|>,
+          "EventOrderingFunction" -> {"NewestEdge", "RuleOrdering", "RuleIndex"}]},
+        VerificationTest[
+          evolution["GenerationsCount", "IncludePartialGenerations" -> False],
+          {0, 0}
+        ]
+      ],
+
+      VerificationTest[
+        Table[
+          SeedRandom[seed];
+          With[{
+              evolution = WolframModel[
+                {{1, 2, 3}, {2, 4, 5}} -> {{6, 6, 3}, {2, 6, 2}, {6, 4, 2}, {5, 3, 6}},
+                {{1, 1, 1}, {1, 1, 1}},
+                <|"MaxEvents" -> 1000|>,
+                "EventOrderingFunction" -> "Random",
+                "IncludePartialGenerations" -> False]},
+            With[{finalExpressions = evolution["StateEdgeIndicesAfterEvent", -1]},
+              WolframModel[
+                {{1, 2, 3}, {2, 4, 5}} -> {{6, 6, 3}, {2, 6, 2}, {6, 4, 2}, {5, 3, 6}},
+                Pick[
+                  evolution["AllEventsEdgesList"][[finalExpressions]],
+                  Thread[evolution["EdgeGenerationsList"][[finalExpressions]] < evolution["CompleteGenerationsCount"]]],
+                <|"MaxEvents" -> 1|>,
+                "AllEventsCount",
+                Method -> "Symbolic"]]],
+          {seed, 3}],
+        {0, 0, 0}
+      ],
+
+      VerificationTest[
+        SeedRandom[1];
+        With[{
+            evolution = WolframModel[
+              {{1, 2, 3}, {2, 4, 5}} -> {{6, 6, 3}, {2, 6, 2}, {6, 4, 2}, {5, 3, 6}},
+              {{1, 1, 1}, {1, 1, 1}},
+              <|"MaxEvents" -> 1000|>,
+              "EventOrderingFunction" -> "Random",
+              "IncludePartialGenerations" -> False]},
+          evolution["EvolutionObject", "IncludePartialGenerations" -> False] === evolution]
+      ],
+
+      VerificationTest[
+        SeedRandom[1];
+        WolframModel[
+          {{1, 2, 3}, {2, 4, 5}} -> {{6, 6, 3}, {2, 6, 2}, {6, 4, 2}, {5, 3, 6}},
+          {{1, 1, 1}, {1, 1, 1}},
+          <|"MaxEvents" -> 100|>,
+          "EventOrderingFunction" -> "Random",
+          "IncludePartialGenerations" -> False];
+        RandomReal[],
+        SeedRandom[1];
+        WolframModel[
+          {{1, 2, 3}, {2, 4, 5}} -> {{6, 6, 3}, {2, 6, 2}, {6, 4, 2}, {5, 3, 6}},
+          {{1, 1, 1}, {1, 1, 1}},
+          <|"MaxEvents" -> 100|>,
+          "EventOrderingFunction" -> "Random"];
+        RandomReal[]
+      ],
+
+      (* Pattern rules without patterns should not be confused with anonymous rules *)
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{1}} -> {{2}}|>, {{1}, {3}}, Infinity, "GenerationsCount",
+          "IncludePartialGenerations" -> False],
+        {1, 0}
+      ],
+
+      (* Branchlike expressions cannot be matched together, so they don't make generations incomplete *)
+      VerificationTest[
+        WolframModel[
+          {{{1}} -> {{1, 2}},
+           {{1}} -> {{1, 2, 2}},
+           {{1, 2}, {1, 3, 3}} -> {},
+           {{1, 1, 1}} -> {{1, 1, 1, 1}},
+           {{1, 1, 1, 1}} -> {{1, 1, 1, 1, 1}}},
+          {{1}, {2, 2, 2}},
+          Infinity,
+          "GenerationsCount",
+          "EventSelectionFunction" -> "MultiwaySpacelike",
+          "IncludePartialGenerations" -> False],
+        {2, 0}
+      ],
+
       (** IncludeBoundaryEvents **)
 
       testUnevaluated[

@@ -193,6 +193,12 @@ expr : wolframModel[rulesSpec_ ? wolframModelRulesSpecQ,
   ,
     $Failed
   ];
+  (* "IncludePartialGenerations" -> False might need to rerun the rules, so they need to be in a form WolframModel
+     accepts. The original rules spec is restored below. *)
+  modifiedEvolution = Replace[
+    modifiedEvolution,
+    HoldPattern[WolframModelEvolutionObject[data_Association]] :>
+      WolframModelEvolutionObject[Join[data, <|$rules -> <|"PatternRules" -> patternRules|>|>]]];
   propertyEvaluateWithOptions = propertyEvaluate[
     overridenOptionValue["IncludePartialGenerations"],
     overridenOptionValue["IncludeBoundaryEvents"]][
