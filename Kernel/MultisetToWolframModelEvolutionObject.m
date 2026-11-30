@@ -9,7 +9,12 @@ declareTypeTranslation[toWolframModelEvolutionObject,
 toWolframModelEvolutionObject[Multihistory[_, data_]] := WolframModelEvolutionObject[<|
   "Version" -> 2,
   "Rules" -> Normal @ checkNotMissing[data["Rules"]],
-  "MaxCompleteGeneration" -> Missing[],
+  (* Once the evolution is complete, all generations are complete. *)
+  "MaxCompleteGeneration" -> If[data["TerminationReason"] === "Complete",
+    Max[0, Normal @ checkNotMissing[data["EventGenerations"]]]
+  ,
+    Missing[]
+  ],
   "TerminationReason" -> Switch[data["TerminationReason"],
     "Complete", "FixedPoint",
     "MaxEvents", "MaxEvents",

@@ -1630,6 +1630,15 @@
         ]
       ],
 
+      With[{evolution = WolframModelEvolutionObject[Join[
+          First[WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, 2]],
+          <|"MaxCompleteGeneration" -> Missing["Unknown", $Aborted]|>]]},
+        testUnevaluated[
+          evolution["AllEventsCount", "IncludePartialGenerations" -> False],
+          {WolframModelEvolutionObject::missingMaxCompleteGeneration}
+        ]
+      ],
+
       VerificationTest[
         WolframModel[
           {{1, 2}} -> {}, {{1, 2}, {2, 3}, {3, 4}, {4, 5}}, <|"MaxEvents" -> 3|>, "IncludePartialGenerations" -> False],
