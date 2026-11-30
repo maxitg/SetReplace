@@ -316,6 +316,73 @@ vertexCount[$vertexIndex[index_]] := Length[index];
 
 vertexCount[$noIndex] := 0;
 
+(* Each element of a rule input is matched to exactly one set element, and a left-hand side that is not a List is a
+   single set element. The functions below find rule inputs that cannot be matched this way, so that the evolution
+   fails with a message instead of silently never using the rule. *)
+
+General::symbSequenceInput =
+  "Rule input element `1` cannot match exactly one set element, as the symbolic method requires.";
+
+General::symbWrappedInput =
+  "Rule input `1` is a list wrapped in HoldPattern or in nested Condition, which the symbolic method would match as " <>
+  "a single set element. Use HoldPattern on individual elements, and combine conditions with And.";
+
+(* Gives {min, max} number of expressions a pattern can match. Constructs not listed here match a single expression. *)
+
+Attributes[inputElementLengthRange] = {HoldAll};
+
+inputElementLengthRange[Verbatim[Pattern][_, p_]] := inputElementLengthRange[p];
+inputElementLengthRange[
+      (Verbatim[HoldPattern] | Verbatim[Condition] | Verbatim[PatternTest] | Verbatim[Longest] | Verbatim[Shortest])[
+        p_, ___]] :=
+  inputElementLengthRange[p];
+inputElementLengthRange[_BlankSequence] := {1, Infinity};
+inputElementLengthRange[_BlankNullSequence] := {0, Infinity};
+inputElementLengthRange[(Verbatim[PatternSequence] | Verbatim[OrderlessPatternSequence])[ps___]] :=
+  Total[Prepend[inputElementLengthRanges[ps], {0, 0}]];
+inputElementLengthRange[Verbatim[Alternatives][ps__]] := MinMax[inputElementLengthRanges[ps]];
+inputElementLengthRange[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {n_Integer}]] :=
+  lengthRangeProduct[{n, n}, inputElementLengthRange[p]];
+inputElementLengthRange[
+      (Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {min_Integer, max : (_Integer | _DirectedInfinity)}]] :=
+  lengthRangeProduct[{min, max}, inputElementLengthRange[p]];
+inputElementLengthRange[Verbatim[Repeated][p_, max : (_Integer | _DirectedInfinity) : Infinity]] :=
+  lengthRangeProduct[{1, max}, inputElementLengthRange[p]];
+inputElementLengthRange[Verbatim[RepeatedNull][p_, max : (_Integer | _DirectedInfinity) : Infinity]] :=
+  lengthRangeProduct[{0, max}, inputElementLengthRange[p]];
+inputElementLengthRange[_] := {1, 1};
+
+Attributes[inputElementLengthRanges] = {HoldAll};
+inputElementLengthRanges[ps___] := ReleaseHold @ Map[inputElementLengthRange, Hold[{ps}], {2}];
+
+lengthRangeProduct[counts_, lengths_] := MapThread[If[#1 == 0 || #2 == 0, 0, #1 #2] &, {counts, lengths}];
+
+Attributes[sequenceInputElementQ] = {HoldAll};
+sequenceInputElementQ[input_] :=
+  With[{range = inputElementLengthRange[input]}, range[[1]] > 1 || range[[2]] < 1];
+
+(* {...} and {...} /; condition are subsets. Other HoldPattern and Condition wrappers make the List a single element. *)
+
+Attributes[listInputQ] = {HoldAll};
+listInputQ[_List] := True;
+listInputQ[(Verbatim[HoldPattern] | Verbatim[Condition])[input_, ___]] := listInputQ[input];
+listInputQ[_] := False;
+
+Attributes[wrappedListInputQ] = {HoldAll};
+wrappedListInputQ[_List | Verbatim[Condition][_List, _]] := False;
+wrappedListInputQ[input_] := listInputQ[input];
+
+symbolicRuleInputsQ[caller_, rules_, canonicalRules_] := With[{
+    wrappedInput = FirstCase[
+      If[ListQ[rules], rules, {rules}], (Rule | RuleDelayed)[input_ ? wrappedListInputQ, _] :> HoldForm[input], None],
+    sequenceInputElement = FirstCase[
+      canonicalRules[[All, 1, 1]], input_ ? sequenceInputElementQ :> HoldForm[input], None, {2}]},
+  Which[
+    wrappedInput =!= None, Message[caller::symbWrappedInput, wrappedInput]; False,
+    sequenceInputElement =!= None, Message[caller::symbSequenceInput, sequenceInputElement]; False,
+    True, True]
+];
+
 (* This function runs a modified version of the set substitution system that also keeps track of metadata such as
    generations and events. It uses setReplace$wl to evaluate that modified system. *)
 
@@ -325,7 +392,9 @@ setSubstitutionSystem$wl[
   nextExpression = nextExpressionID++ &;
   (* {id, generation, atoms} *)
   initWithMetadata = {nextExpression[], 0, #} & /@ init;
-  renamedRules = renameRuleInputs[toCanonicalRules[rules]];
+  canonicalRules = toCanonicalRules[rules];
+  If[!symbolicRuleInputsQ[caller, rules, canonicalRules], Return[$Failed]];
+  renamedRules = renameRuleInputs[canonicalRules];
   If[renamedRules === $Failed, Return[$Failed]];
   vertexIndex = If[MissingQ[stepSpec[$maxFinalVertices]] && MissingQ[stepSpec[$maxFinalVertexDegree]],
     $noIndex

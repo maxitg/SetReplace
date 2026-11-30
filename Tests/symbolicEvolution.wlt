@@ -77,7 +77,61 @@
         AllTrue[
           WolframModel[<|"PatternRules" -> {x_, y_} /; x >= 8 :> {x - 8, y + 8}|>, Range[10], 20]["AllExpressions"],
           Not @* Negative]
-      ]
+      ],
+
+      (** Rule input elements that cannot match exactly one set element **)
+
+      testUnevaluated[
+        WolframModel[<|"PatternRules" -> #|>, {1, 2, 3}, 1],
+        {WolframModel::symbSequenceInput}
+      ] & /@ {
+        {PatternSequence[a_, b_]} :> {a + b},
+        {Repeated[a_, {2}]} :> {a},
+        {OrderlessPatternSequence[a_, b_]} :> {a + b},
+        {a_, PatternSequence[]} :> {a},
+        {Repeated[a_, {2, 3}]} :> {a},
+        {Repeated[a_, {2, Infinity}]} :> {a},
+        {PatternSequence[a_, b_] ..} :> {a + b},
+        {s : PatternSequence[_, _] /; True} :> {s}
+      },
+
+      testUnevaluated[
+        SetReplace[{1, 2, 3}, {{a_, b_} :> {a + b}, {PatternSequence[a_, b_]} :> {a b}}, Method -> "Symbolic"],
+        {SetReplace::symbSequenceInput}
+      ],
+
+      VerificationTest[
+        SetReplace[{1, 2, 3}, #],
+        {2, 3, -1}
+      ] & /@ {
+        {PatternSequence[a_]} :> {-a},
+        {Repeated[a_, {1}]} :> {-a},
+        {a__} :> {-a},
+        {RepeatedNull[a_]} :> {-a},
+        {a_ | PatternSequence[a_, _]} :> {-a}
+      },
+
+      (** Lists on the left-hand side wrapped in HoldPattern or nested Condition **)
+
+      testUnevaluated[
+        SetReplace[{1, 2}, #],
+        {SetReplace::symbWrappedInput}
+      ] & /@ {
+        HoldPattern[{a_, b_}] :> {a + b},
+        HoldPattern[{a_, b_} /; a < b] :> {a + b},
+        HoldPattern[{a_, b_}] /; a < b :> {a + b},
+        ({a_, b_} /; a < b) /; b > 1 :> {a + b}
+      },
+
+      VerificationTest[
+        SetReplace[{{1, 2}, {3, 4}}, #],
+        {{3, 4}, 3}
+      ] & /@ {{HoldPattern[{a_, b_}]} :> {a + b}, e : {a_, b_} :> {a + b}},
+
+      VerificationTest[
+        SetReplace[{1, 2, 3}, #],
+        {1, 3, -2}
+      ] & /@ {(n_ /; n > 1) /; n < 3 :> -n, HoldPattern[n_ /; n == 2] :> -n}
     }
   |>
 |>
