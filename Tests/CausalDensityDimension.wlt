@@ -16,8 +16,12 @@
 
         VerificationTest[
           CausalDensityDimension[Graph[{1 -> 2, 2 -> 3}], {1, 2}],
-          2,
-          SameTest -> Equal
+          Indeterminate
+        ],
+
+        VerificationTest[
+          CausalDensityDimension[Graph[{1 -> 2, 2 -> 3}], {1, 3}],
+          Indeterminate
         ],
 
         Module[{d},
@@ -25,17 +29,23 @@
             VerificationTest[
               CausalDensityDimension[DirectedGraph[PathGraph[Range[100]], "Acyclic"], {1, 90}],
               Replace[d, FindRoot[
-                (Gamma[d + 1] * Gamma[d / 2]) / (4 Gamma[3 d / 2]) == Binomial[90, 2] / (90^2), {d, 1, 5}]],
+                (Gamma[d + 1] * Gamma[d / 2]) / (4 Gamma[3 d / 2]) == Binomial[88, 2] / (88 * 87), {d, 1, 5}]],
               SameTest -> Equal
             ],
 
+            (* the endpoints 1 and 6 are related to all other events, but they are not counted *)
             VerificationTest[
-              CausalDensityDimension[IndexGraph[Graph[Join["i" -> # & /@ Range[1000], # -> "o" & /@ Range[1000]]]],
-                {1, 1002}], Replace[d, FindRoot[
-                  (Gamma[d + 1] * Gamma[d / 2]) / (4 Gamma[3 d / 2]) == (2 * (1002 - 2) + 1)/(1002^2), {d, 1, 10}]],
+              CausalDensityDimension[Graph[{1 -> 2, 2 -> 3, 2 -> 4, 3 -> 5, 4 -> 5, 5 -> 6}], {1, 6}],
+              Replace[d, FindRoot[(Gamma[d + 1] * Gamma[d / 2]) / (4 Gamma[3 d / 2]) == 5 / (4 * 3), {d, 1, 5}]],
               SameTest -> Equal
             ]
           }
+        ],
+
+        VerificationTest[
+          CausalDensityDimension[IndexGraph[Graph[Join["i" -> # & /@ Range[1000], # -> "o" & /@ Range[1000]]]],
+            {1, 1002}],
+          Infinity
         ],
 
         VerificationTest[

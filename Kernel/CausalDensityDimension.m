@@ -30,14 +30,21 @@ expr : CausalDensityDimension[causalGraph_, vertices_] := ModuleScope[
 ];
 
 (* Normal form *)
+(* Only the events strictly between the endpoints are counted. The endpoints are not sprinkled at random, and they are
+   related to every other event in the diamond. *)
 causalDensityDimension[causalGraph_, vertices_] := Module[{d},
   With[{
     diamond = TransitiveClosureGraph[acyclicGraphTake[causalGraph, vertices]]},
-    If[EmptyGraphQ[diamond],
-      Infinity
-    ,
-      Replace[d, FindRoot[
-        {EdgeCount[diamond] / ((VertexCount[diamond])^2) == (Gamma[d + 1] * Gamma[d / 2])/(4 Gamma[3 d / 2])},
-        {d, 1, 0, Infinity}]]]
+    With[{
+      interior = Subgraph[diamond, Complement[VertexList[diamond], vertices]]},
+      Which[
+        EmptyGraphQ[diamond], Infinity,
+        VertexCount[interior] < 2, Indeterminate,
+        EmptyGraphQ[interior], Infinity,
+        True, Replace[d, FindRoot[
+          {EdgeCount[interior] / (VertexCount[interior] (VertexCount[interior] - 1)) ==
+            (Gamma[d + 1] * Gamma[d / 2]) / (4 Gamma[3 d / 2])},
+          {d, 1, 0, Infinity}]]]
+    ]
   ]
 ]

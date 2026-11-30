@@ -15,14 +15,14 @@ contains a finite set of causal relations following this partial order in spacet
 Starting from _d_-dimensional flat (Minkowski) space, the Myrheim-Meyer dimension
 estimation works essentially as a box-counting method, whereby one can consider two points _p_ and _q_ in that space
 that are causally connected. The Alexandrov Interval or causal diamond _A[p, q]_ is then defined to be the
-intersection of the future of the event _p_ with the past of the event _q_. In this interval, define _C_<sub>_2_</sub>
-to be the number of causal relations, i.e. the number of pairs _x_ ≺ _y_ between _p_ and _q_, and define
-_C_<sub>_1_</sub> to be the number of events (i.e. vertices) in the interval. It is found that a suitable
-ratio between _C_<sub>_2_</sub> and _C_<sub>_1_</sub> is dependent on the dimensionality _d_ into which
-the causal set embeds:
+intersection of the future of the event _p_ with the past of the event _q_. Consider the events strictly between _p_
+and _q_, i.e. _p_ and _q_ themselves are not counted. Define _C_<sub>_2_</sub> to be the number of causal relations
+among these events, i.e. the number of pairs _x_ ≺ _y_ with _p_ ≺ _x_ and _y_ ≺ _q_, and define _C_<sub>_1_</sub> to
+be the number of these events (i.e. vertices). It is found that a suitable ratio between _C_<sub>_2_</sub> and
+_C_<sub>_1_</sub> is dependent on the dimensionality _d_ into which the causal set embeds:
 
 $$
-\frac{\langle C_2 \rangle}{\langle C_1 \rangle^2} =
+\frac{\langle C_2 \rangle}{C_1 \left(C_1 - 1\right)} =
   \frac{\Gamma\left(d + 1\right) \Gamma\left(\frac{d}{2}\right)}{4 \Gamma\left(\frac{3 d}{2}\right)},
 $$
 
@@ -37,8 +37,10 @@ defined as 1 + _d_-dimensional Minkowski space, which corresponds to _d_ in our 
 
 The right-hand side of this equation is a monotonically decreasing function, meaning that one can invert the
 relationship in order to determine the dimension _d_. It is worth noting that when the events _p_ and _q_ defining
-the causal diamond are either causally disconnected or are the same event, the left-hand side of the above
-expression will turn to 0, meaning that the dimensionality estimation will return infinity.
+the causal diamond are either causally disconnected or are the same event, the dimensionality estimation will return
+infinity. It will also return infinity if no two events between _p_ and _q_ are causally related, as the left-hand
+side of the above expression is then 0. If there are fewer than two events between _p_ and _q_, the left-hand side is
+undefined, and the result is `Indeterminate`.
 
 ```wl
 sprinkledGraph = BlockRandom[Module[{coordinates, causalSet},
@@ -58,5 +60,5 @@ sprinkledGraph = BlockRandom[Module[{coordinates, causalSet},
 
 ```wl
 In[] := CausalDensityDimension[sprinkledGraph, {1, 50}]
-Out[] := 1.92705
+Out[] := 2.00237
 ```
