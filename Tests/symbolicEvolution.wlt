@@ -77,6 +77,35 @@
         AllTrue[
           WolframModel[<|"PatternRules" -> {x_, y_} /; x >= 8 :> {x - 8, y + 8}|>, Range[10], 20]["AllExpressions"],
           Not @* Negative]
+      ],
+
+      (** Internal Sow calls should not leak into the caller's Reap **)
+
+      VerificationTest[
+        Reap[SetReplace[{{1, 2}}, {{a_, b_}} :> {{b, a}}, Method -> "Symbolic"]],
+        {{{2, 1}}, {}}
+      ],
+
+      VerificationTest[
+        Reap[Sow[SetReplace[{1, 2, 3, 4}, {a_, b_} :> {a + b}]]],
+        {{3, 4, 3}, {{{3, 4, 3}}}}
+      ],
+
+      VerificationTest[
+        Reap[WolframModel[
+          {{1, 2}, {2, 3}} -> {{1, 3}, {1, 4}, {4, 3}}, {{1, 2}, {2, 3}}, 3, "EventsCount", Method -> "Symbolic"]],
+        {3, {}}
+      ],
+
+      (* An evolution inside a rule's right-hand side should not add events to the outer evolution. *)
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" ->
+            {{a_Integer}} :> {{SetReplace[{{a, a + 1}}, {{x_, y_}} :> {{y, x}}, Method -> "Symbolic"][[1, 2]]}}|>,
+          {{1}},
+          2,
+          {"AllEventsList", "FinalState"}],
+        {{{1, {1} -> {2}}, {1, {2} -> {3}}}, {{1}}}
       ]
     }
   |>

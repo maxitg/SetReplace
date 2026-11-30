@@ -241,10 +241,11 @@ $generationMetadataIndex = 2; (* {id, generation, atoms} *)
 maxCompleteGeneration[output_, rulesNoMetadata_] := ModuleScope[
   patternToMatch = toNormalRules[
     addMetadataManagement[#, Infinity, Infinity &, Infinity, Infinity, $noIndex] & /@ rulesNoMetadata];
+  (* The matched rule also sows an event. It is reaped here, so that it does not leak into the caller's Reap. *)
   matches = Reap[
     FirstCase[
       SortBy[output, #[[$generationMetadataIndex]] &], patternToMatch, Sow[$noMatch, $$deletedExpressions], {0}],
-    $$deletedExpressions][[2]];
+    {$$deletedExpressions, $$events}][[2, 1]];
   Switch[matches,
     {{$noMatch}},
       Infinity,
