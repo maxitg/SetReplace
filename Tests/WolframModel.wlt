@@ -1472,6 +1472,29 @@
         ] & /@ $SetReplaceMethods
       }],
 
+      (** User aborts **)
+
+      (*** A user abort gives a partial evolution object, and aborts the evaluation if a property is requested. ***)
+      VerificationTest[
+        Module[{count = 0},
+          WolframModel[
+              <|"PatternRules" -> {{a_, b_}} /; (If[++count == 5, Abort[]]; True) :> {{a, b}, {b, a}}|>, {{1, 2}}, 10][
+            "TerminationReason"]],
+        "Aborted"
+      ],
+
+      VerificationTest[
+        Module[{count = 0},
+          CheckAbort[
+            WolframModel[
+              <|"PatternRules" -> {{a_, b_}} /; (If[++count == 5, Abort[]]; True) :> {{a, b}, {b, a}}|>,
+              {{1, 2}},
+              10,
+              "FinalState"],
+            "abortPropagated"]],
+        "abortPropagated"
+      ],
+
       (** MaxCompleteGeneration **)
 
       Table[With[{method = method}, {
