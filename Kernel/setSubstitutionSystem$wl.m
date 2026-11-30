@@ -255,7 +255,9 @@ maxCompleteGeneration[output_, rulesNoMetadata_] := ModuleScope[
   ]
 ];
 
-(* This function renames all rule inputs to avoid collisions with outputs from other rules. *)
+(* This function renames all rule inputs to avoid collisions with outputs from other rules. Only the occurrences that
+   refer to pattern variables are renamed. Other occurrences of the same symbols on the left-hand side (including the
+   ones in PatternTest functions) are literals, so they are kept as is. *)
 
 renameRuleInputs[patternRules_] := Catch[Module[{pattern, inputAtoms, newInputAtoms},
   SetAttributes[pattern, HoldFirst];
@@ -273,8 +275,33 @@ renameRuleInputs[patternRules_] := Catch[Module[{pattern, inputAtoms, newInputAt
       {RuleDelayed::rhs}
     ]];
   newInputAtoms = Table[Unique["inputAtom", {Temporary}], Length[inputAtoms]];
-  # /. (((HoldPattern[#1] /. Hold[s_] :> s) -> #2) & @@@ Thread[inputAtoms -> newInputAtoms])
+  renamePatternVariables[#, Thread[inputAtoms -> newInputAtoms]]
 ] & /@ patternRules];
+
+(* The held rule is kept in a Module variable. If it were injected with With into a Function with named arguments, that
+   Function would rename the rule's pattern variables (a_ would become a$_), and Position would not find them. *)
+
+renamePatternVariables[rule_, heldNamesToNewNames_] := Module[{heldRule = Hold[rule]},
+  First @ ReplacePart[
+    heldRule,
+    Catenate[
+      Thread[
+        Select[
+          Position[heldRule, HoldPattern @@ #1, {0, Infinity}, Heads -> True],
+          patternVariablePositionQ[heldRule]] -> #2] & @@@
+        heldNamesToNewNames]]
+];
+
+(* A symbol refers to a pattern variable if it is on the right-hand side, if it is the name of a Pattern, or if it is in
+   the test of a Condition. *)
+
+patternVariablePositionQ[heldRule_][position_] := Or[
+  Take[position, UpTo[2]] =!= {1, 1}, (* heldRule[[1, 1]] is the left-hand side *)
+  Last[position] === 1 && MatchQ[Extract[heldRule, Most[position], Hold], Hold[_Pattern]],
+  AnyTrue[
+    Range[Length[position] - 1],
+    position[[# + 1]] === 2 && MatchQ[Extract[heldRule, Take[position, #], Hold], Hold[_Condition]] &]
+];
 
 (* This yields unique elements in the expressions upto level 1. *)
 
