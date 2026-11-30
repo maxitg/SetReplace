@@ -10,8 +10,8 @@
         VertexCount[evolution["CausalGraph"]] === evolution["EventsCount"]];
 
       (* rule, init, global-spacelike low-level events, global-spacelike symbolic events, multiway low-level events *)
-      (* Step limits are derived from evolutions with these numbers of events, so they are the same on every
-         machine. *)
+      (* Step limits are derived from evolutions with these numbers of events, so they are the same on every machine.
+         Systems that only run with Method -> "Symbolic" have None instead of low-level counts. *)
       $systems = {
         {{{{0, 1}} -> {{0, 2}, {2, 1}}}, {{0, 1}}, 1000, 100, 1000},
         {{{{1}} -> {{1}}}, {{1}}, 1000, 100, 1000},
@@ -27,9 +27,9 @@
         {{{{1}} -> {{2}, {1, 2}}}, {{1}, {1}, {1}}, 1000, 100, 1000},
         {{{{1, 2}} -> {{1, 3}, {2, 3}}}, {{1, 1}}, 1000, 100, 1000},
         {{{{0, 1}, {0, 2}, {0, 3}} -> {{4, 5}, {5, 4}, {4, 6}, {6, 4}, {5, 6}, {6, 5}, {4, 1}, {5, 2}, {6, 3}}},
-         {{0, 1}, {0, 2}, {0, 3}}, 50, 50, 50},
+         {{0, 1}, {0, 2}, {0, 3}}, 50, 50, 120},
         {{{{0, 1}, {0, 2}, {0, 3}} -> {{4, 5}, {5, 4}, {4, 6}, {6, 4}, {5, 6}, {6, 5}, {4, 1}, {5, 2}, {6, 3}}},
-         {{0, 0}, {0, 0}, {0, 0}}, 50, 50, 50},
+         {{0, 0}, {0, 0}, {0, 0}}, 50, 50, 120},
         {{{{0, 1}, {0, 2}, {0, 3}} ->
             {{4, 5}, {5, 4}, {4, 6}, {6, 4}, {5, 6}, {6, 5}, {4, 1}, {5, 2}, {6, 3}, {1, 6}, {3, 4}}},
          {{0, 1}, {0, 2}, {0, 3}}, 30, 30, 5},
@@ -45,11 +45,11 @@
          1000, 30, 100},
         {{{{1, 1, 2}} -> {{3, 2, 2}, {3, 3, 3}, {3, 3, 4}}}, {{1, 1, 1}}, 2000, 100, 1000},
         {{{{1, 2}, {1, 3}, {1, 4}} -> {{2, 3}, {3, 4}, {4, 5}, {5, 2}, {5, 4}}}, {{1, 1}, {1, 1}, {1, 1}}, 10, 20, 5},
-        {{{{1, 2, 1}, {3, 4, 5}} -> {{2, 6, 2}, {5, 7, 6}, {3, 1, 5}}}, {{1, 1, 1}, {1, 1, 1}}, 100, 50, 100},
+        {{{{1, 2, 1}, {3, 4, 5}} -> {{2, 6, 2}, {5, 7, 6}, {3, 1, 5}}}, {{1, 1, 1}, {1, 1, 1}}, None, 50, None},
         {{{{1, 1, 2}} -> {{2, 2, 1}, {2, 3, 2}, {1, 2, 3}}, {{1, 2, 1}, {3, 4, 2}} -> {{4, 3, 2}}}, {{1, 1, 1}},
          500, 100, 50},
-        {<|"PatternRules" -> {a_, b_} :> a + b|>, {1, 2, 5, 3, 6}, 100, 100, 100},
-        {<|"PatternRules" -> {a_, b_} /; EvenQ[a + b] :> a + b|>, Range[10], 100, 100, 100}
+        {<|"PatternRules" -> {a_, b_} :> a + b|>, {1, 2, 5, 3, 6}, None, 100, None},
+        {<|"PatternRules" -> {a_, b_} /; EvenQ[a + b] :> a + b|>, Range[10], None, 100, None}
       };
 
       $features = <|
@@ -88,12 +88,11 @@
         <|"Rule" -> #[[1, 1]],
           "Init" -> #[[1, 2]],
           "CalibrationEventsCounts" -> <|"LowLevel" -> #[[1, 3]], "Symbolic" -> #[[1, 4]], "Multiway" -> #[[1, 5]]|>|>,
-        #[[2]]
-      ] & /@ Tuples[{$systems, $featureValueCombinations}];
+        #[[2]]] & /@ Tuples[{$systems, $featureValueCombinations}];
 
       nothingIfSmaller[value_, min_] := If[value < min, Nothing, value];
 
-      $systemsWithSteps = ParallelMap[Module[{calibrationEventsCount, calibrationEvolution, stepLimitValue, stepLimit},
+      $systemsWithSteps = ParallelMap[Module[{calibrationEventsCount, calibrationEvolution, stepLimitValue},
         If[#EventSelectionFunction =!= "GlobalSpacelike" && !MatchQ[#StepLimiter, "MaxEvents" | "MaxGenerations"] ||
            #Method === Automatic && (AssociationQ[#Rule] ||
              !AllTrue[Replace[#Rule, {r_Rule :> {r}}], SetReplace`PackageScope`connectedHypergraphQ[#[[1]]] &]) ||
@@ -127,9 +126,9 @@
           If[stepLimitValue === Nothing,
             Nothing
           , (* else, we got a new system to run *)
-            (* Time-constrained evolutions run until the time constraint stops them, so that they test aborted
-               evolutions. *)
-            Join[#, <|"StepLimit" -> If[#TimeConstraint === Infinity, <|#StepLimiter -> stepLimitValue|>, Infinity]|>]
+            (* Time-constrained evolutions run until the time constraint stops them (unless they reach a fixed point),
+               so that they test aborted evolutions. *)
+            Join[#, <|"StepLimit" -> If[#TimeConstraint == Infinity, <|#StepLimiter -> stepLimitValue|>, Infinity]|>]
           ]
         ]
       ] &, $systemsWithOptions];
