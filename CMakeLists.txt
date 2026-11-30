@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.14)
 # Must be set before project(). Keep in sync with DevUtils/BuildLibSetReplace.m, SetReplace.xcodeproj and README.md.
 if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "13.5" CACHE STRING "Minimum macOS version to target" FORCE)
@@ -103,7 +103,7 @@ install(FILES ${libSetReplace_headers}
 # export to the build tree
 export( TARGETS ${SET_REPLACE_LIBRARIES}
   NAMESPACE SetReplace::
-  APPEND FILE ${SetReplace_export_file})
+  FILE ${SetReplace_export_file})
 
 if(SET_REPLACE_BUILD_TESTING)
   target_compile_definitions(SetReplace PUBLIC LIBSETREPLACE_BUILD_TESTING)
@@ -120,15 +120,11 @@ if(SET_REPLACE_BUILD_TESTING)
   FetchContent_Declare(
     googletest
     GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG main
+    GIT_TAG 063de7e9578f82b369302001269680b4b1553359 # v1.18.0
   )
 
   set(CMAKE_POLICY_DEFAULT_CMP0048 NEW) # google test raises warning about it
-  FetchContent_GetProperties(googletest)
-  if(NOT googletest_POPULATED)
-    FetchContent_Populate(googletest)
-    add_subdirectory(${googletest_SOURCE_DIR} ${googletest_BINARY_DIR})
-  endif()
+  FetchContent_MakeAvailable(googletest)
   #############################################################################
 
   add_subdirectory(libSetReplace/test)
