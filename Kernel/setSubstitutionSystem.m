@@ -102,7 +102,7 @@ $stepSpecNamesInErrorMessage = <|
   $maxFinalVertexDegree -> "vertex degree",
   $maxFinalExpressions -> "number of edges"|>;
 
-stepCountQ[n_] := IntegerQ[n] && n >= 0 || n == \[Infinity];
+stepCountQ[n_] := IntegerQ[n] && n >= 0 || n === \[Infinity];
 
 multiwayEventSelectionFunctionQ[None | $spacelike] = True;
 

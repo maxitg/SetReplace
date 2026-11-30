@@ -71,7 +71,7 @@ SetReplaceObjectType[object$] returns the type of object$, which can then be use
 
 SyntaxInformation[SetReplaceObjectType] = {"ArgumentsPattern" -> {object_}};
 
-expr : SetReplaceObjectType[args___] := ModuleScope[
+expr : SetReplaceObjectType[args___] /; CheckArguments[expr, 1] := ModuleScope[
   result = Catch[SetReplaceType[objectType[args]],
                  _ ? FailureQ,
                  message[SetReplaceObjectType, #, <|"expr" -> HoldForm[expr]|>] &];
@@ -134,7 +134,8 @@ SetReplaceTypeConvert[type$][object$] converts an object$ to the requested type$
 
 SyntaxInformation[SetReplaceTypeConvert] = {"ArgumentsPattern" -> {type_}};
 
-expr : SetReplaceTypeConvert[args1___][args2___] := ModuleScope[
+expr : (operator : SetReplaceTypeConvert[args1___])[args2___] /;
+    CheckArguments[operator, 1] && CheckArguments[expr, 1] := ModuleScope[
   result = Catch[typeConvert[args1][args2],
                  _ ? FailureQ,
                  message[SetReplaceTypeConvert, #, <|"expr" -> HoldForm[expr]|>] &];

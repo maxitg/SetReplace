@@ -47,11 +47,11 @@ expr : WeakSubhypergraph[hypergraph_, vertexList_] := With[{
 ];
 
 (* operator form *)
-expr : Subhypergraph[args0___][args1___] := With[{res = Catch[subhypergraph[HoldForm @ expr][args0][args1]]},
+expr : Subhypergraph[args0_][args1___] := With[{res = Catch[subhypergraph[HoldForm @ expr][args0][args1]]},
   res /; res =!= $Failed
 ];
 
-expr : WeakSubhypergraph[args0___][args1___] := With[{res = Catch[weakSubhypergraph[HoldForm @ expr][args0][args1]]},
+expr : WeakSubhypergraph[args0_][args1___] := With[{res = Catch[weakSubhypergraph[HoldForm @ expr][args0][args1]]},
   res /; res =!= $Failed
 ];
 

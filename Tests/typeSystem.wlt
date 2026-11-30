@@ -119,6 +119,8 @@
       VerificationTest[SetReplaceObjectType[2.4], SetReplaceType["Real"]],
       VerificationTest[SetReplaceObjectType[unknownObject[4]], SetReplaceType["Unknown"]],
       testUnevaluated[SetReplaceObjectType[unseenObject[4]], SetReplaceObjectType::unknownObject],
+      testUnevaluated[SetReplaceObjectType[], SetReplaceObjectType::argx],
+      testUnevaluated[SetReplaceObjectType[evenInteger[4], 2], SetReplaceObjectType::argx],
 
       VerificationTest[SetReplaceObjectQ[evenInteger[4]]],
       VerificationTest[SetReplaceObjectQ[2.4]],
@@ -138,6 +140,10 @@
       testUnevaluated[SetReplaceTypeConvert["Expression"] @ halfInteger[3], SetReplaceTypeConvert::noConversionPath],
       testUnevaluated[SetReplaceTypeConvert["HalfInteger"] @ evenInteger[3], SetReplaceTypeConvert::notEven],
       testUnevaluated[SetReplaceTypeConvert["EvenInteger"] @ halfInteger[a], SetReplaceTypeConvert::notAnInteger],
+      testUnevaluated[SetReplaceTypeConvert[] @ evenInteger[4], SetReplaceTypeConvert::argx],
+      testUnevaluated[SetReplaceTypeConvert["HalfInteger", 2] @ evenInteger[4], SetReplaceTypeConvert::argx],
+      testUnevaluated[SetReplaceTypeConvert["HalfInteger"][], SetReplaceTypeConvert::argx],
+      testUnevaluated[SetReplaceTypeConvert["HalfInteger"][evenInteger[4], 2], SetReplaceTypeConvert::argx],
 
       (* Raw Properties *)
       VerificationTest[multipliedHalf[5] @ halfInteger[3], 15],

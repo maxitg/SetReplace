@@ -83,6 +83,21 @@
         {Subhypergraph::argx}
       ],
 
+      testUnevaluated[
+        Subhypergraph[][{{1}}],
+        {Subhypergraph::argt}
+      ],
+
+      testUnevaluated[
+        Subhypergraph[{1}, {2}, {3}][{{1}}],
+        {Subhypergraph::argt}
+      ],
+
+      testUnevaluated[
+        Subhypergraph[{1}, {2}][{{1}}],
+        {Subhypergraph::invalidHypergraph}
+      ],
+
       (** Wrong zeroth argument **)
       testUnevaluated[
         Subhypergraph[1][{{1, 2}, {2, 3, 4}}],
@@ -176,6 +191,16 @@
       testUnevaluated[
         WeakSubhypergraph[{}][{{}}, {}],
         {WeakSubhypergraph::argx}
+      ],
+
+      testUnevaluated[
+        WeakSubhypergraph[][{{1}}],
+        {WeakSubhypergraph::argt}
+      ],
+
+      testUnevaluated[
+        WeakSubhypergraph[{1}, {2}][{{1}}],
+        {WeakSubhypergraph::invalidHypergraph}
       ],
 
       (** Wrong zeroth argument **)

@@ -86,6 +86,23 @@
         graphicsQ[RulePlot[WolframModel[{{{1}} -> {{2}}, {{1}} -> {{2}}}]]]
       ],
 
+      testUnevaluated[
+        RulePlot[WolframModel[{{1, 2}} -> {{1, 3}}], 5],
+        {RulePlot::nonopt}
+      ],
+
+      testUnevaluated[
+        RulePlot[WolframModel[{{1, 2}} -> {{1, 3}}], Frame -> True, 5, Frame -> False],
+        {RulePlot::nonopt}
+      ],
+
+      With[{evolution = WolframModel[{{1, 2}} -> {{1, 3}}, {{1, 2}}, 1]},
+        testUnevaluated[
+          RulePlot[evolution, 5],
+          {RulePlot::nonopt}
+        ]
+      ],
+
       (** malformed WolframModelEvolutionObject **)
 
       testUnevaluated[

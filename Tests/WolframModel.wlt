@@ -208,6 +208,21 @@
       ],
 
       testUnevaluated[
+        WolframModel[1 -> 2][],
+        {WolframModel::argx}
+      ],
+
+      testUnevaluated[
+        WolframModel[1 -> 2, Method -> "Symbolic"][],
+        {WolframModel::argx}
+      ],
+
+      testUnevaluated[
+        WolframModel[1 -> 2, Method -> "Symbolic"][{1}, 2],
+        {WolframModel::argx}
+      ],
+
+      testUnevaluated[
         WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 100, TimeConstraint -> #],
         {WolframModel::timc}
       ] & /@ {0, -1, "x"},

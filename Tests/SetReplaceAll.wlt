@@ -57,6 +57,11 @@
         {SetReplaceAll::nonIntegerIterations}
       ],
 
+      testUnevaluated[
+        SetReplaceAll[{1}, {1 -> 2}, #],
+        {SetReplaceAll::nonIntegerIterations}
+      ] & /@ {x, "x"},
+
       (** Options are valid **)
 
       testUnevaluated[

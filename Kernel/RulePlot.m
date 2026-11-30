@@ -73,6 +73,9 @@ rulePlot$parse[{
         VertexSize, "ArrowheadLength", Background}]
 );
 
+rulePlot$parse[{_, ___}, {options___} /; !MatchQ[{options}, {OptionsPattern[]}]] :=
+  throw[Failure["nonopt", <|"arg" -> SelectFirst[{options}, !OptionQ[#] &], "nonoptArgCount" -> 1|>]];
+
 checkHypergraphRulesSpec[rulesSpec_List ? wolframModelRulesSpecQ] := checkHypergraphRulesSpec /@ rulesSpec;
 
 declareMessage[

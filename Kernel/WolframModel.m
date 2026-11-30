@@ -138,7 +138,7 @@ overrideTerminationReason[newReason_][evolution_] :=
 
 (* Normal form *)
 
-Options[wolframModel] = Options[WolframModel];
+Options[wolframModel] = Options[wolframModelOperator] = Options[WolframModel];
 
 expr : WolframModel[args___] /; Quiet[!CheckArguments[expr, 1]] && CheckArguments[expr, {1, 4}] := ModuleScope[
   result = Catch[
@@ -267,8 +267,9 @@ wolframModelPropertyQ[_] := False;
 
 (* Arguments count *)
 
-expr : (operator : wolframModelOperator[args1___])[init_, args2__] /; Quiet[CheckArguments[operator, 1]] := ModuleScope[
-  Message[WolframModel::argx, Defer[WolframModel[args1][init, args2]], Length[{init, args2}]];
+expr : (operator : wolframModelOperator[args1___])[args2___] /;
+    Length[{args2}] != 1 && Quiet[CheckArguments[operator, 1]] := ModuleScope[
+  Message[WolframModel::argx, Defer[WolframModel[args1][args2]], Length[{args2}]];
   throw[Failure[None, <||>]]
 ];
 
