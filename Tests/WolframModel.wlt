@@ -355,6 +355,34 @@
         {4, 12, "MaxEvents"}
       ],
 
+      (*** Limits that do not fit into a machine integer can never be reached, so they should work as Infinity. ***)
+      Table[With[{method = method}, {
+        VerificationTest[
+          WolframModel[
+            {{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, #, {"EventsCount", "TerminationReason"}, Method -> method],
+          {7, "MaxGenerations"}
+        ] & /@ {
+          <|"MaxGenerations" -> 3, "MaxEvents" -> 2^63|>,
+          <|"MaxGenerations" -> 3, "MaxVertices" -> 2^63|>,
+          <|"MaxGenerations" -> 3, "MaxVertexDegree" -> 2^63|>,
+          <|"MaxGenerations" -> 3, "MaxEdges" -> 10^20|>},
+
+        VerificationTest[
+          WolframModel[
+            {{1, 2}} -> {{1, 3}, {3, 2}},
+            {{1, 2}},
+            <|"MaxGenerations" -> 2^64, "MaxEvents" -> 6|>,
+            {"EventsCount", "TerminationReason"},
+            Method -> method],
+          {6, "MaxEvents"}
+        ],
+
+        VerificationTest[
+          SetReplace[{{1, 2}, {2, 3}, {3, 4}}, {{a_, b_}, {b_, c_}} :> {{a, c}}, 2^63, Method -> method],
+          {{1, 4}}
+        ]
+      }], {method, DeleteCases[$SetReplaceMethods, Automatic]}],
+
       (*** MaxDestroyerEvents ***)
       With[{rule = {{1, 2}, {2, 3}} -> {{2, 3}, {2, 4}, {3, 4}, {2, 1}}, init = {{1, 1}, {1, 1}}},
         {
@@ -387,6 +415,19 @@
               <|"MaxEvents" -> 5, "MaxDestroyerEvents" -> 0|>,
               "EventSelectionFunction" -> "MultiwaySpacelike"]["GenerationsCount"],
             {0, 0}
+          ],
+
+          VerificationTest[
+            WolframModel[
+              rule,
+              init,
+              <|"MaxEvents" -> 5, "MaxDestroyerEvents" -> 2^63|>,
+              "EventSelectionFunction" -> "MultiwaySpacelike"],
+            WolframModel[
+              rule,
+              init,
+              <|"MaxEvents" -> 5, "MaxDestroyerEvents" -> Infinity|>,
+              "EventSelectionFunction" -> "MultiwaySpacelike"]
           ]
         }
       ],
@@ -1462,7 +1503,19 @@
         VerificationTest[
           WolframModel[timeConstraintRule, timeConstraintInit, 100, "FinalState", Method -> #, TimeConstraint -> 0.1],
           $Aborted
-        ] & /@ $SetReplaceMethods
+        ] & /@ $SetReplaceMethods,
+
+        (*** Time constraints that do not fit into the C++ clock (2^63 ns) or a machine real can never be reached. ***)
+        VerificationTest[
+          WolframModel[
+            {{1, 2}} -> {{1, 3}, {3, 2}},
+            {{1, 2}},
+            5,
+            {"EventsCount", "TerminationReason"},
+            Method -> #1,
+            TimeConstraint -> #2],
+          {31, "MaxGenerations"}
+        ] & @@@ Tuples[{$SetReplaceMethods, {10^10, 1.*^300, 10^400}}]
       }],
 
       (** MaxCompleteGeneration **)

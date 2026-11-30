@@ -107,6 +107,10 @@ ruleAtomsToIndices[left_ :> right_, globalIndex_, localIndex_] := ModuleScope[
 $unset = -1;
 $maxUInt32 = 2^32 - 1;
 
+(* LibraryLink only accepts machine-size numbers. Larger limits can never be reached, so they are passed as $unset. *)
+$unreachableStepLimit = _Integer ? (# > Developer`$MaxMachineInteger &);
+$unreachableTimeConstraint = _ ? (# > $MaxMachineNumber &);
+
 $terminationReasonCodes = <|
   0 -> $notTerminated,
   1 -> $maxEvents,
@@ -122,7 +126,7 @@ $terminationReasonCodes = <|
 (* GlobalSpacelike is syntactic sugar for "EventSelectionFunction" -> "MultiwaySpacelike", "MaxDestroyerEvents" -> 1 *)
 
 maxDestroyerEvents[_, $globalSpacelike] = 1;
-maxDestroyerEvents[Automatic | _ ? MissingQ | Infinity, _] = $unset;
+maxDestroyerEvents[Automatic | _ ? MissingQ | Infinity | $unreachableStepLimit, _] = $unset;
 maxDestroyerEvents[n_, _] := n;
 
 (* 0 -> All
@@ -182,8 +186,8 @@ setSubstitutionSystem$cpp[
       setID,
       stepSpec /@ {
           $maxEvents, $maxGenerationsLocal, $maxFinalVertices, $maxFinalVertexDegree, $maxFinalExpressions} /.
-        {Infinity | (_ ? MissingQ) -> $unset},
-      timeConstraint /. Infinity -> $unset]
+        {Infinity | (_ ? MissingQ) | $unreachableStepLimit -> $unset},
+      Replace[timeConstraint, Infinity | $unreachableTimeConstraint -> $unset]]
   ,
     If[!returnOnAbortQ, Abort[]]
   ];

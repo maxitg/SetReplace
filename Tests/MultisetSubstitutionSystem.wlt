@@ -326,6 +326,9 @@
         {{_} :> {Unique[]}, MaxGeneration -> 0, {1}, 0, 0, "Complete"},
         {{_} :> {Unique[]}, {MaxGeneration -> 3, MaxEvents -> 2}, {1}, 2, 2, "MaxEvents"},
         {{_} :> {Unique[]}, MaxEvents -> 0, {1}, 0, 0, "MaxEvents"},
+        (* MaxEvents larger than the largest machine integer can never be reached *)
+        {{_} :> {Unique[]}, {MaxGeneration -> 2, MaxEvents -> 2^63}, {1}, 2, 2, "Complete"},
+        {{_} :> {Unique[]}, {MaxGeneration -> 2, MaxEvents -> 1.*^30}, {1}, 2, 2, "Complete"},
         {ToPatternRules[{{0, 1}} -> {{0, 2}, {2, 1}}], MaxGeneration -> 3, {{0, 1}}, 3, 7, "Complete"},
         {ToPatternRules[{{0, 1}} -> {{0, 2}, {2, 1}}], MaxEvents -> 6, {{0, 1}}, 3, 6, "MaxEvents"},
         {ToPatternRules[{{0, 1}} -> {{0, 2}, {2, 1}}], {MaxGeneration -> 3, MaxEvents -> 6}, {{0, 1}},

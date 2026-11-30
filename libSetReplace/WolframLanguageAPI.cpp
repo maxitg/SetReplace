@@ -310,9 +310,13 @@ int hypergraphSubstitutionSystemReplace(WolframLibraryData libData,
 
   const double timeConstraintWL = MArgument_getReal(argv[2]);
   auto timeConstraint = HypergraphSubstitutionSystem::timeConstraintDisabled;
-  if (timeConstraintWL > 0) {
-    timeConstraint = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-        std::chrono::duration<double>(timeConstraintWL));
+  // Converting a value that does not fit into steady_clock::duration is undefined behavior (on x86-64, it gives an
+  // immediate time out), and such a constraint can never be reached anyway, so it is treated as disabled.
+  const std::chrono::duration<double, std::chrono::steady_clock::period> timeConstraintTicks =
+      std::chrono::duration<double>(timeConstraintWL);
+  if (timeConstraintWL > 0 &&
+      timeConstraintTicks.count() < static_cast<double>(HypergraphSubstitutionSystem::timeConstraintDisabled.count())) {
+    timeConstraint = std::chrono::duration_cast<std::chrono::steady_clock::duration>(timeConstraintTicks);
   }
 
   try {

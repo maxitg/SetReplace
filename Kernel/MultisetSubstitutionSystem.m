@@ -53,7 +53,7 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
     terminationReason = Catch[
       Do[
         evaluateSingleEvent[rules, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs],
-          Replace[maxEvents, Infinity -> 2^63 - 1]];
+          Min[maxEvents, 2^63 - 1]];
       "MaxEvents"
     ,
       $$terminationReason
