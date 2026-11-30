@@ -1221,6 +1221,25 @@
         {{1, 3, 5}, {1, 2}, {2, 4}, {3}, {4}, {5}, {}, {6, 7}, {6, 7}}
       ],
 
+      VerificationTest[
+        WolframModel[{{1, 2}, {2, 3}} -> {{1, 3}}, pathGraph17, 4][
+          "EdgeDestroyerEventsIndices", "IncludeBoundaryEvents" -> #],
+        Append[Riffle @@ ConstantArray[List /@ Range[15], 2], {Infinity}]
+      ] & /@ {"Final", All},
+
+      VerificationTest[
+        WolframModel[{{{1, 2}, {2, 3}} -> {{1, 3}}, {{1, 2}, {1, 2}} -> {}},
+                     {{1, 2}, {2, 3}, {3, 4}, {2, 5}},
+                     Infinity,
+                     "EventSelectionFunction" -> None]["EdgeDestroyerEventsIndices", "IncludeBoundaryEvents" -> All],
+        {{1, 3, 5}, {1, 2}, {2, 4}, {3}, {4}, {5}, {Infinity}, {6, 7}, {6, 7}}
+      ],
+
+      VerificationTest[
+        WolframModel[{{1}} -> {}, {}, 1]["EdgeDestroyerEventsIndices", "IncludeBoundaryEvents" -> #],
+        {}
+      ] & /@ {None, All},
+
       (* ExpressionGenerations *)
 
       VerificationTest[
@@ -2050,6 +2069,11 @@
 
         VerificationTest[
           WolframModel[{{1}} -> {{1}}, {{1}}, 0]["MultiwayQ"],
+          False
+        ],
+
+        VerificationTest[
+          WolframModel[{{1}} -> {}, {}, 1]["MultiwayQ"],
           False
         ],
 

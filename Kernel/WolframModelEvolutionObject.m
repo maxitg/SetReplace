@@ -773,13 +773,28 @@ propertyEvaluate[True, includeBoundaryEventsPattern][
 
 (* EdgeDestroyerEventsIndices *)
 
+(* Each (expression, destroyer event) pair is encoded as the integer expression * (eventCount + 2) + event, so that the
+   pairs can be sorted as a packed array. The final event is encoded as eventCount + 1. *)
+
 propertyEvaluate[True, boundary : includeBoundaryEventsPattern][
-    obj : WolframModelEvolutionObject[_ ? evolutionDataQ], "EdgeDestroyerEventsIndices"] := ModuleScope[
-  events = propertyEvaluate[True, "Final"][obj, "AllEventsList"];
-  eventInputs = events[[All, 2, 1]];
-  edgeToDestroyerRules = Sort[Catenate[Thread /@ Thread[eventInputs -> Append[Range[Length[events] - 1], Infinity]]]];
-  resultWithInfinities = Map[Last, Values[GroupBy[edgeToDestroyerRules, First]], {2}];
-  If[MatchQ[boundary, None | "Initial"], resultWithInfinities /. Infinity -> Nothing, resultWithInfinities]
+    WolframModelEvolutionObject[data_ ? evolutionDataQ], "EdgeDestroyerEventsIndices"] := ModuleScope[
+  (* BinCounts below does not accept an empty list *)
+  If[data[$atomLists] === {}, Return[{}]];
+  inputs = data[$eventInputs];
+  eventCount = Length[inputs] - 1;
+  destroyedExpressions = Catenate[inputs];
+  destroyerEvents = Catenate[MapThread[ConstantArray[#1, Length[#2]] &, {Range[0, eventCount], inputs}]];
+  finalExpressions = Complement[Catenate[data[$eventOutputs]], destroyedExpressions];
+  keys = Sort[Join[
+    destroyedExpressions (eventCount + 2) + destroyerEvents,
+    finalExpressions (eventCount + 2) + eventCount + 1]];
+  result = TakeList[
+    Mod[keys, eventCount + 2], BinCounts[Quotient[keys, eventCount + 2], {1, Length[data[$atomLists]] + 1, 1}]];
+  If[MatchQ[boundary, None | "Initial"],
+    DeleteCases[result, eventCount + 1, {2}]
+  ,
+    Replace[result, eventCount + 1 -> Infinity, {2}]
+  ]
 ];
 
 (* EdgeDestroyerEventIndices *)
@@ -864,9 +879,8 @@ propertyEvaluate[True, includeBoundaryEventsPattern][
 ];
 
 propertyEvaluate[True, includeBoundaryEventsPattern][
-    obj : WolframModelEvolutionObject[_ ? evolutionDataQ], "MultiwayQ"] := ModuleScope[
-  Max[Length /@ propertyEvaluate[True, None][obj, "EdgeDestroyerEventsIndices"]] > 1
-];
+    WolframModelEvolutionObject[data_ ? evolutionDataQ], "MultiwayQ"] :=
+  !DuplicateFreeQ[Catenate[data[$eventInputs]]];
 
 (* Public properties call *)
 
