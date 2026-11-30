@@ -139,6 +139,23 @@ TEST(HypergraphSubstitutionSystem, maxDestroyerEventsMultiwaySpacelike) {
   EXPECT_EQ(aSystem3.events()[5].outputTokens, (std::vector<TokenID>{18, 19, 20, 21}));
 }
 
+TEST(HypergraphSubstitutionSystem, maxDestroyerEvents0) {
+  for (const auto eventSelectionFunction : {EventSelectionFunction::All, EventSelectionFunction::Spacelike}) {
+    HypergraphSubstitutionSystem aSystem = testSystemMaxDestroyerEvents(0, eventSelectionFunction);
+    HypergraphSubstitutionSystem::StepSpecification stepSpec;
+    stepSpec.maxEvents = 5;
+
+    EXPECT_EQ(aSystem.replace(stepSpec, doNotAbort), 0);
+    EXPECT_EQ(aSystem.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Complete);
+
+    EXPECT_EQ(aSystem.replaceOnce(doNotAbort), 0);
+    EXPECT_EQ(aSystem.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Complete);
+
+    // Only the initial event
+    EXPECT_EQ(aSystem.events().size(), 1u);
+  }
+}
+
 TEST(HypergraphSubstitutionSystem, replaceOnce) {
   HypergraphMatcher::OrderingSpec orderingSpec = {
       {HypergraphMatcher::OrderingFunction::SortedInputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},

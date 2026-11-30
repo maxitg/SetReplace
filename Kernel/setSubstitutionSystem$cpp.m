@@ -119,8 +119,10 @@ $terminationReasonCodes = <|
   8 -> $timeConstraint
 |>;
 
-(* GlobalSpacelike is syntactic sugar for "EventSelectionFunction" -> "MultiwaySpacelike", "MaxDestroyerEvents" -> 1 *)
+(* GlobalSpacelike is syntactic sugar for "EventSelectionFunction" -> "MultiwaySpacelike", "MaxDestroyerEvents" -> 1.
+   A user-specified "MaxDestroyerEvents" -> 0 is kept, as it allows no events at all. *)
 
+maxDestroyerEvents[0, _] = 0;
 maxDestroyerEvents[_, $globalSpacelike] = 1;
 maxDestroyerEvents[Automatic | _ ? MissingQ | Infinity, _] = $unset;
 maxDestroyerEvents[n_, _] := n;

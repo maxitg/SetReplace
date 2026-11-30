@@ -371,7 +371,9 @@ All possible keys in that association are:
 
 - `"MaxEvents"`: limit the number of individual replacements (in the [`SetReplace`](../SetReplace.md) function meaning).
 - `"MaxDestroyerEvents"`: limits the number of destroyer events per expression. That is, when the destroyer events count
-  of a given expression reaches the maximum number allowed, no further match will involve said expression.
+  of a given expression reaches the maximum number allowed, no further match will involve said expression. With the
+  default [`"EventSelectionFunction" -> "GlobalSpacelike"`](Options/EventSelectionFunction.md), each expression can only
+  be destroyed once, so any value of 1 or more has the same effect as 1. A value of 0 allows no events at all.
 - `"MaxGenerations"`: limit the number of generations (steps in [`SetReplaceAll`](../SetReplace.md) meaning), same as
   specifying steps directly as a number in `WolframModel`.
 - `"MaxVertices"`: limit the number of vertices in the _final_ state only (the total count throughout evolution might be

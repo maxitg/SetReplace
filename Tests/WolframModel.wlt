@@ -387,7 +387,31 @@
               <|"MaxEvents" -> 5, "MaxDestroyerEvents" -> 0|>,
               "EventSelectionFunction" -> "MultiwaySpacelike"]["GenerationsCount"],
             {0, 0}
-          ]
+          ],
+
+          VerificationTest[
+            WolframModel[
+              rule,
+              init,
+              <|"MaxEvents" -> 5, "MaxDestroyerEvents" -> 0|>,
+              {"AllEventsCount", "TerminationReason"},
+              ##],
+            {0, "FixedPoint"}
+          ] & @@@ {
+            {Method -> "LowLevel"},
+            {Method -> "Symbolic"},
+            {"EventSelectionFunction" -> "MultiwaySpacelike"},
+            {"EventSelectionFunction" -> None}},
+
+          VerificationTest[
+            WolframModel[
+              rule,
+              init,
+              <|"MaxEvents" -> 0, "MaxDestroyerEvents" -> 0|>,
+              {"AllEventsCount", "TerminationReason"},
+              ##],
+            {0, "MaxEvents"}
+          ] & @@@ {{Method -> "LowLevel"}, {Method -> "Symbolic"}, {"EventSelectionFunction" -> None}}
         }
       ],
 

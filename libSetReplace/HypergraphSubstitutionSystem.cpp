@@ -68,7 +68,8 @@ class HypergraphSubstitutionSystem::Implementation {
     }
 
     indexNewTokens(shouldAbortOrTimeOut);
-    if (matcher_.empty()) {
+    // If maxDestroyerEvents_ is 0, no token can be destroyed, so none of the matches can be instantiated.
+    if (matcher_.empty() || maxDestroyerEvents_ == 0) {
       if (causalGraph_.largestGeneration() == stepSpec_.maxGenerationsLocal) {
         terminationReason_ = TerminationReason::MaxGenerationsLocal;
       } else {
@@ -131,9 +132,6 @@ class HypergraphSubstitutionSystem::Implementation {
                   std::chrono::steady_clock::duration const timeConstraint) {
     updateStepSpec(stepSpec);
     int64_t count = 0;
-    if (maxDestroyerEvents_ == 0) {
-      return count;
-    }
 
     auto startTime = std::chrono::steady_clock::now();
     const std::function<bool()> shouldTimeOut = [startTime, timeConstraint]() {

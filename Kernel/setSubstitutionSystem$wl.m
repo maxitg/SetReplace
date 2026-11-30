@@ -112,6 +112,10 @@ setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstr
             If[eventsCount++ == Lookup[stepSpec, $maxEvents, Infinity],
               Throw[{previousResult, $maxEvents}, $$setReplaceResult];
             ];
+            (* No expression can be destroyed, so no event is possible. *)
+            If[Lookup[stepSpec, $maxDestroyerEvents, Infinity] === 0,
+              Throw[{previousResult, $fixedPoint}, $$setReplaceResult];
+            ];
             {newResult, {deletedExpressions, events}} = Reap[
               Catch[
                 Replace[#, normalRules]
