@@ -77,6 +77,19 @@
         AllTrue[
           WolframModel[<|"PatternRules" -> {x_, y_} /; x >= 8 :> {x - 8, y + 8}|>, Range[10], 20]["AllExpressions"],
           Not @* Negative]
+      ],
+
+      (** Expressions at the max generation should not slow down the last step **)
+      VerificationTest[
+        TimeConstrained[
+          WolframModel[
+            {{0, 1}, {0, 2}, {0, 3}} -> {{4, 5}, {5, 4}, {4, 6}, {6, 4}, {5, 6}, {6, 5}, {4, 1}, {5, 2}, {6, 3}},
+            {{0, 0}, {0, 0}, {0, 0}},
+            4,
+            "AllEventsCount",
+            Method -> "Symbolic"],
+          1],
+        40
       ]
     }
   |>

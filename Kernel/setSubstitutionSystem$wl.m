@@ -98,21 +98,24 @@ toNormalRules[rules_List] := ModuleScope[
 ];
 
 (* This function just does the replacements, but it does not keep track of any metadata (generations and events).
-   Returns {finalState, terminationReason}, and sows deleted expressions. *)
+   Returns {finalState, terminationReason}, and sows deleted expressions. The rules can also sow expressions that can
+   never match instead of returning them (see sowIfFinal). These are not included in finalState, but they count towards
+   the limit on the number of expressions. *)
 
 setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstraint_] := ModuleScope[
   eventsCount = 0;
+  finalExpressionsCount = 0;
   normalRules = toNormalRules @ rules;
   previousResult = set;
   Catch[
     TimeConstrained[
       CheckAbort[
         {FixedPoint[
-          AbortProtect[Module[{newResult, deletedExpressions, events},
+          AbortProtect[Module[{newResult, deletedExpressions, events, finalExpressions},
             If[eventsCount++ == Lookup[stepSpec, $maxEvents, Infinity],
               Throw[{previousResult, $maxEvents}, $$setReplaceResult];
             ];
-            {newResult, {deletedExpressions, events}} = Reap[
+            {newResult, {deletedExpressions, events, finalExpressions}} = Reap[
               Catch[
                 Replace[#, normalRules]
               ,
@@ -120,15 +123,17 @@ setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstr
               ,
                 Throw[{previousResult, $maxFinalVertexDegree}, $$setReplaceResult] &
               ],
-              {$$deletedExpressions, $$events}];
+              {$$deletedExpressions, $$events, $$finalExpressions}];
             If[vertexCount[vertexIndex] > Lookup[stepSpec, $maxFinalVertices, Infinity],
               Throw[{previousResult, $maxFinalVertices}, $$setReplaceResult];
             ];
-            If[Length[newResult] > Lookup[stepSpec, $maxFinalExpressions, Infinity],
+            finalExpressionsCount += Length[Catenate[finalExpressions]];
+            If[Length[newResult] + finalExpressionsCount > Lookup[stepSpec, $maxFinalExpressions, Infinity],
               Throw[{previousResult, $maxFinalExpressions}, $$setReplaceResult];
             ];
             Map[Sow[#, $$deletedExpressions] &, deletedExpressions, {2}];
             Map[Sow[#, $$events] &, events, {2}];
+            Map[Sow[#, $$finalExpressions] &, finalExpressions, {2}];
             previousResult = newResult]] &,
           List @@ set], $fixedPoint},
         If[returnOnAbortQ,
@@ -212,9 +217,10 @@ addMetadataManagement[
             ReleaseHold @ MapIndexed[
               Function[
                 {expr, index},
-                {Hold[newExpressionIDs[[index[[-1]]]]],
-                 Max[0, inputGenerations] + 1,
-                 Hold[addToVertexIndex[vertexIndex, expr, maxVertexDegree]]},
+                Hold[sowIfFinal[#, maxGeneration]] & @
+                  {Hold[newExpressionIDs[[index[[-1]]]]],
+                   Max[0, inputGenerations] + 1,
+                   Hold[addToVertexIndex[vertexIndex, expr, maxVertexDegree]]},
                 HoldAll],
               moduleOutput,
               {2}]],
@@ -233,6 +239,13 @@ addMetadataManagement[
 ];
 
 $generationMetadataIndex = 2; (* {id, generation, atoms} *)
+
+(* Expressions at the max generation can never match. However, Replace would still try them, and if nothing matches (as
+   happens at the last step), that takes time growing as a power of the number of expressions (about n^3 for rules with
+   three inputs). So, the rules sow such expressions instead of adding them to the set. *)
+
+sowIfFinal[expression_, maxGeneration_] :=
+  If[expression[[$generationMetadataIndex]] < maxGeneration, expression, Sow[expression, $$finalExpressions]; Nothing];
 
 (* Determines maximal completed generation by trying to run the rules and checking the generation of the first match
    obtained. Note, matching is necessary to determine that because it's impossible to determine if the last generation
@@ -346,23 +359,26 @@ setSubstitutionSystem$wl[
   outputWithMetadata = Catch[
     Reap[
       setReplace$wl[initWithMetadata, rulesWithMetadata, stepSpec, vertexIndex, returnOnAbortQ, timeConstraint],
-      {$$deletedExpressions, $$events}]
+      {$$deletedExpressions, $$events, $$finalExpressions}]
   ,
     $$nonListExpression
   ,
     (Message[caller::nonListExpressions, #]; Return[$Failed]) &
-  ]; (* {{finalState, terminationReason}, {{deletedExpressions}, {events}}} *)
+  ]; (* {{finalState, terminationReason}, {{deletedExpressions}, {events}, {finalExpressions}}} *)
   If[outputWithMetadata[[1]] === $Aborted, Return[$Aborted]];
+  finalState = Join[
+    outputWithMetadata[[1, 1]],
+    If[outputWithMetadata[[2, 3]] == {}, {}, outputWithMetadata[[2, 3, 1]]]];
   allExpressions = SortBy[
     Join[
-      outputWithMetadata[[1, 1]],
+      finalState,
       If[outputWithMetadata[[2, 1]] == {}, {}, outputWithMetadata[[2, 1, 1]]]],
     First];
   initialEvent = {0, {} -> initWithMetadata[[All, 1]], 0};
   allEvents = Join[{initialEvent}, If[outputWithMetadata[[2, 2]] == {}, {}, outputWithMetadata[[2, 2, 1]]]];
   generationsCount = Max[allEvents[[All, 3]], 0];
   maxCompleteGenerationResult = CheckAbort[
-    Min[maxCompleteGeneration[outputWithMetadata[[1, 1]], renamedRules], generationsCount],
+    Min[maxCompleteGeneration[finalState, renamedRules], generationsCount],
     If[returnOnAbortQ,
       Missing["Unknown", $Aborted]
     ,
