@@ -177,7 +177,7 @@ setSubstitutionSystem$cpp[
     IntegerDigits[RandomInteger[{0, $maxUInt32}], 2^16, 2]
   ];
 
-  CheckAbort[
+  checkAbortIf[returnOnAbortQ,
     cpp$setReplace[
       setID,
       stepSpec /@ {
@@ -185,7 +185,7 @@ setSubstitutionSystem$cpp[
         {Infinity | (_ ? MissingQ) -> $unset},
       timeConstraint /. Infinity -> $unset]
   ,
-    If[!returnOnAbortQ, Abort[]]
+    Null
   ];
 
   terminationReason = $terminationReasonCodes[cpp$terminationReason[setID]];
@@ -194,10 +194,10 @@ setSubstitutionSystem$cpp[
 
   numericAtomLists = decodeAtomLists[cpp$setExpressions[setID]];
   events = decodeEvents[cpp$setEvents[setID]];
-  maxCompleteGeneration = CheckAbort[
+  maxCompleteGeneration = checkAbortIf[returnOnAbortQ,
     Replace[cpp$maxCompleteGeneration[setID], LibraryFunctionError[___] -> Missing["Unknown", $Aborted]]
   ,
-    If[!returnOnAbortQ, Abort[], Missing["Unknown", $Aborted]]
+    Missing["Unknown", $Aborted]
   ];
 
   resultAtoms = Union[Catenate[numericAtomLists]];
