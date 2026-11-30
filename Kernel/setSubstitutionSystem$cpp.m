@@ -148,7 +148,7 @@ $eventDeduplicationCodes = <|
 
 setSubstitutionSystem$cpp[
         rules_, set_, stepSpec_, returnOnAbortQ_, timeConstraint_, eventOrderingFunction_, eventSelectionFunction_,
-        eventDeduplication_] /;
+        eventDeduplication_, vertexNamingFunction_] /;
       $libSetReplaceAvailable := ModuleScope[
   canonicalRules = toCanonicalRules[rules];
   setAtoms = Hold /@ Union[Catenate[set]];
@@ -200,15 +200,40 @@ setSubstitutionSystem$cpp[
     If[!returnOnAbortQ, Abort[], Missing["Unknown", $Aborted]]
   ];
 
-  resultAtoms = Union[Catenate[numericAtomLists]];
-  inversePartialGlobalMap = Association[Reverse /@ Normal @ globalIndex];
-  inverseGlobalMap = Association @ Thread[resultAtoms
-    -> (Lookup[inversePartialGlobalMap, #, Unique["v", {Temporary}]] & /@ resultAtoms)];
   WolframModelEvolutionObject[Join[
     <|$version -> 2,
       $rules -> rules,
       $maxCompleteGeneration -> maxCompleteGeneration,
       $terminationReason -> terminationReason,
-      $atomLists -> ReleaseHold @ Map[inverseGlobalMap, numericAtomLists, {2}]|>,
+      $atomLists -> nameAtoms[vertexNamingFunction, numericAtomLists, globalIndex, setAtoms]|>,
     events]]
+];
+
+(* Automatic and All give the same integer names as renameNodes in WolframModel.m: new names follow the order of first
+   appearance and skip the atoms of the initial set, which Automatic keeps. Naming the numeric atoms directly is much
+   faster than creating a symbol for each new atom and renaming it later. WolframModel only requests these for anonymous
+   rules, where all global atoms come from the initial set. *)
+
+nameAtoms[vertexNamingFunction : Automatic | All, numericAtomLists_, globalIndex_, setAtoms_] := ModuleScope[
+  {keptIndices, keptAtoms} =
+    If[vertexNamingFunction === Automatic, {Lookup[globalIndex, setAtoms], ReleaseHold[setAtoms]}, {{}, {}}];
+  allAtoms = Catenate[numericAtomLists];
+  firstAppearances = DeleteDuplicates[allAtoms];
+  names = ConstantArray[0, Max[allAtoms, keptIndices, 0]];
+  names[[keptIndices]] = 1;
+  atomsToName = Pick[firstAppearances, names[[firstAppearances]], 0];
+  names[[atomsToName]] =
+    Take[Complement[Range[Length[atomsToName] + Length[keptAtoms]], keptAtoms], Length[atomsToName]];
+  names[[keptIndices]] = keptAtoms;
+  TakeList[names[[allAtoms]], Length /@ numericAtomLists]
+];
+
+(* Otherwise, each new atom becomes a new symbol. *)
+
+nameAtoms[_, numericAtomLists_, globalIndex_, _] := ModuleScope[
+  resultAtoms = Union[Catenate[numericAtomLists]];
+  inversePartialGlobalMap = Association[Reverse /@ Normal @ globalIndex];
+  inverseGlobalMap = Association @ Thread[resultAtoms
+    -> (Lookup[inversePartialGlobalMap, #, Unique["v", {Temporary}]] & /@ resultAtoms)];
+  ReleaseHold @ Map[inverseGlobalMap, numericAtomLists, {2}]
 ];

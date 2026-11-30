@@ -280,7 +280,10 @@ Options[setSubstitutionSystem] = {
   TimeConstraint -> Infinity,
   "EventOrderingFunction" -> Automatic,
   "EventSelectionFunction" -> "GlobalSpacelike",
-  "EventDeduplication" -> None
+  "EventDeduplication" -> None,
+  (* WolframModel sets this to its own VertexNamingFunction for anonymous rules. The C++ implementation then names new
+     vertices with integers directly instead of creating symbols that renameNodes would replace. *)
+  "VertexNamingFunction" -> None
 };
 
 (* It automatically switches between WL and C++ implementations *)
@@ -334,7 +337,7 @@ setSubstitutionSystem[
       Return[
         setSubstitutionSystem$cpp[
           rules, set, stepSpec, returnOnAbortQ, timeConstraint, eventOrderingFunction, eventSelectionFunction,
-          eventDeduplication]]
+          eventDeduplication, OptionValue["VertexNamingFunction"]]]
     ]
   ];
   If[MatchQ[method, $cppMethod],

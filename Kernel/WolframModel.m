@@ -28,7 +28,7 @@ Options[WolframModel] := Join[{
   "VertexNamingFunction" -> Automatic,
   "IncludePartialGenerations" -> True,
   "IncludeBoundaryEvents" -> None},
-  Options[setSubstitutionSystem]];
+  FilterRules[Options[setSubstitutionSystem], Except["VertexNamingFunction"]]];
 
 SyntaxInformation[WolframModel] = {
   "ArgumentsPattern" -> {rules_, init_., stepSpec_., property_., OptionsPattern[]},
@@ -108,6 +108,8 @@ renameNodesExceptExisting[
   newNames = Take[
     Complement[Range[Length[atomsToName] + Length[existingAtoms]], existingAtoms],
     Length[atomsToName]];
+  (* The C++ implementation names the vertices this way already (see nameAtoms in setSubstitutionSystem$cpp.m). *)
+  If[atomsToName === newNames, Return[evolution]];
   WolframModelEvolutionObject[Join[
     evolution[[1]],
     <|$atomLists ->
@@ -177,7 +179,8 @@ expr : wolframModel[rulesSpec_ ? wolframModelRulesSpecQ,
         TimeConstraint -> overridenOptionValue[TimeConstraint],
         "EventOrderingFunction" -> overridenOptionValue["EventOrderingFunction"],
         "EventSelectionFunction" -> overridenOptionValue["EventSelectionFunction"],
-        "EventDeduplication" -> overridenOptionValue["EventDeduplication"]],
+        "EventDeduplication" -> overridenOptionValue["EventDeduplication"],
+        "VertexNamingFunction" -> If[AssociationQ[rulesSpec], None, overridenOptionValue["VertexNamingFunction"]]],
       $Failed]
   ,
     $Failed

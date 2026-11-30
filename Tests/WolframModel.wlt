@@ -1337,6 +1337,21 @@
       ],
 
       VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{3, a}, {a, 1}}, 1, "FinalState", Method -> #],
+        {{3, 2}, {2, a}, {a, 4}, {4, 1}}
+      ] & /@ $SetReplaceMethods,
+
+      VerificationTest[
+        WolframModel[
+          {{1, 2}} -> {{1, 3}, {3, 2}}, {{3, a}, {a, 1}}, 1, "FinalState", Method -> #, "VertexNamingFunction" -> All],
+        {{1, 4}, {4, 2}, {2, 5}, {5, 3}}
+      ] & /@ $SetReplaceMethods,
+
+      VerificationTest[
+        DuplicateFreeQ[Keys[Options[WolframModel]]]
+      ],
+
+      VerificationTest[
         WolframModel[
           {{1, 3}} -> {{1, 2}, {2, 3}},
           {{0, 0}},
