@@ -88,6 +88,14 @@
         (* Different size subgraph-isomorphic outputs *)
         {{{{1}} -> {{1, 2}}, {{1}} -> {{1, 2}, {1, 2}}}, {{1}}, 1, 2},
         {{{{1}} -> {{1, 2}, {1, 2}}, {{1}} -> {{1, 2}}}, {{1}}, 1, 2},
+        (* Same size outputs, one of which is an instance of the other *)
+        {{{{1}} -> {{1, 1}}, {{1}} -> {{1, 2}}}, {{1}}, 1, 2},
+        {{{{1}} -> {{1, 2}}, {{1}} -> {{1, 1}}}, {{1}}, 1, 2},
+        {{{{1}} -> {{2}, {2}}, {{1}} -> {{2}, {3}}}, {{1}}, 1, 2},
+        {{{{1}} -> {{2}, {3}}, {{1}} -> {{2}, {2}}}, {{1}}, 1, 2},
+        {{{{1, 1}} -> {{1, 1}}, {{1, 2}} -> {{1, 3}}}, {{1, 1}}, 1, 2},
+        (* Isomorphic outputs of different rules *)
+        {{{{1}} -> {{1, 2}}, {{1}} -> {{1, 3}}}, {{1}}, 1, 1},
         (* Empty output *)
         {{{1}, {1}} -> {}, {{1}, {1}}, 1, 1},
         {{{1}, {1}} -> {}, {{1}, {1}, {1}}, 1, 3},
@@ -119,6 +127,16 @@
                                        "EventOrderingFunction" -> {},
                                        "EventDeduplication" -> "SameInputSetIsomorphicOutputs"][
                                         "AllEventsRuleIndices"]], 1000], 1] < 300
+      ],
+
+      (* Rules with non-isomorphic outputs are not merged in random evolution *)
+      VerificationTest[
+        Count[Table[First[WolframModel[{{{1}} -> {{1}}, {{1}} -> {{2}}},
+                                       {{1}},
+                                       <|"MaxEvents" -> 1|>,
+                                       "EventOrderingFunction" -> {},
+                                       "EventDeduplication" -> "SameInputSetIsomorphicOutputs"][
+                                        "AllEventsRuleIndices"]], 1000], 2] > 300
       ]
     }
   |>
