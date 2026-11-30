@@ -2094,12 +2094,14 @@
         {WolframModelEvolutionObject::optx}
       ]],
 
+      (* Wolfram Language 15 returns {width, height} *)
       VerificationTest[
         AbsoluteOptions[
           checkGraphics @ WolframModel[
             {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 3]["FinalStatePlot", ImageSize -> 123.],
           ImageSize],
-        {ImageSize -> 123.}
+        {ImageSize -> 123. | {123., _}},
+        SameTest -> MatchQ
       ],
 
       testUnevaluated[
@@ -2139,11 +2141,13 @@
         {WolframModelEvolutionObject::optx}
       ]],
 
+      (* Wolfram Language 15 returns {width, height} *)
       VerificationTest[
         AbsoluteOptions[#, ImageSize] & /@
           checkGraphics[WolframModel[
             {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 3]["StatesPlotsList", ImageSize -> 123.]],
-        ConstantArray[{ImageSize -> 123.}, 4]
+        ConstantArray[{ImageSize -> 123. | {123., _}}, 4],
+        SameTest -> MatchQ
       ],
 
       testUnevaluated[
@@ -2195,11 +2199,13 @@
         {WolframModelEvolutionObject::optx}
       ]],
 
+      (* Wolfram Language 15 returns {width, height} *)
       VerificationTest[
         AbsoluteOptions[#, ImageSize] & /@
           checkGraphics @ WolframModel[
             {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 1]["EventsStatesPlotsList", ImageSize -> 123.],
-        ConstantArray[{ImageSize -> 123.}, 2]
+        ConstantArray[{ImageSize -> 123. | {123., _}}, 2],
+        SameTest -> MatchQ
       ],
 
       testUnevaluated[
