@@ -21,11 +21,10 @@
         DateObjectQ @ $SetReplaceBuildTime
       ],
 
-      (* Wolfram Language 15 returns "UTC" as 0. *)
+      (* TimeZone -> "UTC" gives "UTC" in Wolfram Language 12.3 and 0. in 15 *)
       VerificationTest[
         $SetReplaceBuildTime["TimeZone"],
-        "UTC" | 0 | 0.,
-        SameTest -> MatchQ
+        DateObject[{2020, 3, 17, 0, 0, 0}, TimeZone -> "UTC"]["TimeZone"]
       ],
 
       (* could not be built in the future *)
@@ -58,11 +57,10 @@
         DateObjectQ @ $SetReplaceLibraryBuildTime
       ],
 
-      (* Wolfram Language 15 returns "UTC" as 0. *)
+      (* TimeZone -> "UTC" gives "UTC" in Wolfram Language 12.3 and 0. in 15 *)
       VerificationTest[
         $SetReplaceLibraryBuildTime["TimeZone"],
-        "UTC" | 0 | 0.,
-        SameTest -> MatchQ
+        DateObject[{2020, 11, 22, 0, 0, 0}, TimeZone -> "UTC"]["TimeZone"]
       ],
 
       (* could not be built in the future *)

@@ -630,7 +630,7 @@
       (* Wolfram Language 15 returns {width, height}, so only the width is compared *)
       VerificationTest[
         With[{
-            sizes = (Replace[ImageSize /. AbsoluteOptions[#, ImageSize], {width_, _} :> width] & /@
+            sizes = (Replace[ImageSize /. AbsoluteOptions[#, ImageSize][[1]], {width_, _} :> width] & /@
               checkGraphics /@ WolframModel[{{x, y}, {y, z}} -> {{w, y}, {y, z}, {z, w}, {x, w}}, {{0, 0}, {0, 0}}, 10][
                 "StatesPlotsList", "MaxImageSize" -> #]) & /@ {100, 200}},
           AllTrue[sizes[[1]], # < 100.0001 &] &&
