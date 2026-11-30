@@ -303,6 +303,12 @@ sequencePatternLengthRange[Verbatim[PatternTest][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[Optional][p_, _]] := {0, Max @ sequencePatternLengthRange[p]};
 sequencePatternLengthRange[Verbatim[Optional][___]] := {Infinity, 0};
 
-(* Since we have enumerated all pattern constructs above, this case does not correspond to a pattern.
-   However, the completeness of checks above needs to be checked for every new WL version. *)
+(* Pattern constructs are always compound expressions with System` heads other than List. Everything else (lists,
+   atoms, and expressions such as v[x_]) matches exactly one expression in any WL version. *)
+sequencePatternLengthRange[_List] := {1, 1};
+sequencePatternLengthRange[p_] /; AtomQ[Unevaluated[p]] := {1, 1};
+sequencePatternLengthRange[h_[___]] /; !MatchQ[Unevaluated[h], _Symbol] || Context[h] =!= "System`" := {1, 1};
+
+(* Since we have enumerated all pattern constructs above, this case is a System` expression that is not a pattern, such
+   as x_ + y_. However, the completeness of checks above needs to be checked for every new WL version. *)
 sequencePatternLengthRange[_] := If[$VersionNumber <= 12.3, {1, 1}, {0, Infinity}];
