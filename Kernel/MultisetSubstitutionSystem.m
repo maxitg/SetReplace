@@ -310,5 +310,6 @@ sequencePatternLengthRange[p_] /; AtomQ[Unevaluated[p]] := {1, 1};
 sequencePatternLengthRange[h_[___]] /; !MatchQ[Unevaluated[h], _Symbol] || Context[h] =!= "System`" := {1, 1};
 
 (* Since we have enumerated all pattern constructs above, this case is a System` expression that is not a pattern, such
-   as x_ + y_. However, the completeness of checks above needs to be checked for every new WL version. *)
+   as DirectedEdge[a_, b_], a_ -> b_ or x_ + y_. However, the completeness of checks above needs to be checked for
+   every new WL version. *)
 sequencePatternLengthRange[_] := If[$VersionNumber <= 12.3, {1, 1}, {0, Infinity}];

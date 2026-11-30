@@ -181,6 +181,19 @@
          {{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
          {{{{_}} :> {}, {{x_, _}} :> {{x}}}, MaxGeneration -> 2, {{1, 2}, {2}, {3}, {4}, {5}}, 2, 6}},
 
+      (* Lists, literals and expressions such as v[x_] or f[1][x_] in rule inputs match a single expression each. If the
+         number of rule inputs is not inferred from that, the last search for matches tries every permutation of every
+         subset, which takes much longer than the time constraint. *)
+      Function[{rules, parameters, init, expectedEventCount},
+          VerificationTest[
+            eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[rules], parameters] @ init,
+            expectedEventCount,
+            TimeConstraint -> 10]] @@@
+        {{ToPatternRules[{{1, 2}, {2, 3}} -> {{1, 3}}], MaxDestroyerEvents -> 1, Table[{i, i + 1}, {i, 16}], 15},
+         {{1, 1} -> {2}, MaxGeneration -> 1, ConstantArray[1, 6], 30},
+         {{v[a_], v[b_]} :> {v[a + b]}, MaxDestroyerEvents -> 1, v /@ Range[8], 7},
+         {{f[1][a_], f[1][b_]} :> {f[1][a + b]}, MaxDestroyerEvents -> 1, f[1] /@ Range[8], 7}},
+
       (* Test invalid patterns *)
       testUnevaluated[
           eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[#], MaxGeneration -> 1] @ {{1}},

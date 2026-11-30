@@ -77,19 +77,6 @@
         TimeConstraint -> 3
       ],
 
-      (** MultisetSubstitutionSystem **)
-
-      (* Lists, literals and expressions such as v[x_] in rule inputs match a single expression each. If the number of
-         rule inputs is not inferred from that, the last search for matches tries every permutation of every subset. *)
-      VerificationTest[
-        Head[GenerateMultihistory[MultisetSubstitutionSystem[#1], #2] @ #3],
-        Multihistory,
-        TimeConstraint -> 10
-      ] & @@@ {
-        {ToPatternRules[{{1, 2}, {2, 3}} -> {{1, 3}}], MaxDestroyerEvents -> 1, Table[{i, i + 1}, {i, 16}]},
-        {{1, 1} -> {2}, MaxGeneration -> 1, ConstantArray[1, 6]},
-        {{v[a_], v[b_]} :> {v[a + b]}, MaxDestroyerEvents -> 1, v /@ Range[8]}},
-
       (** HypergraphPlot **)
 
       Table[
