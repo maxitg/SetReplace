@@ -26,9 +26,15 @@ class AtomsIndex {
    */
   void addTokens(const std::vector<TokenID>& tokenIDs);
 
-  /** @brief Returns the list of tokens containing a specified atom.
+  /** @brief Returns the set of tokens that have a specified atom at a specified position.
+   * @details The reference stays valid until the next call to removeTokens or addTokens.
    */
-  std::unordered_set<TokenID> tokensContainingAtom(Atom atom) const;
+  const std::unordered_set<TokenID>& tokensWithAtomAtPosition(Atom atom, size_t position) const;
+
+  /** @brief Returns the set of tokens that consist of exactly the specified atoms in the same order.
+   * @details The reference stays valid until the next call to removeTokens or addTokens.
+   */
+  const std::unordered_set<TokenID>& tokensWithAtoms(const AtomsVector& atoms) const;
 
  private:
   class Implementation;

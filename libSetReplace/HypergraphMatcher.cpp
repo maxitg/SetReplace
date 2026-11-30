@@ -488,50 +488,64 @@ class HypergraphMatcher::Implementation {
 
   std::pair<size_t, std::vector<TokenID>> nextBestInputAndTokensToTry(
       const Match& incompleteMatch, const std::vector<AtomsVector>& partiallyMatchedInputs) const {
-    int64_t nextInputIdx = -1;
-    std::vector<TokenID> nextTokensToTry;
-
-    // For each input, we will see how many tokens in the hypergraph contain atoms appearing in this input.
-    // The fewer there are, the less branching we will have to do.
+    // For each input, we find the smallest set of tokens that have one of the input's known atoms at the same position.
+    // Only the tokens from that set can match the input.
+    std::vector<std::pair<size_t, const std::unordered_set<TokenID>*>> inputsAndTokenSets;
     for (size_t i = 0; i < partiallyMatchedInputs.size(); ++i) {
       if (incompleteMatch.inputTokens[i] != -1) continue;
 
-      std::unordered_set<Atom> appearingAtoms;
-      bool allAtomsArePatterns = true;
-      for (const auto atom : partiallyMatchedInputs[i]) {
-        if (atom >= 0) {
-          appearingAtoms.insert(atom);
-          allAtomsArePatterns = false;
+      const auto& input = partiallyMatchedInputs[i];
+      const std::unordered_set<TokenID>* smallestTokenSet = nullptr;
+      bool allAtomsAreKnown = true;
+      for (size_t position = 0; position < input.size(); ++position) {
+        if (input[position] < 0) {
+          allAtomsAreKnown = false;
+          continue;
         }
+        const auto& tokenSet = atomsIndex_.tokensWithAtomAtPosition(input[position], position);
+        if (smallestTokenSet == nullptr || tokenSet.size() < smallestTokenSet->size()) smallestTokenSet = &tokenSet;
       }
 
       // this input does not have any specific atom references,
       // there is nothing we can do unless we want to enumerate the entire set
-      if (allAtomsArePatterns) continue;
+      if (smallestTokenSet == nullptr) continue;
 
-      // For each token, we will count how many of the input atoms appear in it.
-      // We will then only use tokens that have all the required atoms.
-      std::unordered_map<TokenID, uint64_t> inputAtomsCountByToken;
-      for (const auto atom : appearingAtoms) {
-        for (const auto token : atomsIndex_.tokensContainingAtom(atom)) {
-          inputAtomsCountByToken[token]++;
-        }
-      }
+      // If all atoms are known, only the tokens with exactly the same atoms can match. This set is small even if all of
+      // these atoms have high degrees.
+      if (allAtomsAreKnown) smallestTokenSet = &atomsIndex_.tokensWithAtoms(input);
 
-      // Here we will collect all tokens that contain all the required atoms.
+      inputsAndTokenSets.emplace_back(i, smallestTokenSet);
+    }
+
+    // For each input, we will now see how many tokens have all of its known atoms at the right positions.
+    // The fewer there are, the less branching we will have to do.
+    // We start from the smallest sets, and stop counting as soon as an input cannot beat the best one found so far,
+    // so the inputs that contain high-degree atoms are skipped quickly.
+    std::stable_sort(inputsAndTokenSets.begin(), inputsAndTokenSets.end(), [](const auto& first, const auto& second) {
+      return first.second->size() < second.second->size();
+    });
+    int64_t nextInputIdx = -1;
+    std::vector<TokenID> nextTokensToTry;
+    for (const auto& inputAndTokenSet : inputsAndTokenSets) {
+      const auto& input = partiallyMatchedInputs[inputAndTokenSet.first];
       std::vector<TokenID> potentialTokens;
-      for (const auto& tokenAndCount : inputAtomsCountByToken) {
-        if (tokenAndCount.second == appearingAtoms.size()) {
-          potentialTokens.push_back(tokenAndCount.first);
+      for (const auto token : *inputAndTokenSet.second) {
+        if (nextInputIdx != -1 && potentialTokens.size() >= nextTokensToTry.size()) break;
+        const auto& tokenAtoms = getAtomsVector_(token);
+        // tokens (hyperedges) of different sizes, cannot match
+        if (tokenAtoms.size() != input.size()) continue;
+        bool knownAtomsAgree = true;
+        for (size_t position = 0; position < input.size() && knownAtomsAgree; ++position) {
+          knownAtomsAgree = input[position] < 0 || tokenAtoms[position] == input[position];
         }
+        if (knownAtomsAgree) potentialTokens.push_back(token);
       }
 
-      // If there are fewer tokens, that is what we'll want to try first.
-      // Note, if there are zero matching tokens, it means the match is not possible, because none of the tokens contain
+      // Note, if there are zero matching tokens, it means the match is not possible, because none of the tokens have
       // all the atoms needed.
       if (nextInputIdx == -1 || potentialTokens.size() < nextTokensToTry.size()) {
-        nextTokensToTry = potentialTokens;
-        nextInputIdx = static_cast<int64_t>(i);
+        nextTokensToTry = std::move(potentialTokens);
+        nextInputIdx = static_cast<int64_t>(inputAndTokenSet.first);
       }
     }
 

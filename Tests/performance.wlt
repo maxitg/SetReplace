@@ -34,6 +34,23 @@
             MemoryConstraint -> 5*^6
           ],
 
+          (* matching should not go through all edges of high-degree vertices *)
+          VerificationTest[
+            WolframModel[{{1, 2}, {2, 3}, {3, 1}} -> {}, Table[{0, i}, {i, 16000}], 1, "AllEventsCount"],
+            0,
+            TimeConstraint -> 5
+          ],
+
+          VerificationTest[
+            WolframModel[
+              {{1, 2}, {2, 3}, {3, 1}} -> {{1, 2}, {2, 4}, {4, 1}, {1, 4}, {4, 3}, {3, 1}},
+              {{1, 2}, {2, 3}, {3, 1}},
+              <|"MaxEvents" -> 4000|>,
+              "AllEventsCount"],
+            4000,
+            TimeConstraint -> 5
+          ],
+
           (** WL performance **)
 
           VerificationTest[
