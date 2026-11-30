@@ -16,7 +16,7 @@ PackageScope["heldPart"]
 PackageScope["hypergraphQ"]
 PackageScope["listToSentence"]
 PackageScope["recognizedOptionsQ"]
-PackageScope["checkAbortIf"]
+PackageScope["checkAbort"]
 
 fromCounts[association_] := Catenate @ KeyValueMap[ConstantArray] @ association;
 
@@ -73,10 +73,11 @@ recognizedOptionsQ[expr_, func_, opts_] := With[{unrecognizedOptions = FilterRul
   ]
 ];
 
-(* Evaluates CheckAbort[expr, failExpr] if condition is True, and just expr otherwise. Aborts should only be intercepted
-   if a partial result is returned. Since Wolfram Language 13.2, CheckAbort evaluates failExpr for TimeConstrained and
-   MemoryConstrained aborts as well, and an Abort[] called from failExpr replaces such an abort with one that the
-   enclosing TimeConstrained or MemoryConstrained does not catch. *)
-Attributes[checkAbortIf] = {HoldRest};
-checkAbortIf[True, expr_, failExpr_] := CheckAbort[expr, failExpr];
-checkAbortIf[_, expr_, _] := expr;
+(* Evaluates CheckAbort[expr, failExpr] if returnOnAbortQ is True. Otherwise, also evaluates expr inside CheckAbort, so
+   that an abort that is already pending (e.g., in the caller's AbortProtect) stops it early, and aborts again after
+   CheckAbort returns. Abort[] is not called from the handler: since Wolfram Language 13.2, CheckAbort evaluates its
+   handler for TimeConstrained and MemoryConstrained aborts as well and then lets them continue, and an Abort[] called
+   from the handler would replace them with a user abort, which TimeConstrained and MemoryConstrained do not catch. *)
+Attributes[checkAbort] = {HoldRest};
+checkAbort[True, expr_, failExpr_] := CheckAbort[expr, failExpr];
+checkAbort[_, expr_, _] := Replace[CheckAbort[expr, $$aborted], $$aborted :> Abort[]];
