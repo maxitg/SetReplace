@@ -633,6 +633,16 @@ actions:
     - trunk-fmt-pre-commit # or trunk-check-pre-push
 ```
 
+### Python
+
+Trunk runs Ruff for Python formatting and linting, including import sorting, and mypy in strict mode for type checking.
+Annotate functions in both scripts and tests, use four-space indentation, and keep line widths within 120 characters.
+
+The Wolfram 12.3 CI image still runs Python 3.6. Keep the CPU-limit wrapper and its tests compatible with that version,
+including using `typing.Optional`, `typing.List`, and similar annotations instead of newer syntax. Trunk runs the tools
+on its own newer Python runtime; their oldest supported targets are 3.7 for Ruff and 3.10 for mypy. The wrapper tests
+also run in the Wolfram image in CI to check Python 3.6 compatibility.
+
 ### Wolfram Language
 
 Unfortunately, there are no established style guidelines for Wolfram Language code. Here, the best rule is to try to be
