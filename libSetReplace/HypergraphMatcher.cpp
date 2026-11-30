@@ -637,6 +637,12 @@ class HypergraphMatcher::Implementation {
     if (firstHypergraph.size() != secondHypergraph.size()) return false;
     if (firstHypergraph.size() == 0) return true;
 
+    // The matcher below only checks that the second hypergraph is an instance of the first one, i.e., it allows a
+    // pattern atom to match an explicit atom, and different pattern atoms to match the same atom.
+    // Such a match is an isomorphism if and only if it maps pattern atoms one-to-one onto pattern atoms, which is the
+    // case if both hypergraphs have the same numbers of pattern atom occurrences and of distinct pattern atoms.
+    if (patternAtomCounts(firstHypergraph) != patternAtomCounts(secondHypergraph)) return false;
+
     // HypergraphMatcher does not support disconnected rules, so append the same atom to each token to ensure
     // connectivity. The atom here is just an arbitrary large number, which is unlikely to be reached.
     constexpr Atom connectingAtom = 943106676560858694;
@@ -671,6 +677,21 @@ class HypergraphMatcher::Implementation {
     // We only need to pass one token because any token will need to be included in the match.
     matcher.addMatchesInvolvingTokens({0}, abortRequested);
     return !matcher.empty();
+  }
+
+  // Returns the number of occurrences of pattern (negative) atoms and the number of distinct ones in a set of tokens
+  static std::pair<size_t, size_t> patternAtomCounts(const std::vector<AtomsVector>& set) {
+    size_t occurrences = 0;
+    std::unordered_set<Atom> distinctPatternAtoms;
+    for (const auto& token : set) {
+      for (const auto atom : token) {
+        if (atom < 0) {
+          ++occurrences;
+          distinctPatternAtoms.insert(atom);
+        }
+      }
+    }
+    return {occurrences, distinctPatternAtoms.size()};
   }
 
   // Finds the largest atom in a set of tokens
