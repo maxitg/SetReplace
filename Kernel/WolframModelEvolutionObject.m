@@ -941,7 +941,7 @@ migrateEvolutionObjectData[data_, 1, 2] := ModuleScope[
     $eventGenerations -> (Max[Append[#, -1]] + 1 &) /@ Map[data[$generations][[#]] &, eventInputs, {2}]|>
 ];
 
-WolframModelEvolutionObject[data_] /;
+WolframModelEvolutionObject[data_Association] /;
     Lookup[data, $version, 1] < $currentVersion && evolutionDataQ[data] :=
   WolframModelEvolutionObject[migrateEvolutionObjectData[data, Lookup[data, $version, 1], 2]];
 
@@ -950,7 +950,7 @@ WolframModelEvolutionObject::future =
   "Evaluate PacletInstall[\"SetReplace\"], or check " <>
   "https://github.com/maxitg/SetReplace/blob/master/README.md#getting-started to install manually.";
 
-WolframModelEvolutionObject[data_] /; data[$version] > $currentVersion := 0 /;
+WolframModelEvolutionObject[data_Association] /; data[$version] > $currentVersion := 0 /;
   Message[WolframModelEvolutionObject::future];
 
 WolframModelEvolutionObject::corrupt =
@@ -958,5 +958,5 @@ WolframModelEvolutionObject::corrupt =
   "Use WolframModel for construction.";
 
 WolframModelEvolutionObject[data_] /;
-    Lookup[data, $version, 1] <= $currentVersion && !evolutionDataQ[data] := 0 /;
+    !AssociationQ[data] || Lookup[data, $version, 1] <= $currentVersion && !evolutionDataQ[data] := 0 /;
   Message[WolframModelEvolutionObject::corrupt];

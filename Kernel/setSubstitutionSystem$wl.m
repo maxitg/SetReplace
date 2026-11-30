@@ -232,6 +232,21 @@ addMetadataManagement[
             Hold[expr_] :> expr]
 ];
 
+(* addMetadataManagement wraps each rule input in a named pattern, which is not possible if the input is Optional. *)
+
+General::optionalRuleInput =
+  "Rule input `1` is optional. Optional patterns are only supported inside expressions, not as whole rule inputs.";
+
+optionalRuleInputQ[input_] := MatchQ[
+  input,
+  _Optional | (Verbatim[PatternTest] | Verbatim[Condition])[_ ? optionalRuleInputQ, _] |
+    Verbatim[Pattern][_, _ ? optionalRuleInputQ]];
+
+nonOptionalRuleInputsQ[caller_, rules_] := With[{
+    optionalInputs = Cases[toCanonicalRules[rules][[All, 1, 1]], _ ? optionalRuleInputQ, {2}]},
+  If[optionalInputs === {}, True, Message[caller::optionalRuleInput, First[optionalInputs]]; False]
+];
+
 $generationMetadataIndex = 2; (* {id, generation, atoms} *)
 
 (* Determines maximal completed generation by trying to run the rules and checking the generation of the first match
@@ -321,6 +336,7 @@ vertexCount[$noIndex] := 0;
 
 setSubstitutionSystem$wl[
       caller_, rules_, init_, stepSpec_, returnOnAbortQ_, timeConstraint_] := ModuleScope[
+  If[!nonOptionalRuleInputsQ[caller, rules], Return[$Failed]];
   nextExpressionID = 1;
   nextExpression = nextExpressionID++ &;
   (* {id, generation, atoms} *)

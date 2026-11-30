@@ -57,7 +57,7 @@
       (** Wrong second argument **)
       testUnevaluated[
         Subhypergraph[{{1, 1, 2}, {2, 3}, {2, 3, 4}}, 1],
-        {Subhypergraph::invl}
+        {HoldForm[Message[Subhypergraph::invl, 1]]}
       ],
 
       (* Subhypergraph / operator form *)
@@ -86,12 +86,12 @@
       (** Wrong zeroth argument **)
       testUnevaluated[
         Subhypergraph[1][{{1, 2}, {2, 3, 4}}],
-        {Subhypergraph::invl}
+        {HoldForm[Message[Subhypergraph::invl, 1]]}
       ],
 
       testUnevaluated[
         Subhypergraph[1][{2, 3, 4}],
-        {Subhypergraph::invl}
+        {HoldForm[Message[Subhypergraph::invl, 1]]}
       ],
 
       (** Wrong first argument **)
@@ -152,7 +152,7 @@
       (** Wrong second argument **)
       testUnevaluated[
         WeakSubhypergraph[{{1, 1, 2}, {2, 3}, {2, 3, 4}}, 1],
-        {WeakSubhypergraph::invl}
+        {HoldForm[Message[WeakSubhypergraph::invl, 1]]}
       ],
 
       (* WeakSubhypergraph / operator form *)
@@ -181,12 +181,12 @@
       (** Wrong zeroth argument **)
       testUnevaluated[
         WeakSubhypergraph[1][{{1, 2}, {2, 3, 4}}],
-        {WeakSubhypergraph::invl}
+        {HoldForm[Message[WeakSubhypergraph::invl, 1]]}
       ],
 
       testUnevaluated[
         WeakSubhypergraph[1][{2, 3, 4}],
-        {WeakSubhypergraph::invl}
+        {HoldForm[Message[WeakSubhypergraph::invl, 1]]}
       ],
 
       (** Wrong first argument **)

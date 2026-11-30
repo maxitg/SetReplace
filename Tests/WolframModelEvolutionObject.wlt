@@ -50,6 +50,11 @@
         {WolframModelEvolutionObject::corrupt}
       ],
 
+      testUnevaluated[
+        WolframModelEvolutionObject[#],
+        {WolframModelEvolutionObject::corrupt}
+      ] & /@ {5, {1, 2}, "x"},
+
       (* Incorrect property arguments *)
 
       VerificationTest[
@@ -2231,6 +2236,20 @@
           {WolframModelEvolutionObject::multiwayState}
         ]
       ],
+
+      (* HypergraphPlot errors are reported for the evolution object *)
+
+      With[{evo = WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, <|"MaxEvents" -> 30|>]}, {
+        testUnevaluated[
+          evo[#, GraphHighlight -> 5],
+          {WolframModelEvolutionObject::invalidHighlight}
+        ],
+
+        testUnevaluated[
+          evo[#, "MaxImageSize" -> "x"],
+          {WolframModelEvolutionObject::invalidMaxImageSize}
+        ]
+      }] & /@ {"FinalStatePlot", "StatesPlotsList", "EventsStatesPlotsList"},
 
       (* CausalGraph *)
 

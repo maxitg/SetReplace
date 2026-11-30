@@ -115,6 +115,11 @@
         True
       ],
 
+      VerificationTest[
+        HypergraphPlot[{}, VertexLabels -> Automatic],
+        HypergraphPlot[{}]
+      ],
+
       testUnevaluated[
         HypergraphPlot[{{1, 3}, {}}],
         {HypergraphPlot::invalidEdges}
@@ -267,6 +272,12 @@
 
         testUnevaluated[
           HypergraphPlot[{{1, 2, 3}, {3, 4, 5}}, # -> -1],
+          {HypergraphPlot::invalidSize}
+        ],
+
+        (* Complex[0, 1] rather than I, as testUnevaluated compares the input before and after evaluation *)
+        testUnevaluated[
+          HypergraphPlot[{{1, 2, 3}, {3, 4, 5}}, # -> Complex[0, 1]],
           {HypergraphPlot::invalidSize}
         ],
 

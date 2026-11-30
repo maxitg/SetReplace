@@ -47,6 +47,14 @@
         {SetReplaceFixedPoint::optx}
       ] & /@ {"$$$InvalidOption###", "EventSelectionFunction"},
 
+      testUnevaluated[
+        SetReplaceFixedPoint[{1, 1, 1}, {1 -> 2}, "$$$InvalidOption###" -> 123],
+        {HoldForm[Message[
+          SetReplaceFixedPoint::optx,
+          "$$$InvalidOption###" -> 123,
+          Defer[SetReplaceFixedPoint[{1, 1, 1}, {1 -> 2}, "$$$InvalidOption###" -> 123]]]]}
+      ],
+
       (* Implementation *)
 
       VerificationTest[

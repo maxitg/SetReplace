@@ -89,7 +89,11 @@ fromStepsSpec[init_, {Automatic, factor_}, timeConstraint_, eventSelectionFuncti
       Max[Round[factor $automaticMaxFinalExpressions], Length[init]]
     ]|>,
   Automatic, (* termination reason *)
-  {TimeConstraint -> Min[timeConstraint, Replace[factor, 0 | 0. -> 1] $automaticStepsTimeConstraint],
+  {TimeConstraint -> If[Internal`RealValuedNumericQ[timeConstraint] || timeConstraint === Infinity,
+      Min[timeConstraint, Replace[factor, 0 | 0. -> 1] $automaticStepsTimeConstraint]
+    ,
+      timeConstraint (* invalid, kept as is for the error message *)
+    ],
     "IncludePartialGenerations" -> False},
   $$noAbort
 };
@@ -249,7 +253,7 @@ wolframModelStepsSpecQ[stepsSpec_Association] /;
 
 wolframModelStepsSpecQ[Automatic] := True;
 
-wolframModelStepsSpecQ[{Automatic, _ ? (# >= 0 &)}] := True;
+wolframModelStepsSpecQ[{Automatic, _ ? ((Internal`RealValuedNumericQ[#] || # === Infinity) && # >= 0 &)}] := True;
 
 wolframModelStepsSpecQ[_] := False;
 

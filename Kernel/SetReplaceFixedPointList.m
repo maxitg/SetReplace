@@ -23,7 +23,7 @@ SyntaxInformation[SetReplaceFixedPointList] = {
 SetReplaceFixedPointList[args___] := 0 /;
   !Developer`CheckArgumentCount[SetReplaceFixedPointList[args], 2, 2] && False;
 
-SetReplaceFixedPointList[set_, rules_, o : OptionsPattern[]] /;
+expr : SetReplaceFixedPointList[set_, rules_, o : OptionsPattern[]] /;
     recognizedOptionsQ[expr, SetReplaceFixedPointList, {o}] := ModuleScope[
   result = Check[
     setSubstitutionSystem[rules, set, <||>, SetReplaceFixedPointList, False, o]

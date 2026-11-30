@@ -210,7 +210,12 @@
       testUnevaluated[
         WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 100, TimeConstraint -> #],
         {WolframModel::timc}
-      ] & /@ {0, -1, "x"},
+      ] & /@ {0, -1, "x", I},
+
+      testUnevaluated[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, Automatic, TimeConstraint -> #],
+        {WolframModel::timc}
+      ] & /@ {-1, "x", I, Quantity[10, "Seconds"]},
 
       (** PatternRules **)
 
@@ -264,6 +269,11 @@
       testUnevaluated[
         WolframModel[<|"PatternRules" -> {1 -> 2, a_ :> Module[{b}, b]}|>, {1}, x],
         {WolframModel::invalidSteps}
+      ],
+
+      testUnevaluated[
+        WolframModel[<|"PatternRules" -> {{a_, b_}, c_ : {0}} :> {{a, b}}|>, {{1, 2}}, 1],
+        {WolframModel::optionalRuleInput}
       ],
 
       (** Steps **)
@@ -887,6 +897,11 @@
         WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, {Automatic, 1. - 1.*^-20}, "AllEventsCount"],
         WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, Automatic, "AllEventsCount"]
       ],
+
+      testUnevaluated[
+        WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, {Automatic, #}, "AllEventsCount"],
+        {WolframModel::invalidSteps}
+      ] & /@ {-1, I},
 
       (* there should be no message if input has more edges than the step constraint *)
       VerificationTest[

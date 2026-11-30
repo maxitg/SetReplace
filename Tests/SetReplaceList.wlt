@@ -54,6 +54,14 @@
         {SetReplaceList::optx}
       ] & /@ {"$$$InvalidOption###", "EventSelectionFunction"},
 
+      testUnevaluated[
+        SetReplaceList[{1, 2, 3}, {2 -> 5, 3 :> 6, 5 :> 9}, "$$$InvalidOption###" -> 123],
+        {HoldForm[Message[
+          SetReplaceList::optx,
+          "$$$InvalidOption###" -> 123,
+          Defer[SetReplaceList[{1, 2, 3}, {2 -> 5, 3 :> 6, 5 :> 9}, "$$$InvalidOption###" -> 123]]]]}
+      ],
+
       (* Implementation *)
 
       VerificationTest[

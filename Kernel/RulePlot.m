@@ -73,6 +73,8 @@ rulePlot$parse[{
         VertexSize, "ArrowheadLength", Background}]
 );
 
+checkHypergraphRulesSpec[{}] := throw[Failure["invalidRules", <|"rules" -> {}|>]];
+
 checkHypergraphRulesSpec[rulesSpec_List ? wolframModelRulesSpecQ] := checkHypergraphRulesSpec /@ rulesSpec;
 
 declareMessage[
@@ -113,9 +115,10 @@ checkSpacings[options_] := ModuleScope[
 
 declareMessage[RulePlot::invalidAspectRatio, "RulePartsAspectRatio `aspectRatio` should be a positive number."];
 
-checkRulePartsAspectRatio[aspectRatio : Except[Automatic]] := If[!NumericQ[aspectRatio] || aspectRatio <= 0,
-  throw[Failure["invalidAspectRatio", <|"aspectRatio" -> aspectRatio|>]]
-];
+checkRulePartsAspectRatio[aspectRatio : Except[Automatic]] :=
+  If[!Internal`RealValuedNumericQ[aspectRatio] || aspectRatio <= 0,
+    throw[Failure["invalidAspectRatio", <|"aspectRatio" -> aspectRatio|>]]
+  ];
 
 declareMessage[RulePlot::elementwiseStyle, "The elementwise style specification `style` is not supported in RulePlot."];
 

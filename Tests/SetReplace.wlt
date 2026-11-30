@@ -55,6 +55,11 @@
         {SetReplace::invalidRules}
       ],
 
+      testUnevaluated[
+        SetReplace[{1, 2}, # :> {a + b}],
+        {SetReplace::optionalRuleInput}
+      ] & /@ {{a_ : 5, b_}, {a_., b_}, {(a_ : 5) ? IntegerQ, b_}, {(a_ : 5) /; a > 0, b_}},
+
       (** Step count is valid **)
 
       testUnevaluated[
@@ -91,7 +96,7 @@
       With[{rule = ToPatternRules[{{1, 2}} -> {{1, 3}, {3, 2}}]}, testUnevaluated[
         SetReplace[{{0, 0}}, rule, 100, TimeConstraint -> #],
         {SetReplace::timc}
-      ] & /@ {0, -1, "x"}],
+      ] & /@ {0, -1, "x", I}],
 
       (* Implementation *)
 

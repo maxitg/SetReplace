@@ -45,6 +45,11 @@
       ],
 
       testUnevaluated[
+        RulePlot[WolframModel[{}]],
+        {RulePlot::invalidRules}
+      ],
+
+      testUnevaluated[
         RulePlot[WolframModel[1 -> 2]],
         {RulePlot::notHypergraphRule}
       ],
@@ -368,7 +373,7 @@
         testUnevaluated[
           RulePlot[WolframModel[rule], "RulePartsAspectRatio" -> #],
           {RulePlot::invalidAspectRatio}
-        ] & /@ {-1, 0, "xxx", xxx},
+        ] & /@ {-1, 0, "xxx", xxx, I},
 
         VerificationTest[
           SameQ @@ (ImageSizeRaw /.

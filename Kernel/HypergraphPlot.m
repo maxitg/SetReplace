@@ -215,12 +215,12 @@ checkVertexCoordinates[vertexCoordinates_] :=
   ];
 
 declareMessage[
-  HypergraphPlot::invalidHighlight, "GraphHighlight value `highlightValue` should be a list of vertices and edges."];
+  General::invalidHighlight, "GraphHighlight value `highlightValue` should be a list of vertices and edges."];
 
 checkHighlight[highlight_] :=
   If[!ListQ[highlight], throw[Failure["invalidHighlight", <|"highlightValue" -> highlight|>]]];
 
-checkSize[_, size_ ? (# >= 0 &), _] := True;
+checkSize[_, size_ ? ((Internal`RealValuedNumericQ[#] || # === Infinity) && # >= 0 &), _] := True;
 
 checkSize[_, size_, allowedSpecialValues_] /; MatchQ[size, Alternatives @@ allowedSpecialValues] := True;
 
@@ -281,7 +281,7 @@ adjustImageSize[w_ ? NumericQ, {wScale_, hScale_}] := w wScale;
 adjustImageSize[dims : {w_ ? NumericQ, h_ ? NumericQ}, scale_] := dims scale;
 
 declareMessage[
-  HypergraphPlot::invalidMaxImageSize,
+  General::invalidMaxImageSize,
   "MaxImageSize `dims` should either be a single number (width) or a list of two numbers (width and height)"];
 
 adjustImageSize[dims_, _] := throw[Failure["invalidMaxImageSize", <|"dims" -> dims|>]];
@@ -437,6 +437,8 @@ applyStyle[style : Except[_List], shapes_] := With[{trimmedShapes = DeleteCases[
 ];
 
 applyStyle[style_List, shapes_] := Replace[DeleteCases[Transpose[{style, shapes}], {_, {}}], {} -> Nothing];
+
+vertexLabelsGraphics[{{}, _}, _, _] := Graphics[{}];
 
 vertexLabelsGraphics[embedding_, vertexSize_, vertexLabels_] := ModuleScope[
   pointsToVertices =

@@ -176,9 +176,13 @@ setSubstitutionSystem[
 
 (* TimeConstraint is valid *)
 
+(* Comparisons are only made with real numbers, as they print messages for complex ones. *)
+timeConstraintQ[timeConstraint_] :=
+  (Internal`RealValuedNumericQ[timeConstraint] || timeConstraint === Infinity) && timeConstraint > 0;
+
 setSubstitutionSystem[
     rules_, set_, stepSpec_, caller_, returnOnAbortQ_, o : OptionsPattern[]] := 0 /;
-  !MatchQ[OptionValue[TimeConstraint], _ ? (# > 0 &)] &&
+  !timeConstraintQ[OptionValue[TimeConstraint]] &&
   Message[caller::timc, OptionValue[TimeConstraint]];
 
 (* EventOrderingFunction is valid *)
@@ -325,7 +329,7 @@ setSubstitutionSystem[
     Message[caller::symbOrdering];
     Return[$Failed]
   ];
-  If[(timeConstraint > 0) =!= True, Return[$Failed]];
+  If[!timeConstraintQ[timeConstraint], Return[$Failed]];
   canonicalRules = toCanonicalRules[rules];
   If[MatchQ[method, Automatic | $cppMethod]
       && MatchQ[set, {{___}...}]

@@ -75,11 +75,11 @@ weakSubhypergraph[expr_, h_ ? (Not @* hypergraphQ), _] :=
 (** vertices **)
 
 subhypergraph[expr_, _ , v : Except[_List]] :=
-  (Message[Subhypergraph::invl, 2];
+  (Message[Subhypergraph::invl, v];
   Throw[$Failed]);
 
 weakSubhypergraph[expr_, _ , v : Except[_List]] :=
-  (Message[WeakSubhypergraph::invl, 2];
+  (Message[WeakSubhypergraph::invl, v];
   Throw[$Failed]);
 
 (* operator form *)
@@ -90,12 +90,12 @@ weakSubhypergraph[_][vertices_List][h_ ? hypergraphQ] := weakSubhypergraph[None,
 (* Incorrect arguments messages *)
 
 (** vertices **)
-subhypergraph[expr_][Except[_List]][_] :=
-  (Message[Subhypergraph::invl, {0, 1}];
+subhypergraph[expr_][v : Except[_List]][_] :=
+  (Message[Subhypergraph::invl, v];
   Throw[$Failed]);
 
-weakSubhypergraph[expr_][Except[_List]][_] :=
-  (Message[WeakSubhypergraph::invl, {0, 1}];
+weakSubhypergraph[expr_][v : Except[_List]][_] :=
+  (Message[WeakSubhypergraph::invl, v];
   Throw[$Failed]);
 
 (** hypergraph **)

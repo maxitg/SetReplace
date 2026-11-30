@@ -23,7 +23,7 @@ SyntaxInformation[SetReplaceList] = {
 SetReplaceList[args___] := 0 /;
   !Developer`CheckArgumentCount[SetReplaceList[args], 2, 3] && False;
 
-SetReplaceList[set_, rules_, events : Except[_ ? OptionQ] : 1, o : OptionsPattern[]] /;
+expr : SetReplaceList[set_, rules_, events : Except[_ ? OptionQ] : 1, o : OptionsPattern[]] /;
     recognizedOptionsQ[expr, SetReplaceList, {o}] :=
   ModuleScope[
     result = Check[
