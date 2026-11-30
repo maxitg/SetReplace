@@ -19,8 +19,8 @@ rules that have non-trivial nesting or conditions).
 
 The C++ implementation is used by default for supported systems and is particularly useful if:
 
-* Vertex degrees are expected to be small.
-* Evolution needs to be done for a large number of steps `> 100`, it is possible to produce states with up to a million
+- Vertex degrees are expected to be small.
+- Evolution needs to be done for a large number of steps `> 100`, it is possible to produce states with up to a million
   edges or more.
 
 It should not be used, however, if vertex degrees can grow large. For example
@@ -31,7 +31,9 @@ In[] := AbsoluteTiming[
   {{0}}, <|"MaxEvents" -> 30|>, Method -> "LowLevel"]]
 ```
 
-<img src="/Documentation/Images/SlowLowLevelTiming.png" width="609">
+<img src="/Documentation/Images/SlowLowLevelTiming.png"
+     width="609"
+     alt="Out[] = {8.50169, WolframModelEvolutionObject[... Generations: 3...4, Events: 30 ...]}">
 
 takes almost 10 seconds in C++ implementation, and less than 1/10th of a second in the Wolfram Language implementation:
 
@@ -41,10 +43,12 @@ In[] := AbsoluteTiming[
   {{0}}, <|"MaxEvents" -> 30|>, Method -> "Symbolic"]]
 ```
 
-<img src="/Documentation/Images/FastSymbolicTiming.png" width="617">
+<img src="/Documentation/Images/FastSymbolicTiming.png"
+     width="617"
+     alt="Out[] = {0.010098, WolframModelEvolutionObject[... Generations: 3...4, Events: 30 ...]}">
 
 Wolfram Language implementation should be used if:
 
-* A large number of small rules with unknown behavior needs to be simulated for a small number of steps.
-* Vertex degrees are expected to be large, rules are non-local, or pattern rules with non-trivial nesting or conditions
+- A large number of small rules with unknown behavior needs to be simulated for a small number of steps.
+- Vertex degrees are expected to be large, rules are non-local, or pattern rules with non-trivial nesting or conditions
   are used.
