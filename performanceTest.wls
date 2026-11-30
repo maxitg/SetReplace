@@ -2,7 +2,6 @@
 
 Check[
   Needs["GeneralUtilities`"];
-  Needs["GitLink`"];
 
   $setReplaceRoot = FileNameDrop[$InputFileName, -1];
   Get[FileNameJoin[{$setReplaceRoot, "DevUtils", "init.m"}]];
@@ -86,9 +85,70 @@ Check[
   meanAroundTiming[expr_, resultsFunction_] :=
     MeanAround @ Table[First @ AbsoluteTiming[resultsFunction @ expr], $measurementsCount];
 
-  runTests[repo_, sha_, tests_, resultsFunction_] := ModuleScope[
+  (* git runs in the SetReplace repository, wherever the script is started from. *)
+  git[args___String] := RunProcess[{"git", "-C", ExpandFileName[$setReplaceRoot], args}];
+
+  gitSucceededQ[result_] := AssociationQ[result] && result["ExitCode"] === 0;
+
+  gitError[result_] := If[AssociationQ[result], StringTrim[result["StandardError"]], "git could not be run."];
+
+  (* Returns the output of a git command, or prints its error and exits. *)
+  gitOutput[args___String] := ModuleScope[
+    result = git[args];
+    If[!gitSucceededQ[result],
+      Print["Could not run git ", StringRiffle[{args}], ": ", gitError[result]];
+      Exit[1];
+    ];
+    StringTrim[result["StandardOutput"]]
+  ];
+
+  (* Plain rev-parse and checkout also accept file names and trees, so a reference has to name a commit. *)
+  commitSHA[ref_String] := ModuleScope[
+    result = git["rev-parse", "--verify", "--quiet", ref <> "^{commit}"];
+    If[!gitSucceededQ[result],
+      Print["Reference ", ref, " is not a commit."];
+      Exit[1];
+    ];
+    StringTrim[result["StandardOutput"]]
+  ];
+
+  (* Checks out the starting branch, or the starting commit if HEAD was detached, and checks that this worked. *)
+  restoreStart[] := ModuleScope[
+    checkoutResult = If[$startBranch === None,
+      git["checkout", "-q", "--detach", $startSHA]
+    ,
+      (* Checking out refs/heads/name would detach HEAD. Checking out name gives the branch, even if a tag has the same
+         name. *)
+      git["checkout", "-q", StringDelete[$startBranch, StartOfString ~~ "refs/heads/"], "--"]
+    ];
+    headResult = git["rev-parse", "--verify", "HEAD^{commit}"];
+    branchResult = git["symbolic-ref", "--quiet", "HEAD"];
+    If[!(gitSucceededQ[checkoutResult] &&
+        gitSucceededQ[headResult] && StringTrim[headResult["StandardOutput"]] === $startSHA &&
+        If[$startBranch === None,
+          AssociationQ[branchResult] && branchResult["ExitCode"] === 1
+        ,
+          gitSucceededQ[branchResult] && StringTrim[branchResult["StandardOutput"]] === $startBranch
+        ]),
+      Print[
+        "Could not return to ", Replace[$startBranch, None -> $startSHA], ". ",
+        If[gitSucceededQ[checkoutResult],
+          "git checkout succeeded, but HEAD is somewhere else."
+        ,
+          gitError[checkoutResult]
+        ]];
+      Exit[1];
+    ];
+  ];
+
+  runTests[sha_, tests_, resultsFunction_] := ModuleScope[
     Print["Testing ", sha];
-    GitCheckoutReference[repo, sha];
+    checkoutResult = git["checkout", "-q", "--detach", sha];
+    If[!gitSucceededQ[checkoutResult],
+      Print["Could not check out ", sha, ": ", gitError[checkoutResult]];
+      restoreStart[];
+      Exit[1];
+    ];
     CloseKernels[];
     {kernel} = LaunchKernels[1];
     result = ParallelEvaluate[
@@ -109,34 +169,28 @@ Check[
   speedupDelta[0, new_] := Infinity;
   speedupDelta[old_, new_] := (old - new) / old;
 
-  $gitRepo = GitOpen[$SetReplaceRoot];
-  $currentSHA = GitSHA[$gitRepo, "HEAD"];
-  $cleanQ = AllTrue[# === {} &] @ GitStatus[$gitRepo];
+  $startSHA = gitOutput["rev-parse", "--verify", "HEAD^{commit}"];
 
-  If[!$cleanQ,
+  If[gitOutput["status", "--porcelain", "--untracked-files=normal"] =!= "",
     Print["Current git tree must be clean."];
     Exit[1];
   ];
 
-  argumentReferenceToSHA[ref_] := ModuleScope[
-    revParseOutput = RunProcess[{"git", "rev-parse", ref}];
-    If[revParseOutput["ExitCode"] === 0,
-      StringExtract[revParseOutput["StandardOutput"], 1] (* remove \n at the end *)
-    ,
-      Print["Reference ", ref, " is not recognized."];
-      Exit[1];
+  (* The full name of the checked out branch, such as refs/heads/master, or None if HEAD is detached. *)
+  $startBranch = With[{result = git["symbolic-ref", "--quiet", "HEAD"]},
+    Which[
+      gitSucceededQ[result], StringTrim[result["StandardOutput"]],
+      AssociationQ[result] && result["ExitCode"] === 1, None,
+      True, Print["Could not read HEAD: ", gitError[result]]; Exit[1]
     ]
   ];
 
-  $oldSHA = If[Length @ $ScriptCommandLine >= 2, argumentReferenceToSHA @ $ScriptCommandLine[[2]], "master"];
-  $newSHA = If[Length @ $ScriptCommandLine >= 3, argumentReferenceToSHA @ $ScriptCommandLine[[3]], $currentSHA];
+  $oldSHA = commitSHA[If[Length @ $ScriptCommandLine >= 2, $ScriptCommandLine[[2]], "master"]];
+  $newSHA = If[Length @ $ScriptCommandLine >= 3, commitSHA @ $ScriptCommandLine[[3]], $startSHA];
 
-  $symbolicRef = RunProcess[{"git", "symbolic-ref", "--short", "HEAD"}];
-  $originalRef = If[$symbolicRef["ExitCode"] === 0, StringExtract[$symbolicRef["StandardOutput"], 1], $currentSHA];
-
-  $oldResults = runTests[$gitRepo, $oldSHA, tests, Quiet];
-  $newResults = runTests[$gitRepo, $newSHA, tests, Identity];
-  RunProcess[{"git", "checkout", "-q", $originalRef}];
+  $oldResults = runTests[$oldSHA, tests, Quiet];
+  $newResults = runTests[$newSHA, tests, Identity];
+  restoreStart[];
 
   (* We need to return to the original branch before exiting. *)
   If[$oldResults === $Failed || $newResults === $Failed,
