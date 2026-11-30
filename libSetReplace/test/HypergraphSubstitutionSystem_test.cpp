@@ -354,4 +354,16 @@ TEST(HypergraphSubstitutionSystem, abortKeepsNoMatchesOfRemovedTokens) {
     EXPECT_TRUE(matcher.allMatches().empty()) << "abort at poll " << abortPoll;
   }
 }
+
+TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleAtoms) {
+  // The second rule refers to explicit atoms 3 and 4, which are not in the initial state. The atom created by the first
+  // rule must not be named 3 or 4, otherwise the second rule would match the new token.
+  HypergraphSubstitutionSystem system(
+      {{{{-1}}, {{-2, -2}}}, {{{3, 3}}, {{4}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
+  const auto tokens = system.tokens();
+  ASSERT_EQ(tokens.size(), 2);
+  EXPECT_EQ(tokens[1][0], tokens[1][1]);
+  EXPECT_GT(tokens[1][0], 4);
+}
 }  // namespace SetReplace
