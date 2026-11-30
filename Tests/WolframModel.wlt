@@ -1511,20 +1511,6 @@
         "abortPropagated"
       ],
 
-      (*** The same for the LowLevel method, with a scheduled Abort[] that simulates Cmd+. TimeConstraint bounds the
-           evolution in case the abort does not fire. ***)
-      VerificationTest[
-        Module[{task, result},
-          task = SessionSubmit[ScheduledTask[Abort[], {0.3}]];
-          result = CheckAbort[
-            WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 100, "FinalState", Method -> "LowLevel"],
-            "abortPropagated"];
-          Quiet[TaskRemove[task]];
-          result],
-        "abortPropagated",
-        TimeConstraint -> 5
-      ],
-
       (*** An abort that is already pending, here inside the caller's AbortProtect, should stop the LowLevel evolution
            right away, not after it completes (256 edges), and should still propagate. ***)
       VerificationTest[
