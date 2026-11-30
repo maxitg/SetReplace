@@ -4,7 +4,12 @@ PackageImport["GeneralUtilities`"]
 
 PackageScope["arrow"]
 
-arrow[shape_, arrowheadLength_, vertexSize_][pts_] := ModuleScope[
+(* If the vertices overlap, the edge is hidden under them, and there is no room for an arrowhead. *)
+arrow[shape_, arrowheadLength_, vertexSize_][pts_] /; vertexSize > 0 && lineLength[pts] <= 2 vertexSize := {};
+
+arrow[shape_, requestedArrowheadLength_, vertexSize_][pts_] := ModuleScope[
+  (* The arrowhead should not be longer than the visible part of the edge. *)
+  arrowheadLength = Min[requestedArrowheadLength, lineLength[pts] - 2 vertexSize];
   ptsStartToArrowEnd = lineTake[pts, vertexSize ;; - vertexSize];
   ptsStartToLineEnd = lineTake[ptsStartToArrowEnd, 0 ;; - arrowheadLength];
   {
@@ -35,6 +40,8 @@ arrowhead[shape_, endPt_, direction_, length_] :=
   (Rotate[#, {{1, 0}, direction}] &) @
   (Scale[#, length, {0, 0}] &) @
   shape;
+
+lineLength[pts_] := Total[EuclideanDistance @@@ Partition[pts, 2, 1]];
 
 lineTake[pts_, start_ ;; end_] := Reverse[lineDrop[Reverse[lineDrop[pts, start]], -end]];
 

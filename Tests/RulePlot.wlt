@@ -86,6 +86,15 @@
         graphicsQ[RulePlot[WolframModel[{{{1}} -> {{2}}, {{1}} -> {{2}}}]]]
       ],
 
+      testUnevaluated[
+        RulePlot[WolframModel[#]],
+        {RulePlot::emptyEdge}
+      ] & /@ {{{1}} -> {{}}, {{}, {1, 2}} -> {{1}}, {{{1, 2}} -> {{1, 3}}, {{1}} -> {{1}, {}}}},
+
+      VerificationTest[
+        graphicsQ[RulePlot[WolframModel[#]]]
+      ] & /@ {{{1}} -> {}, {} -> {{1}}},
+
       (** malformed WolframModelEvolutionObject **)
 
       testUnevaluated[
@@ -174,6 +183,28 @@
 
       VerificationTest[
         graphicsQ[RulePlot[WolframModel[{{1, 2, 3}} -> {{3, 4, 5}}], VertexCoordinates -> {}]]
+      ],
+
+      VerificationTest[
+        checkGraphics @ RulePlot[WolframModel[{{1, 2, 3}} -> {{3, 4, 5}}], VertexCoordinates -> Automatic],
+        checkGraphics @ RulePlot[WolframModel[{{1, 2, 3}} -> {{3, 4, 5}}]]
+      ],
+
+      testUnevaluated[
+        RulePlot[WolframModel[{{1, 2, 3}} -> {{3, 4, 5}}], VertexCoordinates -> {1 -> {0, Complex[0, 1]}}],
+        {RulePlot::invalidCoordinates}
+      ],
+
+      (*** Rule sides that share a single vertex should not collapse ***)
+      VerificationTest[
+        Length[Union[Round[
+          Cases[
+            checkGraphics @ RulePlot[
+              WolframModel[{{10, 2, 3}, {3, 4, 7}} -> {{10, 8, 5}, {8, 1, 11}, {11, 6, 5}, {6, 9, 8}}]],
+            Disk[p_, _] :> p,
+            All],
+          0.001]]],
+        11
       ],
 
       testUnevaluated[

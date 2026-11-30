@@ -78,8 +78,12 @@ checkHypergraphRulesSpec[rulesSpec_List ? wolframModelRulesSpecQ] := checkHyperg
 declareMessage[
   RulePlot::notHypergraphRule, "Rule `rule` should be a rule operating on hyperedges (set elements should be lists)."];
 
-checkHypergraphRulesSpec[ruleSpec_Rule ? wolframModelRulesSpecQ] :=
+declareMessage[RulePlot::emptyEdge, "Rule `rule` contains empty hyperedges, which RulePlot does not support."];
+
+checkHypergraphRulesSpec[ruleSpec_Rule ? wolframModelRulesSpecQ] := (
   If[!MatchQ[ruleSpec, {___List} -> {___List}], throw[Failure["notHypergraphRule", <|"rule" -> ruleSpec|>]]];
+  If[MemberQ[List @@ ruleSpec, {}, {2}], throw[Failure["emptyEdge", <|"rule" -> ruleSpec|>]]];
+);
 
 declareMessage[RulePlot::patternRules, "RulePlot for pattern rules `rules` is not implemented."];
 
@@ -246,7 +250,7 @@ rulePartsPlots[
       rule_] := ModuleScope[
   vertexCoordinates = Join[
     ruleVertexCoordinates[edgeType, hyperedgeRendering, externalVertexCoordinates, rule],
-    externalVertexCoordinates];
+    Replace[externalVertexCoordinates, Automatic -> {}]];
   ruleSidePlots = HypergraphPlot[
       #,
       edgeType,

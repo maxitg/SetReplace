@@ -210,7 +210,7 @@ declareMessage[General::invalidCoordinates,
                "Coordinates `coordinates` should be a list of rules from vertices to pairs of numbers."];
 
 checkVertexCoordinates[vertexCoordinates_] :=
-  If[!MatchQ[vertexCoordinates, Automatic | {(_ -> {Repeated[_ ? NumericQ, {2}]})...}],
+  If[!MatchQ[vertexCoordinates, Automatic | {(_ -> {Repeated[_ ? Internal`RealValuedNumericQ, {2}]})...}],
     throw[Failure["invalidCoordinates", <|"coordinates" -> vertexCoordinates|>]]
   ];
 
@@ -323,16 +323,27 @@ toNormalEdges[edges_, "Ordered"] := toNormalEdges[edges, 2, 1];
 toNormalEdges[edges_, "Cyclic"] := toNormalEdges[edges, 2, 1, 1];
 
 graphEmbedding[vertices_, vertexEmbeddingEdges_, edgeEmbeddingEdges_, layout_, vertexCoordinates_] := ModuleScope[
-  relevantVertexCoordinates = Normal[Merge[Select[MemberQ[vertices, #[[1]]] &][vertexCoordinates], Last]];
+  relevantVertexCoordinates =
+    Normal[Merge[Select[MemberQ[vertices, #[[1]]] &][Replace[vertexCoordinates, Automatic -> {}]], Last]];
+  (* GraphPlot collapses the layout around a single fixed vertex unless that vertex is at the origin, so in that case,
+     the layout is computed without fixed vertices and then translated. *)
+  layoutVertexCoordinates = If[Length[relevantVertexCoordinates] == 1, {}, relevantVertexCoordinates];
   unscaledEmbedding = If[vertexEmbeddingEdges === edgeEmbeddingEdges,
-    graphEmbedding[vertices, edgeEmbeddingEdges, layout, relevantVertexCoordinates]
+    graphEmbedding[vertices, edgeEmbeddingEdges, layout, layoutVertexCoordinates]
   ,
-    With[{ve = vertexEmbedding[vertices, vertexEmbeddingEdges, layout, relevantVertexCoordinates]},
+    With[{ve = vertexEmbedding[vertices, vertexEmbeddingEdges, layout, layoutVertexCoordinates]},
       {ve, edgeEmbedding[vertices, edgeEmbeddingEdges, layout, ve]}
     ]
   ];
-  rescaleEmbedding[unscaledEmbedding, relevantVertexCoordinates]
+  rescaleEmbedding[translateEmbedding[unscaledEmbedding, relevantVertexCoordinates], relevantVertexCoordinates]
 ];
+
+translateEmbedding[embedding_, {v_ -> point_}] := With[{
+    shift = N[point] - Lookup[embedding[[1]], Key[v]]},
+  Map[(#[[1]] -> (#[[2]] /. coords : {Repeated[_Real, {2}]} :> coords + shift)) &, embedding, {2}]
+];
+
+translateEmbedding[embedding_, _] := embedding;
 
 vertexEmbedding[vertices_, edges_, layout_, {}] := Thread[vertices -> GraphEmbedding[Graph[vertices, edges], layout]];
 
@@ -439,19 +450,20 @@ applyStyle[style : Except[_List], shapes_] := With[{trimmedShapes = DeleteCases[
 applyStyle[style_List, shapes_] := Replace[DeleteCases[Transpose[{style, shapes}], {_, {}}], {} -> Nothing];
 
 vertexLabelsGraphics[embedding_, vertexSize_, vertexLabels_] := ModuleScope[
-  pointsToVertices =
-    Association[Reverse /@ Catenate[Function[{v, pts}, v -> # & /@ Cases[pts, _Point]] @@@ embedding[[1]]]];
-  edges =
-    Cases[embedding[[2]], Line[{pt1_, ___, pt2_}] :> UndirectedEdge @@ pointsToVertices /@ Point /@ {pt1, pt2}, All];
-  vertexCoordinatesDiagonal = EuclideanDistance @@ Transpose[CoordinateBounds[First /@ Keys[pointsToVertices]]];
+  (* keyed by vertex rather than by point, so that vertices with the same coordinates keep their labels *)
+  vertexCoordinates = Catenate[Function[{v, pts}, v -> # & /@ Cases[pts, Point[p_] :> p]] @@@ embedding[[1]]];
+  (* edges are only obstacles for label placement, so any of the vertices at a line endpoint will do *)
+  pointsToVertices = Association[Reverse /@ vertexCoordinates];
+  edges = Cases[embedding[[2]], Line[{pt1_, ___, pt2_}] :> UndirectedEdge @@ pointsToVertices /@ {pt1, pt2}, All];
+  vertexCoordinatesDiagonal = EuclideanDistance @@ Transpose[CoordinateBounds[Values[vertexCoordinates]]];
   graphPlotVertexSize = If[vertexCoordinatesDiagonal == 0,
     2 vertexSize
   ,
     {"Scaled", 2 vertexSize / vertexCoordinatesDiagonal}
   ];
   GraphPlot[
-    Graph[Values[pointsToVertices], edges],
-    VertexCoordinates -> Thread[Values[pointsToVertices] -> First /@ Keys[pointsToVertices]],
+    Graph[Keys[vertexCoordinates], edges],
+    VertexCoordinates -> vertexCoordinates,
     VertexLabels -> vertexLabels,
     GraphLayout -> "SpringElectricalEmbedding", (* smart vertex placement does not seem to work otherwise *)
     VertexSize -> graphPlotVertexSize,
@@ -467,8 +479,11 @@ drawEmbedding[
       embedding_] := ModuleScope[
   singleVertexEdgeCounts = <||>;
   ScopeVariable[getSingleVertexEdgeRadius];
+  (* with zero vertex size, single-vertex edges would otherwise be drawn as circles of zero radius *)
+  singleVertexEdgeRadiusStep = If[vertexSize == 0, style[$lightTheme][$vertexSize], vertexSize];
   getSingleVertexEdgeRadius[coords_] := (
-    singleVertexEdgeCounts[coords] = Lookup[singleVertexEdgeCounts, Key[coords], vertexSize] + vertexSize
+    singleVertexEdgeCounts[coords] =
+      Lookup[singleVertexEdgeCounts, Key[coords], vertexSize] + singleVertexEdgeRadiusStep
   );
   Show[
     Graphics[{

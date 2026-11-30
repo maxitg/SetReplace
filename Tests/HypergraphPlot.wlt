@@ -201,6 +201,11 @@
         {HypergraphPlot::invalidCoordinates}
       ],
 
+      testUnevaluated[
+        HypergraphPlot[{{1, 2, 3}, {3, 4, 5}}, VertexCoordinates -> {1 -> {0, Complex[0, 1]}}],
+        {HypergraphPlot::invalidCoordinates}
+      ],
+
       VerificationTest[
         graphicsQ[HypergraphPlot[{{1, 2, 3}, {3, 4, 5}}, VertexCoordinates -> {1 -> {0, 0}}]]
       ],
@@ -350,6 +355,16 @@
           All]]
       ] & /@ $layoutTestHypergraphs,
 
+      (** Vertices with the same coordinates should all be labeled **)
+      VerificationTest[
+        Sort[Cases[
+          checkGraphics @ HypergraphPlot[
+            {{1, 2}, {2, 3}}, VertexCoordinates -> {1 -> {0, 0}, 2 -> {1, 0}, 3 -> {0, 0}}, VertexLabels -> #1],
+          Text[label_, ___] :> label,
+          All]],
+        #2
+      ] & @@@ {{Automatic, {1, 2, 3}}, {{1 -> "A", 2 -> "B", 3 -> "C"}, {"A", "B", "C"}}},
+
       (* Single-vertex edges *)
 
       VerificationTest[
@@ -370,6 +385,11 @@
           Circle[___],
           Missing[],
           All]]
+      ],
+
+      (** Single-vertex edges should stay visible if vertices are hidden **)
+      VerificationTest[
+        Min[Cases[checkGraphics @ HypergraphPlot[{{1}, {1}, {1, 2}}, VertexSize -> 0], Circle[_, r_] :> r, All]] > 0
       ],
 
       (* VertexCoordinates *)
@@ -393,6 +413,21 @@
         Chop @ diskCoordinates[checkGraphics @ HypergraphPlot[
           {{1, 2, 3}, {3, 4, 5}},
           VertexCoordinates -> {3 -> {1, 0}, 3 -> {0, 0}}]] != Table[{0, 0}, 5]
+      ],
+
+      (** A single fixed vertex away from the origin should not collapse the layout **)
+      VerificationTest[
+        With[{
+            coordinates = diskCoordinates[checkGraphics @ HypergraphPlot[
+              {{1, 2, 3}, {3, 4, 5}}, #, VertexCoordinates -> {1 -> {1, 1}}]]},
+          Min[EuclideanDistance[{1, 1}, #] & /@ coordinates] < 1.*^-10 &&
+            Min[EuclideanDistance @@@ Subsets[coordinates, {2}]] > 0.1
+        ]
+      ] & /@ $edgeTypes,
+
+      VerificationTest[
+        checkGraphics @ HypergraphPlot[{{1, 2, 3}, {3, 4, 5}}, VertexCoordinates -> Automatic],
+        checkGraphics @ HypergraphPlot[{{1, 2, 3}, {3, 4, 5}}]
       ],
 
       (** Same coordinates should not produce any messages **)
@@ -536,6 +571,20 @@
       VerificationTest[
         graphicsQ[HypergraphPlot[{{1, 2, 3}, {3, 4, 5}}, VertexSize -> 0.4, "ArrowheadLength" -> 0.3]]
       ],
+
+      (** Arrows on short edges should not stick out of the vertices **)
+      With[{edgeLength = #}, VerificationTest[
+        AllTrue[
+          Flatten[Cases[
+            checkGraphics @ HypergraphPlot[
+              {{1, 2}},
+              VertexCoordinates -> {1 -> {0, 0}, 2 -> {edgeLength, 0}},
+              VertexSize -> 0.06,
+              "ArrowheadLength" -> 0.185],
+            (Line | Polygon)[pts_] :> pts[[All, 1]],
+            All]],
+          -0.06 <= # <= edgeLength + 0.06 &]
+      ]] & /@ {0.1, 0.15, 0.5},
 
       (* weed #286 *)
       VerificationTest[
