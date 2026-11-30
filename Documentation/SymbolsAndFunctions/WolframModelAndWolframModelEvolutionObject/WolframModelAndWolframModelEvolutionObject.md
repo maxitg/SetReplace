@@ -112,9 +112,10 @@ Other properties of the evolution object describe the relationships between edge
   to support multiway systems. Version 1 does not have the `"Version"` key. The objects of older versions are
   automatically migrated when they are evaluated.
 - `"Rules"` is an exact copy of the corresponding `WolframModel` argument.
-- `"MaxCompleteGenerations"` shows the largest generation in which no matches are possible that only involve expressions
-  of this or earlier generations. In this particular case, it is the same as the largest generation of any edge, but it
-  might be different if a more elaborate [step specification](#step-limiters) is used.
+- `"MaxCompleteGeneration"` shows the largest generation in which no more expressions can be created. That is, no
+  matches are possible that only involve expressions of earlier generations. In this particular case, it is the same as
+  the largest generation of any edge, but it might be different if a more elaborate [step specification](#step-limiters)
+  is used.
 - `"TerminationReason"` shows the reason evaluation was stopped. See
   the [`"TerminationReason"`](Properties/TerminationReason.md) property for more details.
 - `"EventRuleIDs"` shows which rule was used for each event. It's rather boring in this particular case, as this example
@@ -160,9 +161,9 @@ Out[] = {"EvolutionObject", "FinalState", "FinalStatePlot", "StatesList",
    "LayeredCausalGraph", "TerminationReason", "AllEventsRuleIndices",
   "AllEventsList", "EventsStatesList", "EdgeCreatorEventIndices",
   "EdgeDestroyerEventsIndices", "EdgeDestroyerEventIndices",
-  "EdgeGenerationsList", "ExpressionsSeparation", "Properties",
-  "Version", "Rules", "CompleteGenerationsCount", "FeatureVector",
-  "AllEventsEdgesList"}
+  "EdgeGenerationsList", "FeatureAssociation", "FeatureVector",
+  "ExpressionsSeparation", "MultiwayQ", "Properties", "Version",
+  "Rules", "CompleteGenerationsCount", "AllEventsEdgesList"}
 ```
 
 Some properties take additional arguments, which can be supplied after the property name:
@@ -214,19 +215,20 @@ Out[] = {"AllEventsCount", "AllEventsDistinctElementsCount",
   "EventsCount", "EventsList", "EventsStatesList",
   "EventsStatesPlotsList", "EvolutionObject", "ExpressionGenerations",
    "ExpressionsCountFinal", "ExpressionsCountTotal",
-  "ExpressionsEventsGraph", "FinalDistinctElementsCount",
-  "FinalEdgeCount", "FinalState", "FinalStatePlot",
-  "GenerationComplete", "GenerationEventsCountList",
+  "ExpressionsEventsGraph", "FeatureAssociation", "FeatureVector",
+  "FinalDistinctElementsCount", "FinalEdgeCount", "FinalState",
+  "FinalStatePlot", "GenerationComplete", "GenerationEventsCountList",
   "GenerationEventsList", "GenerationsCount", "LayeredCausalGraph",
-  "MaxCompleteGeneration", "PartialGenerationsCount", "StatesList",
-  "StatesPlotsList", "TerminationReason", "TotalGenerationsCount", "FeatureVector", "FeatureAssociation"
-  "UpdatedStatesList", "Version", "VertexCountList"}
+  "MaxCompleteGeneration", "MultiwayQ", "PartialGenerationsCount",
+  "StatesList", "StatesPlotsList", "TerminationReason",
+  "TotalGenerationsCount", "UpdatedStatesList", "Version",
+  "VertexCountList"}
 ```
 
 Multiple properties can also be specified in a list (only in `WolframModel`, not in `WolframModelEvolutionObject`):
 
 ```wl
-In[] = WolframModel[{{1, 2, 3}, {2, 4, 5}} ->
+In[] := WolframModel[{{1, 2, 3}, {2, 4, 5}} ->
   {{5, 6, 1}, {6, 4, 2}, {4, 5, 3}},
  {{1, 2, 3}, {2, 4, 5}, {4, 6, 7}}, 10,
  {"EdgeCountList", "VertexCountList"}]
@@ -418,9 +420,20 @@ In[] := WolframModel[<|"PatternRules" -> {{a_, b_}} :> {{a + b, a - b}}|>,
      width="565"
      alt="Out[] = WolframModelEvolutionObject[... Generations: 5000, Events: 5000 ...]">
 
-Currently, it's equivalent to `<|"MaxEvents" -> 5000, "MaxVertices" -> 200|>`, setting `TimeConstraint -> 5` (it still
-returns values for all properties even if terminated due to time constraint), and `"IncludePartialGenerations" -> False`
-, but it may be adjusted in future updates.
+Currently, it's equivalent to `<|"MaxEvents" -> 5000, "MaxEdges" -> 200|>`, setting `TimeConstraint -> 5` (it still
+returns values for all properties even if terminated due to time constraint), and `"IncludePartialGenerations" -> False`,
+but it may be adjusted in future updates. If the initial state has more than 200 edges, the edge limit is the size of
+the initial state instead, and [multiway systems](Options/EventSelectionFunction.md) have no edge limit. The
+[`"TerminationReason"`](Properties/TerminationReason.md) is `Automatic` regardless of which limit stopped the evolution.
+
+The step count can also be set to `{Automatic, factor}`, which multiplies all three limits (events, edges and time) by
+`factor`:
+
+```wl
+In[] := WolframModel[{{1, 2}} -> {{1, 2}, {2, 1}}, {{1, 2}}, #,
+   "FinalEdgeCount"] & /@ {Automatic, {Automatic, 2}}
+Out[] = {128, 256}
+```
 
 ## Properties
 

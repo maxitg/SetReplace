@@ -2,7 +2,8 @@
 
 # Generation Counts
 
-**`"TotalGenerationsCount"`** returns the largest generation of any edge during the evolution:
+**`"TotalGenerationsCount"`** returns the largest generation of any event during the evolution. It is the same as the
+largest generation of any edge unless all events of the last generation have no outputs:
 
 ```wl
 In[] := WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}},
@@ -10,9 +11,9 @@ In[] := WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}},
 Out[] = 5
 ```
 
-**`"CompleteGenerationsCount"`** yields the number of generations that are "completely done". That is, no more matches
-can be made involving this or earlier generations. If the
-default [evaluation order](../Options/EventOrderingFunction.md) is used, this can only be either the same
+**`"CompleteGenerationsCount"`** yields the number of generations that are "completely done". That is, no more edges of
+these generations can be created, because no more matches can be made that only involve edges of earlier generations.
+If the default [evaluation order](../Options/EventOrderingFunction.md) is used, this can only be either the same
 as `"TotalGenerationsCount"` (if we just finished a step) or one less (if we are in the middle of a step). However, it
 gets much more interesting if a different event order is used. For a random evolution, for instance, one can get
 

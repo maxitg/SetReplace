@@ -13,6 +13,8 @@ All possible values are:
 - `"TimeConstraint"` could occur if a [`"TimeConstraint"`](../Options/TimeConstraint.md) option is used.
 - `"Aborted"` would occur if the evaluation was manually interrupted (i.e., by pressing ⌘. on a Mac). In that case, a
   partially computed evolution object is returned.
+- `Automatic` (a symbol, not a string) is returned instead of any of the above if the step count
+  is [`Automatic`](../WolframModelAndWolframModelEvolutionObject.md#step-limiters).
 
 As an example, in our arithmetic model a `"FixedPoint"` is reached (which is why we can
 use [`Infinity`](https://reference.wolfram.com/language/ref/Infinity.html) as the number of steps):

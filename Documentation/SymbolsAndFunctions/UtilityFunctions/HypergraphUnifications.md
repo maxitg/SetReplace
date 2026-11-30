@@ -31,7 +31,7 @@ and `{{2, 3}, {3, 4}}`.
 All unifications can be visualized with **`HypergraphUnificationsPlot`**:
 
 ```wl
-In[] := HypergraphUnificationsPlot[{{1, 2}, {2, 3}}, {{1, 2}, {2, 3}}]
+In[] := HypergraphUnificationsPlot[{{1, 2}, {2, 3}}, {{1, 2}, {2, 3}}, VertexLabels -> Automatic]
 ```
 
 <img src="/Documentation/Images/HypergraphUnificationsPlot.png"

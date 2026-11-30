@@ -117,7 +117,7 @@ Possible sorting criteria are:
      {{b, c}, {1, 2}, {a, b}, {2, 3}},
      <|"MaxEvents" -> 1|>, "AllEventsList",
      "EventOrderingFunction" -> #] & /@ {"OldestEdge", "RuleOrdering"}
-  Out[] = {{{1, {1, 3} -> {}}}, {{1, {2, 4} -> {}}}}
+  Out[] = {{{1, {3, 1} -> {}}}, {{1, {2, 4} -> {}}}}
   ```
 
   Note how `"RuleOrdering"` has selected the second edge first because it matches the first rule input while the first

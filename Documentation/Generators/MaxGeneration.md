@@ -7,8 +7,10 @@ from the initial state. More precisely, the generation of the tokens in the init
 generation of an event is defined as the maximum of the generations of its inputs plus one. The generation of a token is
 the same as the generation of its creator event.
 
-A neat feature of the `TokenEventGraph` property is that it arranges tokens and events in layers corresponding to their
-generations. In the following example, the tokens and events are labeled with their generation numbers:
+A neat feature of the
+[`"ExpressionsEventsGraph"`](/Documentation/SymbolsAndFunctions/WolframModelAndWolframModelEvolutionObject/Properties/CausalGraphs.md)
+property is that it arranges tokens and events in layers corresponding to their generations. In the following example,
+the tokens and events are labeled with their generation numbers:
 
 ```wl
 In[] := #["ExpressionsEventsGraph",
@@ -47,7 +49,7 @@ In[] := #["ExpressionsEventsGraph"] & @ SetReplaceTypeConvert[WolframModelEvolut
 stop if a match (tentative event) with a generation greater than the constraint is encountered. Instead, it will ignore
 those matches and instantiate only those that satisfy the generation constraint. This selection of events according to
 their generation will (in most cases) affect the event order, as opposed to using stopping conditions, e.g.,
-`MaxEvents`. For this reason, `MaxGenerations` (like other selection parameters) does not have a corresponding
+`MaxEvents`. For this reason, `MaxGeneration` (like other selection parameters) does not have a corresponding
 termination reason.
 
 ```wl
