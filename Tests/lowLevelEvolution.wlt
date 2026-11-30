@@ -15,7 +15,25 @@
           "FinalState"],
         {},
         SameTest -> SameQ
-      ]
+      ],
+
+      (** A system that is registered but not initialized (e.g., because the initialization failed) should give an error
+          instead of crashing the kernel. **)
+      VerificationTest[
+        Module[{system, handle},
+          handle = CreateManagedLibraryExpression["SetReplace", system];
+          LibraryFunctionLoad[$SetReplaceLibraryPath, #1, #2, #3][
+            ManagedLibraryExpressionID[handle, "SetReplace"], ##4]
+        ],
+        LibraryFunctionError["LIBRARY_FUNCTION_ERROR", 6]
+      ] & @@@ {
+        {"hypergraphSubstitutionSystemReplace",
+          {Integer, {Integer, 1, "Constant"}, Real}, "Void", {1, -1, -1, -1, -1}, -1.},
+        {"hypergraphSubstitutionSystemTokens", {Integer}, {Integer, 1}},
+        {"hypergraphSubstitutionSystemEvents", {Integer}, {Integer, 1}},
+        {"hypergraphSubstitutionSystemMaxCompleteGeneration", {Integer}, Integer},
+        {"hypergraphSubstitutionSystemTerminationReason", {Integer}, Integer}
+      }
     }
   |>
 |>

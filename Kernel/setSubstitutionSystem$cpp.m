@@ -146,9 +146,11 @@ $eventDeduplicationCodes = <|
   $sameInputSetIsomorphicOutputs -> 1
 |>;
 
+General::lowLevelInitFailed = "Low level implementation failed to initialize the evolution.";
+
 setSubstitutionSystem$cpp[
-        rules_, set_, stepSpec_, returnOnAbortQ_, timeConstraint_, eventOrderingFunction_, eventSelectionFunction_,
-        eventDeduplication_] /;
+        caller_, rules_, set_, stepSpec_, returnOnAbortQ_, timeConstraint_, eventOrderingFunction_,
+        eventSelectionFunction_, eventDeduplication_] /;
       $libSetReplaceAvailable := ModuleScope[
   canonicalRules = toCanonicalRules[rules];
   setAtoms = Hold /@ Union[Catenate[set]];
@@ -166,7 +168,7 @@ setSubstitutionSystem$cpp[
     {K, Length[canonicalRules]}];
   setHandle = CreateManagedLibraryExpression["SetReplace", managedSet];
   setID = ManagedLibraryExpressionID[setHandle, "SetReplace"];
-  cpp$setInitialize[
+  initResult = cpp$setInitialize[
     setID,
     encodeNestedLists[List @@@ mappedRules],
     eventSelectionCodes[eventSelectionFunction, Length[canonicalRules]],
@@ -175,6 +177,11 @@ setSubstitutionSystem$cpp[
     Catenate[Replace[eventOrderingFunction, $orderingFunctionCodes, {2}]],
     Replace[eventDeduplication, $eventDeduplicationCodes],
     IntegerDigits[RandomInteger[{0, $maxUInt32}], 2^16, 2]
+  ];
+  (* Null on success. Otherwise, a LibraryFunctionError, or the unevaluated call if LibraryLink rejected an argument. *)
+  If[initResult =!= Null,
+    Message[caller::lowLevelInitFailed];
+    Return[$Failed]
   ];
 
   CheckAbort[

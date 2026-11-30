@@ -285,7 +285,8 @@ std::function<bool()> shouldAbort(WolframLibraryData libData) {
 
 HypergraphSubstitutionSystem& hypergraphSubstitutionSystemFromID(const SystemID id) {
   const auto setIDIterator = hypergraphSubstitutionSystems_.find(id);
-  if (setIDIterator != hypergraphSubstitutionSystems_.end()) {
+  // The value is nullptr if the ID was registered, but hypergraphSubstitutionSystemInitialize has not succeeded for it.
+  if (setIDIterator != hypergraphSubstitutionSystems_.end() && setIDIterator->second) {
     return *setIDIterator->second;
   } else {
     throw LIBRARY_FUNCTION_ERROR;
