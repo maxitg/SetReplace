@@ -323,7 +323,8 @@ toNormalEdges[edges_, "Ordered"] := toNormalEdges[edges, 2, 1];
 toNormalEdges[edges_, "Cyclic"] := toNormalEdges[edges, 2, 1, 1];
 
 graphEmbedding[vertices_, vertexEmbeddingEdges_, edgeEmbeddingEdges_, layout_, vertexCoordinates_] := ModuleScope[
-  relevantVertexCoordinates = Normal[Merge[Select[MemberQ[vertices, #[[1]]] &][vertexCoordinates], Last]];
+  relevantVertexCoordinates = With[{vertexSet = AssociationThread[vertices -> True]},
+    Normal[Merge[Select[Lookup[vertexSet, Key[#[[1]]], False] &][vertexCoordinates], Last]]];
   unscaledEmbedding = If[vertexEmbeddingEdges === edgeEmbeddingEdges,
     graphEmbedding[vertices, edgeEmbeddingEdges, layout, relevantVertexCoordinates]
   ,
@@ -343,6 +344,72 @@ edgeEmbedding[vertices_, edges_, "SpringElectricalEmbedding", vertexCoordinates_
     SimpleGraphQ[Graph[UndirectedEdge @@@ edges]] := ModuleScope[
   coordinates = Association[vertexCoordinates];
   Thread[edges -> List @@@ Map[coordinates, edges, {2}]]
+];
+
+(* GraphPlot takes superlinear time in the number of vertices even if all coordinates are given, so it only draws
+   self-loops and multiedges, each on the smallest graph that determines their shape. Other edges are straight lines. *)
+edgeEmbedding[vertices_, edges_, layout : "SpringElectricalEmbedding", vertexCoordinates_] := ModuleScope[
+  coordinates = Association[vertexCoordinates];
+  nonLoopEdgeGroups = Values[GroupBy[DeleteCases[edges, DirectedEdge[v_, v_]], Sort]];
+  singleEdges = Catenate[Select[nonLoopEdgeGroups, Length[#] == 1 &]];
+  Join[
+    Thread[singleEdges -> List @@@ Map[coordinates, singleEdges, {2}]],
+    multiedgeEmbedding[Select[nonLoopEdgeGroups, Length[#] > 1 &], coordinates, layout],
+    selfLoopEmbedding[edges, coordinates, layout]
+  ]
+];
+
+(* GraphPlot draws multiedges between any two vertices the same way up to rotation and scaling, so each sequence of edge
+   directions is drawn once between {0, 0} and {1, 0}, and then moved into place. *)
+multiedgeEmbedding[edgeGroups_, coordinates_, layout_] := ModuleScope[
+  directionSequences = Map[AssociationThread[List @@ First[#] -> {1, 2}], #, {2}] & /@ edgeGroups;
+  templates = AssociationMap[
+    graphEmbedding[{1, 2}, #, layout, {1 -> {0., 0.}, 2 -> {1., 0.}}][[2]] &, DeleteDuplicates[directionSequences]];
+  Catenate[MapThread[placeMultiedges[coordinates], {edgeGroups, Lookup[templates, directionSequences]}]]
+];
+
+placeMultiedges[coordinates_][edgeGroup_, template_] := ModuleScope[
+  groupVertices = List @@ First[edgeGroup];
+  {start, end} = coordinates /@ groupVertices;
+  {dx, dy} = end - start;
+  transform = AffineTransform[{{{dx, -dy}, {dy, dx}}, start}];
+  (* endpoints are set exactly, as rounding would create near-duplicate points in hyperedge polygons *)
+  Function[{templateEdge, templatePoints}, With[{edge = DirectedEdge @@ groupVertices[[List @@ templateEdge]]},
+    edge -> ReplacePart[transform[templatePoints], {1 -> coordinates[edge[[1]]], -1 -> coordinates[edge[[2]]]}]
+  ]] @@@ template
+];
+
+selfLoopEmbedding[edges_, _, _] /; FreeQ[edges, DirectedEdge[v_, v_]] := {};
+
+(* GraphPlot points self-loops away from the other edges at the same vertex, so only these edges are drawn with them. *)
+selfLoopEmbedding[edges_, coordinates_, layout_] := ModuleScope[
+  loopVertices = AssociationThread[Cases[edges, DirectedEdge[v_, v_] :> v] -> True];
+  loopVertexEdges = Select[edges, KeyExistsQ[loopVertices, #[[1]]] || KeyExistsQ[loopVertices, #[[2]]] &];
+  (* GraphPlot sizes self-loops in proportion to the RMS length of distinct non-loop directed edges, so
+     "SelfLoopRadius" (0.5 by default) is rescaled to keep the size from the full graph. If there are no non-loop edges,
+     GraphPlot ignores it, so an unrelated edge is added in that case. *)
+  If[FreeQ[loopVertexEdges, DirectedEdge[v1_, v2_] /; v1 =!= v2],
+    loopVertexEdges = Join[loopVertexEdges, Take[DeleteCases[edges, DirectedEdge[v_, v_]], UpTo[1]]];
+  ];
+  {fullRMSLength, loopVertexRMSLength} = rmsEdgeLength[coordinates, #] & /@ {edges, loopVertexEdges};
+  loopVertexGraphVertices = DeleteDuplicates[Catenate[List @@@ loopVertexEdges]];
+  Select[
+    graphEmbedding[
+        loopVertexGraphVertices,
+        loopVertexEdges,
+        {"VertexLayout" -> layout,
+          "SelfLoopRadius" -> If[loopVertexRMSLength > 0, N[0.5 fullRMSLength / loopVertexRMSLength], 0.5]},
+        Thread[loopVertexGraphVertices -> Lookup[coordinates, loopVertexGraphVertices]]][[2]],
+    #[[1, 1]] === #[[1, 2]] &]
+];
+
+rmsEdgeLength[coordinates_, edges_] := ModuleScope[
+  vertexPairs = DeleteDuplicates[Cases[edges, DirectedEdge[v1_, v2_] /; v1 =!= v2 :> {v1, v2}]];
+  If[vertexPairs === {},
+    0
+  ,
+    Sqrt[Mean[Total[Subtract @@ (Lookup[coordinates, #] & /@ Transpose[vertexPairs]) ^ 2, {2}]]]
+  ]
 ];
 
 edgeEmbedding[vertices_, edges_, layout_, vertexCoordinates_] :=
@@ -380,7 +447,8 @@ normalToHypergraphEmbedding[edges_, normalEdges_, normalEmbedding_] := ModuleSco
     With[{
         indices = Position[normalEdges, {}, 1][[All, 1]]},
       Cases[Transpose[{edges[[indices]], indices}], Except[{{}, _}], 1]];
-  indexedSingleVertexEdgeEmbedding = (# -> (#[[1, 1]] /. vertexEmbedding)) & /@ indexedSingleVertexEdges;
+  indexedSingleVertexEdgeEmbedding = With[{vertexEmbeddingAssociation = Association[vertexEmbedding]},
+    (# -> vertexEmbeddingAssociation[#[[1, 1]]]) & /@ indexedSingleVertexEdges];
 
   {vertexEmbedding,
     #[[1, 1]] -> #[[2]] & /@ SortBy[Join[indexedEdgeEmbedding, indexedSingleVertexEdgeEmbedding], #[[1, 2]] &]}
