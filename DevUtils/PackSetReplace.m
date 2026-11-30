@@ -18,8 +18,9 @@ PackSetReplace::nolibraries = "There were no library files in ``.";
 PackSetReplace::packfailed = "Could not pack paclet from `` into ``.";
 PackSetReplace::nopacletinfo = "Paclet info file was not present at ``.";
 PackSetReplace::nobuildinfo = "Build info file was not present at ``.";
-PackSetReplace::nogit = "Could not read the Git repository at `` with either GitLink or the git command, so the \
-built paclet version cannot be correctly calculated. Proceed with caution.";
+PackSetReplace::nogit = "Could not read HEAD and the commits from the version checkpoint to its merge base with `2` \
+in the Git repository at `1` with either GitLink or the git command, so the built paclet version cannot be correctly \
+calculated. Proceed with caution.";
 
 SyntaxInformation[PackSetReplace] =
   {"ArgumentsPattern" -> {OptionsPattern[]}, "OptionNames" -> Options[PackSetReplace][[All, 1]]};
@@ -49,11 +50,12 @@ PackSetReplace[OptionsPattern[]] := ModuleScope[
   EnsureDirectory[outputDirectory];
 
   gitSHA = GitSHAWithDirtyStar[repositoryDirectory];
-  If[StringQ[gitSHA],
-    minorVersionNumber = CalculateMinorVersionNumber[repositoryDirectory, masterBranch];
+  minorVersionNumber =
+    If[StringQ[gitSHA], CalculateMinorVersionNumber[repositoryDirectory, masterBranch], Missing["NotAvailable"]];
+  If[IntegerQ[minorVersionNumber],
     pacletInfoFile = createUpdatedPacletInfo[FileNameJoin[{sourceDirectory, "PacletInfo.m"}], minorVersionNumber];
   ,
-    Message[PackSetReplace::nogit, repositoryDirectory];
+    Message[PackSetReplace::nogit, repositoryDirectory, masterBranch];
     pacletInfoFile = FileNameJoin[{sourceDirectory, "PacletInfo.m"}];
   ];
 
