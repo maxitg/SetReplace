@@ -10,7 +10,7 @@
         VertexCount[evolution["CausalGraph"]] === evolution["EventsCount"]];
 
       (* rule, init, global-spacelike low-level events, global-spacelike symbolic events, multiway low-level events *)
-      (* Step limits are derived from evolutions with these numbers of events, so the tests are the same on every
+      (* Step limits are derived from evolutions with these numbers of events, so they are the same on every
          machine. *)
       $systems = {
         {{{{0, 1}} -> {{0, 2}, {2, 1}}}, {{0, 1}}, 1000, 100, 1000},
@@ -127,7 +127,9 @@
           If[stepLimitValue === Nothing,
             Nothing
           , (* else, we got a new system to run *)
-            Join[#, <|"StepLimit" -> <|#StepLimiter -> stepLimitValue|>|>]
+            (* Time-constrained evolutions run until the time constraint stops them, so that they test aborted
+               evolutions. *)
+            Join[#, <|"StepLimit" -> If[#TimeConstraint === Infinity, <|#StepLimiter -> stepLimitValue|>, Infinity]|>]
           ]
         ]
       ] &, $systemsWithOptions];
