@@ -56,9 +56,15 @@ expr : WeakSubhypergraph[args0___][args1___] := With[{res = Catch[weakSubhypergr
 ];
 
 (* Normal form *)
-subhypergraph[_, h_ ? hypergraphQ, vertices_List] := Select[h, SubsetQ[vertices, #] &];
+(* The vertices are put in an association once, so that checking a vertex takes constant time. SubsetQ and ContainsAny
+   would instead process the whole vertex list for every hyperedge. Key is needed because vertices can be lists. *)
+subhypergraph[_, h_ ? hypergraphQ, vertices_List] := With[{vertexSet = AssociationThread[vertices -> True]},
+  Select[h, AllTrue[#, Lookup[vertexSet, Key[#], False] &] &]
+];
 
-weakSubhypergraph[_, h_ ? hypergraphQ, vertices_List] := Select[h, ContainsAny[#, vertices] &];
+weakSubhypergraph[_, h_ ? hypergraphQ, vertices_List] := With[{vertexSet = AssociationThread[vertices -> True]},
+  Select[h, AnyTrue[#, Lookup[vertexSet, Key[#], False] &] &]
+];
 
 (* Incorrect arguments messages *)
 

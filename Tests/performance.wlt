@@ -77,6 +77,21 @@
         TimeConstraint -> 3
       ],
 
+      (** Subhypergraph **)
+
+      (* these took over 30 seconds when SubsetQ and ContainsAny processed the whole vertex list for each hyperedge *)
+      VerificationTest[
+        Length[Subhypergraph[Partition[Range[10^5], 3, 1], Range[5 10^4]]],
+        5 10^4 - 2,
+        TimeConstraint -> 5
+      ],
+
+      VerificationTest[
+        Length[WeakSubhypergraph[Partition[Range[10^5], 3, 1], Range[5 10^4]]],
+        5 10^4,
+        TimeConstraint -> 5
+      ],
+
       (** HypergraphPlot **)
 
       Table[
