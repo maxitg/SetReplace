@@ -18,8 +18,8 @@ PackSetReplace::nolibraries = "There were no library files in ``.";
 PackSetReplace::packfailed = "Could not pack paclet from `` into ``.";
 PackSetReplace::nopacletinfo = "Paclet info file was not present at ``.";
 PackSetReplace::nobuildinfo = "Build info file was not present at ``.";
-PackSetReplace::nogitlink = "GitLink is not installed, so the built paclet version cannot be correctly \
-calculated. Proceed with caution, and consider installing GitLink by running InstallGitLink[].";
+PackSetReplace::nogit = "Could not read the Git repository at `` with either GitLink or the git command, so the \
+built paclet version cannot be correctly calculated. Proceed with caution.";
 
 SyntaxInformation[PackSetReplace] =
   {"ArgumentsPattern" -> {OptionsPattern[]}, "OptionNames" -> Options[PackSetReplace][[All, 1]]};
@@ -48,17 +48,18 @@ PackSetReplace[OptionsPattern[]] := ModuleScope[
   SetAutomatic[sourceDirectory, repositoryDirectory];
   EnsureDirectory[outputDirectory];
 
-  If[$GitLinkAvailableQ,
+  gitSHA = GitSHAWithDirtyStar[repositoryDirectory];
+  If[StringQ[gitSHA],
     minorVersionNumber = CalculateMinorVersionNumber[repositoryDirectory, masterBranch];
     pacletInfoFile = createUpdatedPacletInfo[FileNameJoin[{sourceDirectory, "PacletInfo.m"}], minorVersionNumber];
-    gitSHA = GitSHAWithDirtyStar[repositoryDirectory];
   ,
-    Message[PackSetReplace::nogitlink];
+    Message[PackSetReplace::nogit, repositoryDirectory];
     pacletInfoFile = FileNameJoin[{sourceDirectory, "PacletInfo.m"}];
-    gitSHA = Missing["GitLinkNotAvailable"];
   ];
 
-  buildInfo = <|"GitSHA" -> gitSHA, "BuildTime" -> Round[DateList[TimeZone -> "UTC"]]|>;
+  (* JSON has no Missing, so a missing SHA is written as null *)
+  buildInfo = <|
+    "GitSHA" -> Replace[gitSHA, Except[_String] -> Null], "BuildTime" -> Round[DateList[TimeZone -> "UTC"]]|>;
   tempBuildInfoFile = FileNameJoin[{$DevUtilsTemporaryDirectory, "PacletBuildInfo.json"}];
   Developer`WriteRawJSONFile[tempBuildInfoFile, buildInfo];
 
@@ -86,9 +87,12 @@ PackSetReplace[OptionsPattern[]] := ModuleScope[
 
 createUpdatedPacletInfo[pacletInfoFilename_, minorVersionNumber_] := ModuleScope[
   pacletInfo = Association @@ Import[pacletInfoFilename];
-  versionString = pacletInfo[Version] <> "." <> ToString[minorVersionNumber];
+  (* Version is not a System` symbol in recent Wolfram Language versions, so its context here and in the imported
+  file can differ *)
+  versionKey = SelectFirst[Keys[pacletInfo], SymbolName[#] === "Version" &];
+  versionString = pacletInfo[versionKey] <> "." <> ToString[minorVersionNumber];
   tempFilename = FileNameJoin[{$DevUtilsTemporaryDirectory, "PacletInfo.m"}];
-  AppendTo[pacletInfo, Version -> versionString];
+  AppendTo[pacletInfo, versionKey -> versionString];
   Block[{$ContextPath = {"System`", "PacletManager`"}},
     Export[tempFilename, PacletManager`Paclet @@ Normal[pacletInfo]]
   ];
