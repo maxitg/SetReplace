@@ -108,7 +108,7 @@ setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstr
     TimeConstrained[
       CheckAbort[
         {FixedPoint[
-          AbortProtect[Module[{newResult, deletedExpressions, events},
+          Module[{newResult, deletedExpressions, events},
             If[eventsCount++ == Lookup[stepSpec, $maxEvents, Infinity],
               Throw[{previousResult, $maxEvents}, $$setReplaceResult];
             ];
@@ -127,9 +127,12 @@ setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstr
             If[Length[newResult] > Lookup[stepSpec, $maxFinalExpressions, Infinity],
               Throw[{previousResult, $maxFinalExpressions}, $$setReplaceResult];
             ];
-            Map[Sow[#, $$deletedExpressions] &, deletedExpressions, {2}];
-            Map[Sow[#, $$events] &, events, {2}];
-            previousResult = newResult]] &,
+            (* Aborts and time constraints can interrupt the matching above, as it only sows into the inner Reap, so an
+               interrupted step is discarded. Only the commit of a finished step needs to be protected. *)
+            AbortProtect[
+              Map[Sow[#, $$deletedExpressions] &, deletedExpressions, {2}];
+              Map[Sow[#, $$events] &, events, {2}];
+              previousResult = newResult]] &,
           List @@ set], $fixedPoint},
         If[returnOnAbortQ,
           {previousResult, $Aborted}

@@ -77,6 +77,25 @@
         AllTrue[
           WolframModel[<|"PatternRules" -> {x_, y_} /; x >= 8 :> {x - 8, y + 8}|>, Range[10], 20]["AllExpressions"],
           Not @* Negative]
+      ],
+
+      (** Aborts and time constraints should not wait for a step to finish **)
+
+      (* The rule never matches a path, so the first step is a single long search that fails. *)
+      VerificationTest[
+        First @ AbsoluteTiming @ TimeConstrained[
+          WolframModel[{{1, 2}, {2, 3}, {3, 1}} -> {}, Table[{i, i + 1}, {i, 300}], Infinity, Method -> "Symbolic"],
+          0.2] < 2
+      ],
+
+      (* The last step searches all expressions, including the ones in the last generation that cannot match. *)
+      VerificationTest[
+        First @ AbsoluteTiming @ WolframModel[
+          {{0, 1}, {0, 2}, {0, 3}} -> {{4, 5}, {5, 4}, {4, 6}, {6, 4}, {5, 6}, {6, 5}, {4, 1}, {5, 2}, {6, 3}},
+          {{0, 0}, {0, 0}, {0, 0}},
+          <|"MaxGenerations" -> 4|>,
+          Method -> "Symbolic",
+          TimeConstraint -> 0.2] < 2
       ]
     }
   |>
