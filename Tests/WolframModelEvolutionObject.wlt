@@ -1970,6 +1970,29 @@
         }
       ],
 
+      (* FinalState features for non-hypergraph states return missings, other feature groups work without messages *)
+      With[{evolutionObjects = {
+          WolframModel[<|"PatternRules" -> {a_} :> {a}|>, {1}, 0],
+          WolframModel[1 -> 2, {1}, 1],
+          WolframModel[<|"PatternRules" -> {{a_, b_}} :> {{a, b}, f[a]}|>, {{1, 2}}, 1]}},
+        {
+          VerificationTest[
+            #["FeatureAssociation", "StructurePreservingFinalStateGraph"],
+            <|"StructurePreservingFinalStateGraph" -> Missing["NotApplicable", {"NonHypergraphState", "FinalState"}]|>
+          ] & /@ evolutionObjects,
+
+          VerificationTest[
+            #["FeatureAssociation", "ObjectProperties"],
+            KeySelect[#["FeatureAssociation"], StringMatchQ[#, "ObjectProperties" ~~ ___] &]
+          ] & /@ evolutionObjects,
+
+          VerificationTest[#["FeatureAssociation", {}], <||>] & /@ evolutionObjects,
+
+          VerificationTest[And @@ (NumberQ[#] || GraphQ[#] || StringQ[#] || MissingQ[#] &) /@
+            #["FeatureVector"]] & /@ evolutionObjects
+        }
+      ],
+
       (* FeatureVector *)
 
       With[{evolutionObjects =

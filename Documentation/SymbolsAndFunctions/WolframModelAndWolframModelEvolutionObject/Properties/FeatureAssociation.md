@@ -84,3 +84,15 @@ In[] := WolframModel[{{x, y}, {x, z}} -> {{x, z}, {x, w}, {y, w}, {z, w}}, {{1, 
        "ObjectPropertiesTerminationReason" -> "MaxGenerations",
        "ObjectPropertiesCausalGraph" -> Graph[...]
      |>'>
+
+If the [`"FinalState"`](/Documentation/SymbolsAndFunctions/WolframModelAndWolframModelEvolutionObject/Properties/States.md)
+is not a hypergraph (a list of lists), which can happen with
+[pattern rules](/Documentation/SymbolsAndFunctions/WolframModelAndWolframModelEvolutionObject/WolframModelAndWolframModelEvolutionObject.md#pattern-rules),
+the `"StructurePreservingFinalStateGraph"` feature is
+`Missing["NotApplicable", {"NonHypergraphState", "FinalState"}]`:
+
+```wl
+In[] := WolframModel[<|"PatternRules" -> {a_, b_} :> a + b|>, {1, 2, 3, 4}, Infinity][
+  "FeatureAssociation", "StructurePreservingFinalStateGraph"]
+Out[] = <|"StructurePreservingFinalStateGraph" -> Missing["NotApplicable", {"NonHypergraphState", "FinalState"}]|>
+```

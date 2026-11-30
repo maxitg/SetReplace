@@ -823,17 +823,19 @@ fromFeaturesSpec[featuresSpecs_String] := {featuresSpecs}
 fromFeaturesSpec[wrongInput_] :=
   throw[Failure["invalidFeatureSpec", <|"featureSpec" -> wrongInput, "choices" -> fromFeaturesSpec[All]|>]];
 
+structurePreservingFinalStateGraph[state_ ? hypergraphQ] := HypergraphToGraph[state, "StructurePreserving"]
+structurePreservingFinalStateGraph[_] := Missing["NotApplicable", {"NonHypergraphState", "FinalState"}]
+
 propertyEvaluate[True, boundary : includeBoundaryEventsPattern][
       obj : WolframModelEvolutionObject[_ ? evolutionDataQ], "FeatureAssociation", featuresSpecs_ : All] := With[{
     featureGroupList = fromFeaturesSpec[featuresSpecs]},
   nestedToSingleAssociation @ AssociationThread[featureGroupList -> Replace[featureGroupList, {
-    "StructurePreservingFinalStateGraph" -> If[!propertyEvaluate[True, boundary][obj, "MultiwayQ"],
-      <|"" -> HypergraphToGraph[#, "StructurePreserving"] & @
-        propertyEvaluate[True, boundary][obj, "FinalState"]|>
+    "StructurePreservingFinalStateGraph" :> If[!propertyEvaluate[True, boundary][obj, "MultiwayQ"],
+      <|"" -> structurePreservingFinalStateGraph[propertyEvaluate[True, boundary][obj, "FinalState"]]|>
     ,
       <|"" -> Missing["NotExistent", {"MultiwaySystem", "FinalState"}]|>
     ],
-    "ObjectProperties" -> getNumericObjectProperties[obj, boundary],
+    "ObjectProperties" :> getNumericObjectProperties[obj, boundary],
     other_ :> throw[Failure["unknownFeatureGroup", <|"featureGroup" -> other, "choices" -> fromFeaturesSpec[All]|>]]
   }, {1}]]
 ]
