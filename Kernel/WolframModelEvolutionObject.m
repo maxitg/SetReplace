@@ -367,17 +367,21 @@ propertyEvaluate[True, includeBoundaryEvents : includeBoundaryEventsPattern][
 
 (* GenerationEventsCountList *)
 
+(* Events are only sorted by generation for some event orderings, so they need to be grouped rather than split. *)
+
 propertyEvaluate[True, includeBoundaryEvents : includeBoundaryEventsPattern][
     obj : WolframModelEvolutionObject[_ ? evolutionDataQ], "GenerationEventsCountList"] :=
-  Length /@ Split[propertyEvaluate[True, includeBoundaryEvents][obj, "AllEventsGenerationsList"]];
+  Values @ KeySort @ Counts @ propertyEvaluate[True, includeBoundaryEvents][obj, "AllEventsGenerationsList"];
 
 (* GenerationEventsList *)
 
 propertyEvaluate[True, includeBoundaryEvents : includeBoundaryEventsPattern][
     obj : WolframModelEvolutionObject[_ ? evolutionDataQ], "GenerationEventsList"] :=
-  TakeList[
-    propertyEvaluate[True, includeBoundaryEvents][obj, "AllEventsList"],
-    propertyEvaluate[True, includeBoundaryEvents][obj, "GenerationEventsCountList"]];
+  Values @ KeySort @ GroupBy[
+    Transpose[{
+      propertyEvaluate[True, includeBoundaryEvents][obj, "AllEventsGenerationsList"],
+      propertyEvaluate[True, includeBoundaryEvents][obj, "AllEventsList"]}],
+    First -> Last];
 
 (* Direct Accessors of object properties *)
 

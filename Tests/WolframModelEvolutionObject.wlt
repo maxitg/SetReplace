@@ -555,6 +555,36 @@
         #2
       ] & @@@ {{None, {3, 2, 2}}, {"Initial", {1, 3, 2, 2}}, {"Final", {3, 2, 2, 1}}, {All, {1, 3, 2, 2, 1}}},
 
+      (* Events not sorted by generation *)
+
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, 3, "EventOrderingFunction" -> "NewestEdge"][
+          "GenerationEventsCountList", "IncludeBoundaryEvents" -> #] & /@ {None, "Initial", "Final", All},
+        {{1, 2, 4}, {1, 1, 2, 4}, {1, 2, 4, 1}, {1, 1, 2, 4, 1}}
+      ],
+
+      VerificationTest[
+        WolframModel[{{{1, 2}, {2, 3}} -> {{1, 3}}, {{1, 2}, {1, 2}} -> {}},
+                     {{1, 2}, {2, 3}, {3, 4}, {2, 5}},
+                     Infinity,
+                     "EventSelectionFunction" -> None,
+                     "EventOrderingFunction" -> "NewestEdge"]["GenerationEventsCountList"],
+        {3, 2, 2}
+      ],
+
+      VerificationTest[
+        Table[
+          With[{evolution = WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}},
+                                         {{1, 1}},
+                                         <|"MaxEvents" -> 42|>,
+                                         "EventOrderingFunction" -> "Random"]},
+            {Length[#], Total[#]} & @ evolution["GenerationEventsCountList"] ===
+              evolution /@ {"TotalGenerationsCount", "AllEventsCount"}
+          ],
+          10],
+        ConstantArray[True, 10]
+      ],
+
       (* GenerationEventsList *)
 
       VerificationTest[
@@ -598,6 +628,45 @@
          {{1, {5, 3} -> {8}}, {1, {1, 6} -> {9}}},
          {{2, {8, 9} -> {}}, {2, {9, 8} -> {}}},
          {{Infinity, {7} -> {}}}}
+      ],
+
+      (* Events not sorted by generation *)
+
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, 3, "EventOrderingFunction" -> "NewestEdge"][
+          "GenerationEventsList"],
+        {{{1, {1} -> {2, 3}}},
+         {{1, {3} -> {4, 5}}, {1, {2} -> {10, 11}}},
+         {{1, {5} -> {6, 7}}, {1, {4} -> {8, 9}}, {1, {11} -> {12, 13}}, {1, {10} -> {14, 15}}}}
+      ],
+
+      VerificationTest[
+        WolframModel[{{{1, 2}, {2, 3}} -> {{1, 3}}, {{1, 2}, {1, 2}} -> {}},
+                     {{1, 2}, {2, 3}, {3, 4}, {2, 5}},
+                     Infinity,
+                     "EventSelectionFunction" -> None,
+                     "EventOrderingFunction" -> "NewestEdge"]["GenerationEventsList"],
+        {{{1, {1, 4} -> {5}}, {1, {2, 3} -> {6}}, {1, {1, 2} -> {8}}},
+         {{1, {1, 6} -> {7}}, {1, {8, 3} -> {9}}},
+         {{2, {7, 9} -> {}}, {2, {9, 7} -> {}}}}
+      ],
+
+      VerificationTest[
+        Table[
+          With[{evolution = WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}},
+                                         {{1, 1}},
+                                         <|"MaxEvents" -> 42|>,
+                                         "EventOrderingFunction" -> "Random"]},
+            With[{
+                eventGenerations = AssociationThread[
+                  evolution["AllEventsList"] -> evolution["AllEventsGenerationsList"]]},
+              {Union /@ Map[eventGenerations, evolution["GenerationEventsList"], {2}],
+                  Length[Catenate[evolution["GenerationEventsList"]]]} ===
+                {List /@ Range[evolution["TotalGenerationsCount"]], evolution["AllEventsCount"]}
+            ]
+          ],
+          10],
+        ConstantArray[True, 10]
       ],
 
       (* VertexCountList *)
