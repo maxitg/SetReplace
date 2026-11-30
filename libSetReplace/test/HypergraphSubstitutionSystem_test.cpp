@@ -163,4 +163,74 @@ TEST(HypergraphSubstitutionSystem, multiruleSeeding) {
   }
   EXPECT_EQ(std::max(replacedTokenCounts[0], replacedTokenCounts[1]), trialCount);
 }
+
+HypergraphSubstitutionSystem edgeSplittingSystem(const uint64_t maxDestroyerEvents) {
+  // {{1, 2}} -> {{1, 3}, {3, 2}}, so generation g has 2^g tokens
+  HypergraphMatcher::OrderingSpec orderingSpec = {
+      {HypergraphMatcher::OrderingFunction::SortedInputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
+      {HypergraphMatcher::OrderingFunction::InputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
+      {HypergraphMatcher::OrderingFunction::RuleIndex, HypergraphMatcher::OrderingDirection::Normal}};
+  return HypergraphSubstitutionSystem({{{{-1, -2}}, {{-1, -3}, {-3, -2}}}},
+                                      {{1, 2}},
+                                      maxDestroyerEvents,
+                                      orderingSpec,
+                                      HypergraphMatcher::EventDeduplication::None,
+                                      0);
+}
+
+HypergraphSubstitutionSystem::StepSpecification stepSpecWithLimits(const int64_t maxGenerationsLocal,
+                                                                   const int64_t maxEvents = max64int) {
+  HypergraphSubstitutionSystem::StepSpecification stepSpec;
+  stepSpec.maxEvents = maxEvents;
+  stepSpec.maxGenerationsLocal = maxGenerationsLocal;
+  return stepSpec;
+}
+
+std::vector<int> eventCountsByGeneration(const std::vector<Event>& events) {
+  std::vector<int> result;
+  // skip the initial event
+  for (size_t i = 1; i < events.size(); ++i) {
+    if (result.size() < static_cast<size_t>(events[i].generation)) result.resize(events[i].generation);
+    ++result[events[i].generation - 1];
+  }
+  return result;
+}
+
+TEST(HypergraphSubstitutionSystem, decreasingMaxGenerationsLocal) {
+  for (const uint64_t maxDestroyerEvents : {uint64_t{1}, uint64_t{max64int}}) {
+    HypergraphSubstitutionSystem system = edgeSplittingSystem(maxDestroyerEvents);
+    EXPECT_EQ(system.replace(stepSpecWithLimits(max64int, 3), doNotAbort), 3);
+    // generation-2 tokens are indexed now, but the new limit does not allow using them
+    EXPECT_EQ(system.replace(stepSpecWithLimits(1), doNotAbort), 0);
+    EXPECT_EQ(system.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::MaxGenerationsLocal);
+    EXPECT_EQ(eventCountsByGeneration(system.events()), (std::vector<int>{1, 2}));
+  }
+}
+
+TEST(HypergraphSubstitutionSystem, increasingMaxGenerationsLocalAfterDecrease) {
+  for (const uint64_t maxDestroyerEvents : {uint64_t{1}, uint64_t{max64int}}) {
+    HypergraphSubstitutionSystem system = edgeSplittingSystem(maxDestroyerEvents);
+    EXPECT_EQ(system.replace(stepSpecWithLimits(3), doNotAbort), 7);
+    EXPECT_EQ(system.replace(stepSpecWithLimits(2), doNotAbort), 0);
+    EXPECT_EQ(system.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::MaxGenerationsLocal);
+    EXPECT_EQ(system.replace(stepSpecWithLimits(4), doNotAbort), 8);
+    EXPECT_EQ(eventCountsByGeneration(system.events()), (std::vector<int>{1, 2, 4, 8}));
+    for (const auto& tokenAndDestroyerEventsCount : getDestroyerEventsCountMap(system.events())) {
+      EXPECT_EQ(tokenAndDestroyerEventsCount.second, uint64_t{1});
+    }
+  }
+}
+
+TEST(HypergraphSubstitutionSystem, replaceOnceBetweenGenerationLimitedReplaces) {
+  for (const uint64_t maxDestroyerEvents : {uint64_t{1}, uint64_t{max64int}}) {
+    HypergraphSubstitutionSystem system = edgeSplittingSystem(maxDestroyerEvents);
+    EXPECT_EQ(system.replace(stepSpecWithLimits(2), doNotAbort), 3);
+    EXPECT_EQ(system.replaceOnce(doNotAbort), 1);  // replaceOnce() ignores the generation limit
+    EXPECT_EQ(system.replace(stepSpecWithLimits(2), doNotAbort), 0);
+    EXPECT_EQ(system.replaceOnce(doNotAbort), 1);
+    for (const auto& tokenAndDestroyerEventsCount : getDestroyerEventsCountMap(system.events())) {
+      EXPECT_EQ(tokenAndDestroyerEventsCount.second, uint64_t{1});
+    }
+  }
+}
 }  // namespace SetReplace

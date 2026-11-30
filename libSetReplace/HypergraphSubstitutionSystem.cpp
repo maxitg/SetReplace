@@ -1,8 +1,10 @@
 #include "HypergraphSubstitutionSystem.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <memory>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -18,7 +20,8 @@ class HypergraphSubstitutionSystem::Implementation {
   // Determines the limiting conditions for the evaluation.
   StepSpecification stepSpec_ = {0, 0, 0, 0, 0};  // don't evolve unless asked to.
   const uint64_t maxDestroyerEvents_;
-  TerminationReason terminationReason_ = TerminationReason::NotTerminated;
+  // Atomic because matcher threads set it concurrently (via shouldAbortOrTimeOut in replace()) on abort or timeout.
+  std::atomic<TerminationReason> terminationReason_{TerminationReason::NotTerminated};
 
   std::unordered_map<TokenID, AtomsVector> tokens_;
   TokenEventGraph causalGraph_;
@@ -35,7 +38,14 @@ class HypergraphSubstitutionSystem::Implementation {
 
   HypergraphMatcher matcher_;
 
+  // Indexed tokens together with unindexedTokens_ are exactly the live tokens with generation below
+  // stepSpec_.maxGenerationsLocal.
   std::vector<TokenID> unindexedTokens_;
+
+  // A lowered generation limit can unindex live tokens. If the system has multiple histories, some of their matches
+  // have already been applied, and the matcher will find these again once the tokens are indexed again.
+  bool liveTokensWereUnindexed_ = false;
+  bool shouldDeleteAppliedMatches_ = false;
 
  public:
   Implementation(const std::vector<Rule>& rules,
@@ -69,7 +79,7 @@ class HypergraphSubstitutionSystem::Implementation {
 
     indexNewTokens(shouldAbortOrTimeOut);
     if (matcher_.empty()) {
-      if (causalGraph_.largestGeneration() == stepSpec_.maxGenerationsLocal) {
+      if (causalGraph_.largestGeneration() >= stepSpec_.maxGenerationsLocal) {
         terminationReason_ = TerminationReason::MaxGenerationsLocal;
       } else {
         terminationReason_ = TerminationReason::Complete;
@@ -234,16 +244,48 @@ class HypergraphSubstitutionSystem::Implementation {
 
   void updateStepSpec(const StepSpecification newStepSpec) {
     throwIfInvalidStepSpec(newStepSpec);
-    const auto previousMaxGeneration = stepSpec_.maxGenerationsLocal;
+    const Generation previousMaxGeneration = stepSpec_.maxGenerationsLocal;
+    const Generation newMaxGeneration = newStepSpec.maxGenerationsLocal;
     stepSpec_ = newStepSpec;
-    if (newStepSpec.maxGenerationsLocal > previousMaxGeneration) {
+    if (newMaxGeneration > previousMaxGeneration) {
+      // Tokens above previousMaxGeneration only exist if the limit was higher before.
       for (const auto& idAndToken : tokens_) {
-        if (causalGraph_.tokenGeneration(idAndToken.first) == previousMaxGeneration) {
+        const Generation generation = causalGraph_.tokenGeneration(idAndToken.first);
+        if (generation >= previousMaxGeneration && generation < newMaxGeneration && isLive(idAndToken.first)) {
           unindexedTokens_.push_back(idAndToken.first);
         }
       }
+      if (liveTokensWereUnindexed_) shouldDeleteAppliedMatches_ = true;
+    } else if (newMaxGeneration < previousMaxGeneration) {
+      unindexTokens(newMaxGeneration, previousMaxGeneration);
     }
   }
+
+  // Removes tokens of generation newMaxGeneration and above from unindexedTokens_, atomsIndex_ and matcher_.
+  void unindexTokens(const Generation newMaxGeneration, const Generation previousMaxGeneration) {
+    const std::unordered_set<TokenID> queuedTokens(unindexedTokens_.begin(), unindexedTokens_.end());
+    unindexedTokens_.erase(std::remove_if(unindexedTokens_.begin(),
+                                          unindexedTokens_.end(),
+                                          [this, newMaxGeneration](const TokenID id) {
+                                            return causalGraph_.tokenGeneration(id) >= newMaxGeneration;
+                                          }),
+                           unindexedTokens_.end());
+
+    std::vector<TokenID> indexedTokens;
+    for (const auto& idAndToken : tokens_) {
+      const TokenID id = idAndToken.first;
+      const Generation generation = causalGraph_.tokenGeneration(id);
+      if (generation >= newMaxGeneration && generation < previousMaxGeneration && isLive(id) &&
+          !queuedTokens.count(id)) {
+        indexedTokens.push_back(id);
+      }
+    }
+    matcher_.removeMatchesInvolvingTokens(indexedTokens);
+    atomsIndex_.removeTokens(indexedTokens);
+    if (hasMultipleHistories() && !indexedTokens.empty()) liveTokensWereUnindexed_ = true;
+  }
+
+  bool isLive(const TokenID id) const { return causalGraph_.destroyerEventsCount(id) < maxDestroyerEvents_; }
 
   void throwIfInvalidStepSpec(const StepSpecification& stepSpec) const {
     if (hasMultipleHistories()) {
@@ -261,6 +303,24 @@ class HypergraphSubstitutionSystem::Implementation {
     atomsIndex_.addTokens(unindexedTokens_);
     matcher_.addMatchesInvolvingTokens(unindexedTokens_, shouldAbort);
     unindexedTokens_.clear();
+    if (shouldDeleteAppliedMatches_) {
+      shouldDeleteAppliedMatches_ = false;
+      deleteAppliedMatches();
+    }
+  }
+
+  void deleteAppliedMatches() {
+    std::set<std::pair<RuleID, std::vector<TokenID>>> appliedMatches;
+    const auto& allEvents = causalGraph_.events();
+    // The first event is the initial event, which creates the initial tokens.
+    for (auto event = allEvents.begin() + 1; event != allEvents.end(); ++event) {
+      appliedMatches.emplace(event->rule, event->inputTokens);
+    }
+    for (const auto& match : matcher_.allMatches()) {
+      if (appliedMatches.count({match->rule, match->inputTokens})) matcher_.deleteMatch(match);
+    }
+    // deleteMatch() does not update the next match, but removeMatchesInvolvingTokens() does.
+    matcher_.removeMatchesInvolvingTokens({});
   }
 
   bool hasMultipleHistories() const { return maxDestroyerEvents_ > 1; }
