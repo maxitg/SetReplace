@@ -102,14 +102,9 @@ Attributes[test] = Attributes[constrainedTest] = {HoldAll};
 
 $singleTestTimeConstraint = 300;
 $singleTestMemoryConstraint = 1*^9;
-(* Only the options of the test itself count, not the options of the functions called inside it. *)
-constrainedTest[args___] := With[{
-    timeConstraintOpt =
-      If[FreeQ[Hold[args], TimeConstraint -> _, {1}], {TimeConstraint -> $singleTestTimeConstraint}, {}],
-    memoryConstraintOpt =
-      If[FreeQ[Hold[args], MemoryConstraint -> _, {1}], {MemoryConstraint -> $singleTestMemoryConstraint}, {}]},
-  test[args, ##] & @@ Join[timeConstraintOpt, memoryConstraintOpt]
-];
+(* The defaults go last. VerificationTest uses the first value of an option, so the test's own options win. *)
+constrainedTest[args___] :=
+  test[args, ##] & @@ {TimeConstraint -> $singleTestTimeConstraint, MemoryConstraint -> $singleTestMemoryConstraint};
 
 removeHoldFormFromInputString[input_String] := StringReplace[
   input,
