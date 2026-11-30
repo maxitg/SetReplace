@@ -105,7 +105,8 @@ class HypergraphSubstitutionSystem {
   /** @brief Returns the largest generation that has both been reached, and has no matches that would produce
    * tokens with that or lower generation.
    * @details Takes O(matches count) + as long as it would take to do the next step (because new tokens need to be
-   * indexed).
+   * indexed). If the previous replace() was aborted or timed out, the new tokens are not indexed, and the result is a
+   * lower bound.
    */
   Generation maxCompleteGeneration(const std::function<bool()>& shouldAbort);
 

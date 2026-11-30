@@ -174,8 +174,18 @@ class HypergraphSubstitutionSystem::Implementation {
   }
 
   Generation maxCompleteGeneration(const std::function<bool()>& shouldAbort) {
-    indexNewTokens(shouldAbort);
-    return std::min(smallestGeneration(matcher_.allMatches()), causalGraph_.largestGeneration());
+    Generation unindexedBound = std::numeric_limits<Generation>::max();
+    if (terminationReason_ == TerminationReason::Aborted || terminationReason_ == TerminationReason::TimeConstrained) {
+      // The last replace() was interrupted while indexing unindexedTokens_. Indexing them again here would redo all of
+      // that work with no time constraint, so return a lower bound instead: every match not found yet involves an
+      // unindexed token, so its generation is at least that token's generation.
+      for (const auto id : unindexedTokens_) {
+        unindexedBound = std::min(unindexedBound, causalGraph_.tokenGeneration(id));
+      }
+    } else {
+      indexNewTokens(shouldAbort);
+    }
+    return std::min({unindexedBound, smallestGeneration(matcher_.allMatches()), causalGraph_.largestGeneration()});
   }
 
   TerminationReason terminationReason() const { return terminationReason_; }

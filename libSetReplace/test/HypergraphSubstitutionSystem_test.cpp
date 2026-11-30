@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <limits>
 #include <unordered_map>
 #include <vector>
@@ -162,5 +163,41 @@ TEST(HypergraphSubstitutionSystem, multiruleSeeding) {
     ++replacedTokenCounts[system.events()[1].inputTokens[0]];
   }
   EXPECT_EQ(std::max(replacedTokenCounts[0], replacedTokenCounts[1]), trialCount);
+}
+
+TEST(HypergraphSubstitutionSystem, maxCompleteGenerationAfterInterruption) {
+  // {{1, 2}, {1, 3}} -> {{1, 2}} on a hub, so the evolution is interrupted while indexing the initial tokens
+  const std::vector<Rule> rules = {{{{-1, -2}, {-1, -3}}, {{-1, -2}}, EventSelectionFunction::All}};
+  std::vector<AtomsVector> initialTokens;
+  for (Atom atom = 2; atom <= 100; ++atom) {
+    initialTokens.push_back({1, atom});
+  }
+
+  int abortChecks = 0;
+  const auto countAbortChecks = [&abortChecks]() {
+    ++abortChecks;
+    return false;
+  };
+
+  HypergraphSubstitutionSystem abortedSystem(
+      rules, initialTokens, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  int checksBeforeAbort = 0;
+  EXPECT_THROW(abortedSystem.replace(HypergraphSubstitutionSystem::StepSpecification(),
+                                     [&checksBeforeAbort]() { return ++checksBeforeAbort > 10; }),
+               HypergraphMatcher::Error);
+  EXPECT_EQ(abortedSystem.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Aborted);
+  EXPECT_EQ(abortedSystem.maxCompleteGeneration(countAbortChecks), 0);
+  // The interrupted indexing is not redone
+  EXPECT_EQ(abortChecks, 0);
+
+  HypergraphSubstitutionSystem timedOutSystem(
+      rules, initialTokens, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_THROW(
+      timedOutSystem.replace(
+          HypergraphSubstitutionSystem::StepSpecification(), doNotAbort, std::chrono::steady_clock::duration::zero()),
+      HypergraphMatcher::Error);
+  EXPECT_EQ(timedOutSystem.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::TimeConstrained);
+  EXPECT_EQ(timedOutSystem.maxCompleteGeneration(countAbortChecks), 0);
+  EXPECT_EQ(abortChecks, 0);
 }
 }  // namespace SetReplace
