@@ -11,8 +11,8 @@ dagQ[graph_] := AcyclicGraphQ[graph] && DirectedGraphQ[graph] && LoopFreeGraphQ[
 
 (* Documentation *)
 SetUsage @ "
-AcyclicGraphTake[graph$, vertexList$] gives the intersection in graph$ of the in-component of the first vertex in \
-vertexList$ with the out-component of the second vertex in vertexList$.
+AcyclicGraphTake[graph$, vertexList$] gives the intersection in graph$ of the out-component of the first vertex in \
+vertexList$ with the in-component of the second vertex in vertexList$.
 ";
 
 (* SyntaxInformation *)
