@@ -91,7 +91,7 @@ emptyVertexMatch[] := Graph[{}];
 combinedVertexMatch[match_, newEdge1_, newEdge2_] := EdgeAdd[match, Thread[UndirectedEdge[newEdge1, newEdge2]]];
 
 vertexIdentificationRules[match_] :=
-  Catenate[Function[{edge}, # -> edge[[1]] & /@ edge[[2 ;;]]] /@ ConnectedComponents[match]];
+  Catenate[Function[{edge}, Verbatim[#] -> edge[[1]] & /@ edge[[2 ;;]]] /@ ConnectedComponents[match]];
 
 findUnion[e1_, e2_, edgeMatch_, vertexMatch_] := With[{
     uniqueE1Edges = Complement[Range[Length[e1]], Keys[edgeMatch]],

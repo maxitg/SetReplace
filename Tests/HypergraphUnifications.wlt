@@ -7,7 +7,11 @@
 
       correctOverlapQ[e1_, e2_, unifyingHypergraph_, match1_, match2_] := And @@ MapThread[
         DuplicateFreeQ[First /@ Union[Thread[Catenate[#1] -> Catenate[#2]]]] &,
-        {{e1, e2}, (unifyingHypergraph[[Values[#]]] &) /@ {match1, match2}}]
+        {{e1, e2}, (unifyingHypergraph[[Values[#]]] &) /@ {match1, match2}}];
+
+      isomorphicUnificationsQ[unifications1_, unifications2_] :=
+        Length[unifications1] == Length[unifications2] && And @@ MapThread[
+          IsomorphicHypergraphQ[#1[[1]], #2[[1]]] && #1[[2 ;;]] === #2[[2 ;;]] &, {unifications1, unifications2}]
     ),
     "tests" -> {
       testSymbolLeak[
@@ -109,6 +113,25 @@
         {{{1, 2}}, {{a, b}, {b, c}, {c, d, e}}},
         ConstantArray[{{1, 1}, {1, 1}, {1, 1}}, 2]
       },
+
+      (* vertices that are patterns *)
+
+      VerificationTest[
+        HypergraphUnifications[{{a_, b_}}, {{c_, d_}}],
+        {{{{2, 1}}, <|1 -> 1|>, <|1 -> 1|>}}
+      ],
+
+      VerificationTest[
+        isomorphicUnificationsQ[
+          HypergraphUnifications[{{x_, y_}, {y_, z_}}, {{a_, b_}}],
+          HypergraphUnifications[{{x, y}, {y, z}}, {{a, b}}]]
+      ],
+
+      VerificationTest[
+        isomorphicUnificationsQ[
+          HypergraphUnifications[{{x_, y_}, {y_, z_}}, {{x_, y_}, {y_, z_}}],
+          HypergraphUnifications[{{x, y}, {y, z}}, {{x, y}, {y, z}}]]
+      ],
 
       (* #220 *)
 

@@ -36,8 +36,11 @@ expr : AcyclicGraphTake[graph_, vertices_] := ModuleScope[
 (* Normal form *)
 acyclicGraphTake[graph_ ? dagQ, {startVertex_, endVertex_}] /;
     VertexQ[graph, startVertex] && VertexQ[graph, endVertex] := ModuleScope[
-  Subgraph[graph, Intersection[
-    VertexInComponent[graph, endVertex], VertexOutComponent[graph, startVertex]]]
+  (* VertexInComponent and VertexOutComponent read vertices such as _ or a | b as patterns, so they get indices. *)
+  indexGraph = IndexGraph[graph];
+  Subgraph[graph, Sort @ VertexList[graph][[Intersection[
+    VertexInComponent[indexGraph, VertexIndex[graph, endVertex]],
+    VertexOutComponent[indexGraph, VertexIndex[graph, startVertex]]]]]]
 ]
 
 (* Incorrect arguments messages *)

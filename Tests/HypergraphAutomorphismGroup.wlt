@@ -89,6 +89,25 @@
         24
       ],
 
+      (* vertices that are patterns, heads of the result, or numbers that are not valid Cycles elements *)
+      VerificationTest[
+        HypergraphAutomorphismGroup[#],
+        PermutationGroup[{Cycles[{{1, 2}}]}]
+      ] & /@ {
+        {{x_, y_}, {y_, x_}},
+        {{_, a}, {a, _}},
+        {{List, a}, {a, List}},
+        {{Cycles, a}, {a, Cycles}},
+        {{PermutationGroup, a}, {a, PermutationGroup}},
+        {{0, 1}, {1, 0}},
+        {{-1, 1}, {1, -1}},
+        {{1.5, 2}, {2, 1.5}}},
+
+      VerificationTest[
+        Sort[GroupElements[HypergraphAutomorphismGroup[{{a | b, c}, {c, a | b}, {a}, {b}}]]],
+        {Cycles[{}], Cycles[{{1, 2}}], Cycles[{{3, 4}}], Cycles[{{1, 2}, {3, 4}}]}
+      ],
+
       SeedRandom[117];
       VerificationTest[
         Sort[GroupElements[GraphAutomorphismGroup[Graph[Union[Catenate[List @@@ EdgeList[#]]], EdgeList[#]]]]],

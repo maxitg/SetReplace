@@ -48,6 +48,19 @@
           Infinity
         ],
 
+        (* vertices that are patterns *)
+        VerificationTest[
+          CausalDensityDimension[Graph[{1 -> _, 1 -> 2}], {1, _}],
+          2,
+          SameTest -> Equal
+        ],
+
+        VerificationTest[
+          CausalDensityDimension[Graph[{"in" -> (a | b), (a | b) -> "out"}], {"in", a | b}],
+          2,
+          SameTest -> Equal
+        ],
+
         (* unevaluated *)
 
         (* argument count *)

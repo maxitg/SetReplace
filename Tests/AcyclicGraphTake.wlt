@@ -26,6 +26,22 @@
         {}
       ],
 
+      VerificationTest[
+        VertexList[AcyclicGraphTake[Graph[{5 -> 3, 3 -> 1, 5 -> 2, 2 -> 1, 1 -> 0}], {5, 1}]],
+        {1, 2, 3, 5}
+      ],
+
+      (* vertices that are patterns *)
+      VerificationTest[
+        VertexList[AcyclicGraphTake[Graph[{1 -> _, 1 -> 2}], {1, _}]],
+        {1, _}
+      ],
+
+      VerificationTest[
+        VertexList[AcyclicGraphTake[Graph[{"in" -> (a | b), (a | b) -> "out"}], {"in", a | b}]],
+        {"in", a | b}
+      ],
+
       (* unevaluated *)
 
       (* argument count *)

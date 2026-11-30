@@ -49,10 +49,14 @@ toStructurePreservingBinaryEdges[hyperedge_] := ModuleScope[
 
 removeAuxiliaryElements[group_, graph_, hypergraph_] := ModuleScope[
   trueVertexIndices = Position[VertexList[graph], Except[_edge], {1}, Heads -> False][[All, 1]];
-  binaryGraphIndexToVertex = Thread[trueVertexIndices -> VertexList[graph][[trueVertexIndices]]];
-  vertexToHypergraphIndex = Thread[vertexList[hypergraph] -> Range[Length[binaryGraphIndexToVertex]]];
-  DeleteCases[group, Except[Alternatives @@ trueVertexIndices, _Integer], All] /.
-    binaryGraphIndexToVertex /. vertexToHypergraphIndex /. Cycles[{}] -> Nothing
+  (* Vertices can be patterns, symbols such as List, or numbers such as 0, so they are kept out of rules and Cycles. *)
+  vertexToHypergraphIndex = AssociationThread[vertexList[hypergraph], Range[Length[trueVertexIndices]]];
+  binaryGraphIndexToHypergraphIndex = AssociationThread[
+    trueVertexIndices, Lookup[vertexToHypergraphIndex, Key /@ VertexList[graph][[trueVertexIndices]]]];
+  Replace[
+    DeleteCases[group, Except[Alternatives @@ trueVertexIndices, _Integer], All],
+    i_Integer :> binaryGraphIndexToHypergraphIndex[i],
+    {5}] /. Cycles[{}] -> Nothing
 ];
 
 hypergraphAutomorphismGroup[args___] /; !Developer`CheckArgumentCount[HypergraphAutomorphismGroup[args], 1, 1] :=
