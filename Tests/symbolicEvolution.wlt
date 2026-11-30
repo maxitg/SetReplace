@@ -160,6 +160,33 @@
       VerificationTest[
         SetReplace[{1, x_}, {u_} :> {f[u]}, Method -> "Symbolic"],
         {x_, f[1]}
+      ],
+
+      (** Literal symbols with the same names as pattern variables **)
+
+      VerificationTest[
+        SetReplace[{1, a}, {a_, a} :> {f[a]}, Method -> "Symbolic"],
+        {f[1]}
+      ],
+
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{x_, y}, {y_, x_}} :> {{x, y}}|>,
+          {{1, y}, {2, 1}},
+          1,
+          "FinalState",
+          Method -> "Symbolic"],
+        {{1, 2}}
+      ],
+
+      VerificationTest[
+        SetReplace[{1, a}, {a_Integer, Except[a]} :> {g[a]}, Method -> "Symbolic"],
+        {1, a}
+      ],
+
+      VerificationTest[
+        SetReplace[{1, f[x]}, {x_Integer, y_ ? (FreeQ[#, x] &)} :> {g[x, y]}, Method -> "Symbolic"],
+        {1, f[x]}
       ]
     }
   |>
