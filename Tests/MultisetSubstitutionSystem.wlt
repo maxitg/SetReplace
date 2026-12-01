@@ -164,6 +164,7 @@
          {{a_ : 0} :> {a}, MaxGeneration -> 1, {1, 2, 3, 4}, {0, 1, 2, 3, 4, 0}},
          {HoldPattern @ {_[x_ + x_]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[2 + 3], Hold[x + x]}, {0, 0, 0, 0}},
          {{Literal[x__]} :> {Length[{x}]}, MaxGeneration -> 1, {1, 2}, {1, 1, 2, 2}},
+         {{Literal[Longest[x__, 1]]} :> {Length[{x}]}, MaxGeneration -> 1, {1, 2}, {1, 1, 2, 2}},
          {{x_} | HoldPattern[{x_, y_}] :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {1, 2, 3, 3, 3, 4, 4, 5, 5}},
          {{a_, b_} /; OddQ[a] && EvenQ[b] :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
          {x : {_, _} :> {Total[x]}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7}},
@@ -198,8 +199,8 @@
 
       (* The inputs of these rules are System` expressions that are not pattern constructs. Their input count is only
          inferred on WL versions that the pattern constructs in Kernel/MultisetSubstitutionSystem.m have been checked
-         against. These tests are a reminder: if they fail on a new WL version, check that version for new pattern
-         constructs as the comment at the end of sequencePatternLengthRange describes, and raise the version there. *)
+         against. These tests are a reminder: if they fail on a new WL version, follow the comment above the version
+         gate at the end of sequencePatternLengthRange in Kernel/MultisetSubstitutionSystem.m. *)
       VerificationTest[inputCountRange[#], {2, 2}] & /@ {
         {DirectedEdge[a_, b_], DirectedEdge[b_, c_]} :> {DirectedEdge[a, c]},
         {a_ -> b_, b_ -> c_} :> {a -> c}},

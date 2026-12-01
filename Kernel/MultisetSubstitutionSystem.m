@@ -294,8 +294,9 @@ sequencePatternLengthRange[_Verbatim] := {1, 1};
 sequencePatternLengthRange[Verbatim[HoldPattern][p_]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[HoldPattern][___]] := {Infinity, 0};
 
-(* Literal is an obsolete name of HoldPattern that is not in the guide, but still works. *)
-sequencePatternLengthRange[Verbatim[Literal][p_]] := sequencePatternLengthRange[p];
+(* Literal is an obsolete name of HoldPattern that is not in the guide, but still works. It can take the range of its
+   argument like HoldPattern once the ranges above are never too narrow (#700). Until then, its range is not limited. *)
+sequencePatternLengthRange[Verbatim[Literal][_]] := {0, Infinity};
 sequencePatternLengthRange[Verbatim[Literal][___]] := {Infinity, 0};
 
 sequencePatternLengthRange[_KeyValuePattern] := {1, 1};
@@ -309,18 +310,22 @@ sequencePatternLengthRange[Verbatim[PatternTest][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[Optional][p_, _]] := {0, Max @ sequencePatternLengthRange[p]};
 sequencePatternLengthRange[Verbatim[Optional][___]] := {Infinity, 0};
 
-(* Pattern constructs are always compound expressions with System` heads other than List. So lists, atoms, and
+(* Documented pattern constructs are compound expressions with System` heads other than List. So lists, atoms, and
    expressions with other heads, such as v[x_], match exactly one expression in any WL version. This keeps most rules
-   fast on WL versions that the enumeration above has not been checked against yet. *)
+   fast on WL versions that the definitions above have not been checked against yet. *)
 sequencePatternLengthRange[_List] := {1, 1};
 sequencePatternLengthRange[p_] /; AtomQ[Unevaluated[p]] := {1, 1};
 sequencePatternLengthRange[h_[___]] /; !MatchQ[Unevaluated[h], _Symbol] || Context[h] =!= "System`" := {1, 1};
 
 (* What remains are System` expressions, such as DirectedEdge[a_, b_], a_ -> b_ or x_ + y_. They are not pattern
-   constructs on the WL versions that the enumeration above has been checked against. The last check was for WL 15.0:
-   the Patterns guide, the reference pages of System` symbols added or modified since 12.3, and a scan of all System`
-   symbols for heads that let one list element match zero or several elements.
-   For a new WL version, check the Patterns guide and the new or modified System` symbols for new pattern constructs,
-   add any above, and raise the version below. Until then, the tests for System` rule inputs in
-   Tests/MultisetSubstitutionSystem.wlt fail as a reminder. *)
+   constructs on the WL versions that the definitions above have been checked against, the last of which is WL 15.0.
+   For a new WL version, repeat the three checks:
+   1. Compare the Patterns guide (https://reference.wolfram.com/language/guide/Patterns.html) with the definitions
+      above.
+   2. Read the reference pages of the System` symbols added or modified since the last checked version. Look for new
+      pattern constructs and for new argument forms of the constructs above.
+   3. Run scripts/scanPatternConstructs.wls. It reports the heads that let one list element match zero or several
+      elements, and the patterns whose ranges computed here are too narrow.
+   Add or fix the definitions above and their tests, then raise the version below. Until then, the tests for System`
+   rule inputs in Tests/MultisetSubstitutionSystem.wlt fail on that version as a reminder. *)
 sequencePatternLengthRange[_] := If[$VersionNumber <= 15.0, {1, 1}, {0, Infinity}];
