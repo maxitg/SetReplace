@@ -6,7 +6,7 @@ orbs:
 jobs:
   wolfram-language-paclet-test:
     docker:
-      - image: wolframresearch/wolframengine:12.3.0@sha256:55ce7644a52be4ff654a15959c186f421a64c48b3d11e62de054a42c23113255
+      - image: wolframresearch/wolframengine:15.0.0@sha256:3ac08d6aaa33e6dccdda38d14cf8a7e5c22cc84d037a1a7562900914a487ef65
         user: root
     parallelism: 4
 
@@ -15,6 +15,8 @@ jobs:
 
       - run:
           name: Install Required Tools
+          environment:
+            DEBIAN_FRONTEND: noninteractive # Otherwise, installing tzdata stops at a time zone prompt.
           command: |
             apt-get update
             apt-get install -y g++ git
