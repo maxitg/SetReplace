@@ -4,6 +4,8 @@ PackageImport["GeneralUtilities`"]
 
 PackageExport["MultisetSubstitutionSystem"]
 
+PackageScope["inputCountRange"]
+
 SetUsage @ "
 MultisetSubstitutionSystem[{pattern$1, pattern$2, $$} :> output$] is a rewriting system that replaces subsets with \
 elements matching pattern$1, pattern$2, $$ by a list produced by evaluating output$, where pattern$i can be matched in \
@@ -292,6 +294,10 @@ sequencePatternLengthRange[_Verbatim] := {1, 1};
 sequencePatternLengthRange[Verbatim[HoldPattern][p_]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[HoldPattern][___]] := {Infinity, 0};
 
+(* Literal is an obsolete name of HoldPattern that is not in the guide, but still works. *)
+sequencePatternLengthRange[Verbatim[Literal][p_]] := sequencePatternLengthRange[p];
+sequencePatternLengthRange[Verbatim[Literal][___]] := {Infinity, 0};
+
 sequencePatternLengthRange[_KeyValuePattern] := {1, 1};
 
 sequencePatternLengthRange[Verbatim[Condition][p_, _]] := sequencePatternLengthRange[p];
@@ -303,13 +309,18 @@ sequencePatternLengthRange[Verbatim[PatternTest][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[Optional][p_, _]] := {0, Max @ sequencePatternLengthRange[p]};
 sequencePatternLengthRange[Verbatim[Optional][___]] := {Infinity, 0};
 
-(* Pattern constructs are always compound expressions with System` heads other than List. Everything else (lists,
-   atoms, and expressions such as v[x_]) matches exactly one expression in any WL version. *)
+(* Pattern constructs are always compound expressions with System` heads other than List. So lists, atoms, and
+   expressions with other heads, such as v[x_], match exactly one expression in any WL version. This keeps most rules
+   fast on WL versions that the enumeration above has not been checked against yet. *)
 sequencePatternLengthRange[_List] := {1, 1};
 sequencePatternLengthRange[p_] /; AtomQ[Unevaluated[p]] := {1, 1};
 sequencePatternLengthRange[h_[___]] /; !MatchQ[Unevaluated[h], _Symbol] || Context[h] =!= "System`" := {1, 1};
 
-(* Since we have enumerated all pattern constructs above, this case is a System` expression that is not a pattern, such
-   as DirectedEdge[a_, b_], a_ -> b_ or x_ + y_. However, the completeness of checks above needs to be checked for
-   every new WL version. *)
-sequencePatternLengthRange[_] := If[$VersionNumber <= 12.3, {1, 1}, {0, Infinity}];
+(* What remains are System` expressions, such as DirectedEdge[a_, b_], a_ -> b_ or x_ + y_. They are not pattern
+   constructs on the WL versions that the enumeration above has been checked against. The last check was for WL 15.0:
+   the Patterns guide, the reference pages of System` symbols added or modified since 12.3, and a scan of all System`
+   symbols for heads that let one list element match zero or several elements.
+   For a new WL version, check the Patterns guide and the new or modified System` symbols for new pattern constructs,
+   add any above, and raise the version below. Until then, the tests for System` rule inputs in
+   Tests/MultisetSubstitutionSystem.wlt fail as a reminder. *)
+sequencePatternLengthRange[_] := If[$VersionNumber <= 15.0, {1, 1}, {0, Infinity}];

@@ -31,6 +31,7 @@
       Attributes[Global`testUnevaluated] = Attributes[Global`testSymbolLeak] = {HoldAll};
       Global`testUnevaluated[args___] := SetReplace`PackageScope`testUnevaluated[VerificationTest, args];
       Global`testSymbolLeak[args___] := SetReplace`PackageScope`testSymbolLeak[VerificationTest, args];
+      Global`inputCountRange = SetReplace`PackageScope`inputCountRange;
 
       (* These will not be necessary once we have properties. *)
       allExpressions[Multihistory[_, data_]] := Normal @ data["Expressions"];
@@ -162,6 +163,7 @@
          {{a_ /; OddQ[a], (b_ ? EvenQ)} :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
          {{a_ : 0} :> {a}, MaxGeneration -> 1, {1, 2, 3, 4}, {0, 1, 2, 3, 4, 0}},
          {HoldPattern @ {_[x_ + x_]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[2 + 3], Hold[x + x]}, {0, 0, 0, 0}},
+         {{Literal[x__]} :> {Length[{x}]}, MaxGeneration -> 1, {1, 2}, {1, 1, 2, 2}},
          {{x_} | HoldPattern[{x_, y_}] :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {1, 2, 3, 3, 3, 4, 4, 5, 5}},
          {{a_, b_} /; OddQ[a] && EvenQ[b] :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
          {x : {_, _} :> {Total[x]}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7}},
@@ -193,6 +195,25 @@
          {{1, 1} -> {2}, MaxGeneration -> 1, ConstantArray[1, 6], 30},
          {{v[a_], v[b_]} :> {v[a + b]}, MaxDestroyerEvents -> 1, v /@ Range[8], 7},
          {{f[1][a_], f[1][b_]} :> {f[1][a + b]}, MaxDestroyerEvents -> 1, f[1] /@ Range[8], 7}},
+
+      (* The inputs of these rules are System` expressions that are not pattern constructs. Their input count is only
+         inferred on WL versions that the pattern constructs in Kernel/MultisetSubstitutionSystem.m have been checked
+         against. These tests are a reminder: if they fail on a new WL version, check that version for new pattern
+         constructs as the comment at the end of sequencePatternLengthRange describes, and raise the version there. *)
+      VerificationTest[inputCountRange[#], {2, 2}] & /@ {
+        {DirectedEdge[a_, b_], DirectedEdge[b_, c_]} :> {DirectedEdge[a, c]},
+        {a_ -> b_, b_ -> c_} :> {a -> c}},
+
+      Function[{rules, parameters, init, expectedEventCount},
+          VerificationTest[
+            eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[rules], parameters] @ init,
+            expectedEventCount,
+            TimeConstraint -> 10]] @@@
+        {{{DirectedEdge[a_, b_], DirectedEdge[b_, c_]} :> {DirectedEdge[a, c]},
+          MaxDestroyerEvents -> 1,
+          Table[DirectedEdge[i, i + 1], {i, 10}],
+          9},
+         {{a_ -> b_, b_ -> c_} :> {a -> c}, MaxDestroyerEvents -> 1, Table[i -> i + 1, {i, 10}], 9}},
 
       (* Test invalid patterns *)
       testUnevaluated[
