@@ -85,8 +85,9 @@ Check[
   meanAroundTiming[expr_, resultsFunction_] :=
     MeanAround @ Table[First @ AbsoluteTiming[resultsFunction @ expr], $measurementsCount];
 
-  (* git runs in the SetReplace repository, wherever the script is started from. *)
-  git[args___String] := RunProcess[{"git", "-C", ExpandFileName[$setReplaceRoot], args}];
+  (* git runs in the SetReplace repository, wherever the script is started from and whatever GIT_DIR is. *)
+  git[args___String] :=
+    RunProcess[{"git", "-C", ExpandFileName[$setReplaceRoot], args}, ProcessEnvironment -> GitProcessEnvironment[]];
 
   gitSucceededQ[result_] := AssociationQ[result] && result["ExitCode"] === 0;
 

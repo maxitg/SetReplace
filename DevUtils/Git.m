@@ -2,20 +2,30 @@ Package["SetReplaceDevUtils`"]
 
 PackageImport["GeneralUtilities`"]
 
+PackageExport["GitProcessEnvironment"]
 PackageExport["GitSHAWithDirtyStar"]
 PackageExport["CalculateMinorVersionNumber"]
 
 (* variables such as GIT_DIR, which git sets for hooks and git rebase --exec, would make git read another repository
-than repositoryDirectory, so runGit removes them (this is the list from git rev-parse --local-env-vars) *)
+than the one given with -C (this is the list from git rev-parse --local-env-vars) *)
 $localGitEnvironmentVariables = {
   "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
   "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_INDEX_FILE",
   "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR"};
 
+SyntaxInformation[GitProcessEnvironment] = {"ArgumentsPattern" -> {}};
+
+SetUsage @ "
+GitProcessEnvironment[] gives the environment for RunProcess to run git in the repository given with -C.
+* It is the current environment without GIT_DIR, GIT_WORK_TREE and the other variables that select a repository.
+";
+
+GitProcessEnvironment[] :=
+  Association @ DeleteCases[Normal @ GetEnvironment[], Rule[Alternatives @@ $localGitEnvironmentVariables, _]];
+
 runGit[repositoryDirectory_, args___String] := ModuleScope[
-  environment =
-    Association @ DeleteCases[Normal @ GetEnvironment[], Rule[Alternatives @@ $localGitEnvironmentVariables, _]];
-  result = Quiet @ RunProcess[{"git", "-C", repositoryDirectory, args}, ProcessEnvironment -> environment];
+  result =
+    Quiet @ RunProcess[{"git", "-C", repositoryDirectory, args}, ProcessEnvironment -> GitProcessEnvironment[]];
   If[AssociationQ[result] && result["ExitCode"] === 0, StringTrim[result["StandardOutput"]], $Failed]
 ];
 
@@ -55,9 +65,11 @@ The checkpoint is defined in scripts/version.wl.
 
 CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] := ModuleScope[
   checkpoint = Import[FileNameJoin[{repositoryDirectory, "scripts", "version.wl"}]]["Checkpoint"];
-  mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", masterBranch];
-  (* a clone of another branch has origin/masterBranch but no local masterBranch *)
-  If[!StringQ[mergeBase], mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", "origin/" <> masterBranch]];
+  (* full names, so that a tag with the same name is not used; a clone of another branch only has origin/masterBranch *)
+  mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", "refs/heads/" <> masterBranch];
+  If[!StringQ[mergeBase],
+    mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", "refs/remotes/origin/" <> masterBranch];
+  ];
   commitCount = If[StringQ[mergeBase],
     runGit[repositoryDirectory, "rev-list", "--count", checkpoint <> ".." <> mergeBase]
   ,
