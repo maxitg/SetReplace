@@ -10,8 +10,8 @@
         VertexCount[evolution["CausalGraph"]] === evolution["EventsCount"]];
 
       (* rule, init, global-spacelike low-level events, global-spacelike symbolic events, multiway low-level events *)
-      (* Step limits are derived from evolutions with these numbers of events, so they do not depend on the speed or
-         load of the machine. Systems that only run with Method -> "Symbolic" have None instead of low-level counts. *)
+      (* Step limits are derived from evolutions with these numbers of events, which are set manually to make the tests
+         deterministic. Systems that only run with Method -> "Symbolic" have None instead of low-level counts. *)
       $systems = {
         {{{{0, 1}} -> {{0, 2}, {2, 1}}}, {{0, 1}}, 1000, 100, 1000},
         {{{{1}} -> {{1}}}, {{1}}, 1000, 100, 1000},
