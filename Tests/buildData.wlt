@@ -18,10 +18,10 @@
       $devUtilsLoadedQ = MemberQ[$Packages, "SetReplaceDevUtils`"];
 
       (* The tests use a repository with commits 1-5 and 7 on master, and commit 6 on feature, which branches off at 5.
-      Commit 2 adds scripts/version.wl with commit 1 as the checkpoint. The repository has master checked out and an
-      untracked file, so it is dirty. Its clone has feature checked out and no local master, and it is clean. The git
-      commands here ignore the user's hooks and variables such as GIT_DIR, which git sets for hooks and for
-      git rebase --exec. *)
+      Commit 2 adds scripts/version.wl with commit 1 as the checkpoint. A tag named master at commit 3 must not change
+      the minor versions. The repository has master checked out and an untracked file, so it is dirty. Its clone has
+      feature checked out and no local master, and it is clean. The git commands here ignore the user's hooks and
+      variables such as GIT_DIR, which git sets for hooks and for git rebase --exec. *)
       If[$devUtilsLoadedQ,
         $gitTestDirectory = CreateDirectory[];
         $gitTestRepository = FileNameJoin[{$gitTestDirectory, "repository"}];
@@ -38,6 +38,7 @@
               "-c", "user.name=SetReplace",
               "-c", "user.email=setreplace@example.com",
               "-c", "commit.gpgsign=false",
+              "-c", "tag.gpgsign=false",
               args},
             ProcessEnvironment -> $gitTestEnvironment];
           If[AssociationQ[result] && result["ExitCode"] === 0,
@@ -65,6 +66,7 @@
         commit[6];
         git["-C", $gitTestRepository, "checkout", "--quiet", "master"];
         commit[7];
+        git["-C", $gitTestRepository, "tag", "master", "HEAD~3"];
         git["clone", "--quiet", "--origin", "origin", "--branch", "feature", $gitTestRepository, $gitTestClone];
         Put[Null, FileNameJoin[{$gitTestRepository, "untracked.m"}]];
 
