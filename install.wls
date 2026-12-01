@@ -8,9 +8,6 @@ Check[
   Exit[1];
 ];
 
-(* GitLink is optional: if it cannot be installed, the git command is used instead *)
-Quiet @ InstallGitLink[];
-
 Check[
   buildResult = BuildLibSetReplace["Verbose" -> True];
   If[!AssociationQ[buildResult], Exit[1]];
