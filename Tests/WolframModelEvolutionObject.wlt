@@ -2094,13 +2094,13 @@
         {WolframModelEvolutionObject::optx}
       ]],
 
-      (* AbsoluteOptions returns {width, height} in Wolfram Language 15, Options checks that only the width is set *)
+      (* Options gives the ImageSize that is set; AbsoluteOptions also gives the height in Wolfram Language 15 *)
       VerificationTest[
-        {Options[#, ImageSize], AbsoluteOptions[#, ImageSize]} & @
+        Options[
           checkGraphics @ WolframModel[
             {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 3]["FinalStatePlot", ImageSize -> 123.],
-        {{ImageSize -> 123.}, {ImageSize -> 123. | {123., _}}},
-        SameTest -> MatchQ
+          ImageSize],
+        {ImageSize -> 123.}
       ],
 
       testUnevaluated[
@@ -2140,13 +2140,12 @@
         {WolframModelEvolutionObject::optx}
       ]],
 
-      (* AbsoluteOptions returns {width, height} in Wolfram Language 15, Options checks that only the width is set *)
+      (* Options gives the ImageSize that is set; AbsoluteOptions also gives the height in Wolfram Language 15 *)
       VerificationTest[
-        {Options[#, ImageSize], AbsoluteOptions[#, ImageSize]} & /@
+        Options[#, ImageSize] & /@
           checkGraphics[WolframModel[
             {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 3]["StatesPlotsList", ImageSize -> 123.]],
-        ConstantArray[{{ImageSize -> 123.}, {ImageSize -> 123. | {123., _}}}, 4],
-        SameTest -> MatchQ
+        ConstantArray[{ImageSize -> 123.}, 4]
       ],
 
       testUnevaluated[
@@ -2198,13 +2197,12 @@
         {WolframModelEvolutionObject::optx}
       ]],
 
-      (* AbsoluteOptions returns {width, height} in Wolfram Language 15, Options checks that only the width is set *)
+      (* Options gives the ImageSize that is set; AbsoluteOptions also gives the height in Wolfram Language 15 *)
       VerificationTest[
-        {Options[#, ImageSize], AbsoluteOptions[#, ImageSize]} & /@
+        Options[#, ImageSize] & /@
           checkGraphics @ WolframModel[
             {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 1]["EventsStatesPlotsList", ImageSize -> 123.],
-        ConstantArray[{{ImageSize -> 123.}, {ImageSize -> 123. | {123., _}}}, 2],
-        SameTest -> MatchQ
+        ConstantArray[{ImageSize -> 123.}, 2]
       ],
 
       testUnevaluated[

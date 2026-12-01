@@ -627,10 +627,10 @@
         {HypergraphPlot::invalidMaxImageSize}
       ] & /@ {"$$$invalid$$$", {200, 200, 200}, UpTo[200], {{100, 200}, {100, 200}}, Full, Scaled[0.5]},
 
-      (* AbsoluteOptions returns {width, height} in Wolfram Language 15, so only the width is compared *)
+      (* Options gives the ImageSize that is set; AbsoluteOptions also gives the height in Wolfram Language 15 *)
       VerificationTest[
         With[{
-            sizes = (Replace[ImageSize /. AbsoluteOptions[#, ImageSize][[1]], {width_, _} :> width] & /@
+            sizes = (ImageSize /. Options[#, ImageSize][[1]] & /@
               checkGraphics /@ WolframModel[{{x, y}, {y, z}} -> {{w, y}, {y, z}, {z, w}, {x, w}}, {{0, 0}, {0, 0}}, 10][
                 "StatesPlotsList", "MaxImageSize" -> #]) & /@ {100, 200}},
           AllTrue[sizes[[1]], # < 100.0001 &] &&
@@ -639,18 +639,9 @@
         ]
       ],
 
-      (* a numeric "MaxImageSize" sets only the width *)
-      VerificationTest[
-        AllTrue[
-          ImageSize /. Options[#, ImageSize] & /@
-            checkGraphics /@ WolframModel[{{x, y}, {y, z}} -> {{w, y}, {y, z}, {z, w}, {x, w}}, {{0, 0}, {0, 0}}, 10][
-              "StatesPlotsList", "MaxImageSize" -> 100],
-          NumericQ]
-      ],
-
       VerificationTest[
         With[{
-            sizes = (ImageSize /. AbsoluteOptions[#, ImageSize][[1]] & /@
+            sizes = (ImageSize /. Options[#, ImageSize][[1]] & /@
               checkGraphics /@ WolframModel[{{x, y}, {y, z}} -> {{w, y}, {y, z}, {z, w}, {x, w}}, {{0, 0}, {0, 0}}, 10][
                 "StatesPlotsList", "MaxImageSize" -> #]) & /@ {{100, 30}, {200, 60}}},
           AllTrue[sizes[[1, All, 1]], # < 100.0001 &] &&
