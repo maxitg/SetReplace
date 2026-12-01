@@ -9,6 +9,27 @@ If[!SubsetQ[{"--skip-library-build"}, $arguments],
 ];
 $skipLibraryBuildQ = MemberQ[$arguments, "--skip-library-build"];
 
+(* PacletInstall installs a paclet that the running kernel is too old to load, and the previous paclet is uninstalled
+   before that, so check the version first. This runs on old kernels, so it only uses functions that exist there. *)
+$requiredVersion = FirstCase[
+  ReadList[FileNameJoin[{DirectoryName[$InputFileName], "PacletInfo.m"}], Hold[Expression]],
+  (HoldPattern[key_Symbol -> version_String] /; SymbolName[Unevaluated[key]] === "MathematicaVersion") :> version,
+  None,
+  Infinity];
+If[!StringQ[$requiredVersion] ||
+    !StringMatchQ[$requiredVersion, DigitCharacter .. ~~ Repeated["." ~~ DigitCharacter .., {0, 1}] ~~ "+"],
+  Print[
+    "Could not read MathematicaVersion of the form \"15.0+\" from PacletInfo.m. Install failed. ",
+    "The installed paclet was not changed."];
+  Exit[1];
+];
+If[$VersionNumber < ToExpression[StringDrop[$requiredVersion, -1]],
+  Print[
+    "SetReplace requires Wolfram Language ", $requiredVersion, ", but this kernel is ", First[StringSplit[$Version]],
+    ". Install failed. The installed paclet was not changed."];
+  Exit[1];
+];
+
 Check[
   Get[FileNameJoin[{DirectoryName[$InputFileName], "DevUtils", "init.m"}]];
   Off[General::stop];
