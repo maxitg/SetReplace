@@ -28,6 +28,9 @@
         $gitTestClone = FileNameJoin[{$gitTestDirectory, "clone"}];
         $gitTestHooks = CreateDirectory[FileNameJoin[{$gitTestDirectory, "hooks"}]];
         $gitTestHome = DirectoryName[CreateDirectory[FileNameJoin[{$gitTestDirectory, "home", "git"}]]];
+        (* an empty file named git without execute permission *)
+        $gitTestNonExecutable = CreateDirectory[FileNameJoin[{$gitTestDirectory, "nonexecutable"}]];
+        Put[FileNameJoin[{$gitTestNonExecutable, "git"}]];
         $gitTestEnvironment = Association @ Select[Normal @ GetEnvironment[], !StringStartsQ[First[#], "GIT_"] &];
 
         git::failed = "`1` failed: `2`";
@@ -89,6 +92,7 @@
             headSHA = $gitTestHeadSHA,
             cloneHeadSHA = $gitTestCloneHeadSHA,
             home = $gitTestHome,
+            nonExecutable = $gitTestNonExecutable,
             environmentToRestore = $gitTestEnvironmentToRestore}, {
           VerificationTest[
             SetReplaceDevUtils`GitSHAWithDirtyStar[clone],
@@ -116,7 +120,20 @@
               SetEnvironment[environmentToRestore]
             ],
             Missing["NotAvailable"],
-            {SetReplaceDevUtils`GitSHAWithDirtyStar::gitnotrun}
+            {SetReplaceDevUtils`GitSHAWithDirtyStar::gitnotfound}
+          ],
+
+          (* a file named git without execute permission earlier on the PATH is skipped *)
+          VerificationTest[
+            Internal`WithLocalSettings[
+              SetEnvironment[
+                "PATH" -> nonExecutable <> If[$OperatingSystem === "Windows", ";", ":"] <> Environment["PATH"]]
+            ,
+              SetReplaceDevUtils`GitSHAWithDirtyStar[clone]
+            ,
+              SetEnvironment[environmentToRestore]
+            ],
+            cloneHeadSHA
           ],
 
           (* RunProcess would take a directory named git in the current directory, such as ~/git in a notebook started
