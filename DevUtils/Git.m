@@ -2,9 +2,24 @@ Package["SetReplaceDevUtils`"]
 
 PackageImport["GeneralUtilities`"]
 
+PackageExport["GitExecutable"]
 PackageExport["GitProcessEnvironment"]
 PackageExport["GitSHAWithDirtyStar"]
 PackageExport["CalculateMinorVersionNumber"]
+
+SyntaxInformation[GitExecutable] = {"ArgumentsPattern" -> {}};
+
+SetUsage @ "
+GitExecutable[] gives the absolute path of the first git program on the PATH, or Missing['NotFound'] if there is none.
+* RunProcess also looks for a program in the current directory, and takes a directory with the same name for it, \
+such as ~/git in a notebook started in the home directory. So git is run by its absolute path.
+";
+
+GitExecutable[] := SelectFirst[
+  FileNameJoin[{#, If[$OperatingSystem === "Windows", "git.exe", "git"]}] & /@
+    StringSplit[Replace[Environment["PATH"], Except[_String] -> ""], If[$OperatingSystem === "Windows", ";", ":"]],
+  FileType[#] === File &,
+  Missing["NotFound"]];
 
 (* variables such as GIT_DIR, which git sets for hooks and git rebase --exec, would make git read another repository
 than the one given with -C (this is the list from git rev-parse --local-env-vars) *)
@@ -28,7 +43,12 @@ General::gitnotrun = "Could not run git `1` in `2`. Check that git is on the PAT
 
 (* gives the output of git, or a Failure for gitMessage *)
 runGit[repositoryDirectory_, args___String] := ModuleScope[
-  result = RunProcess[{"git", "-C", repositoryDirectory, args}, ProcessEnvironment -> GitProcessEnvironment[]];
+  git = GitExecutable[];
+  result = If[StringQ[git],
+    RunProcess[{git, "-C", repositoryDirectory, args}, ProcessEnvironment -> GitProcessEnvironment[]]
+  ,
+    $Failed
+  ];
   Which[
     !AssociationQ[result],
       Failure["GitNotRun", <|"Arguments" -> StringRiffle[{args}], "Repository" -> repositoryDirectory|>],
