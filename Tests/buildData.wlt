@@ -72,7 +72,8 @@
 
         $gitTestHeadSHA = git["-C", $gitTestRepository, "rev-parse", "HEAD"];
         $gitTestCloneHeadSHA = git["-C", $gitTestClone, "rev-parse", "HEAD"];
-        $gitTestEnvironmentToRestore = # -> Replace[Environment[#], $Failed -> None] & /@ {"GIT_DIR", "GIT_WORK_TREE"};
+        $gitTestEnvironmentToRestore =
+          # -> Replace[Environment[#], $Failed -> None] & /@ {"GIT_DIR", "GIT_WORK_TREE", "PATH"};
       ];
     ),
     "tests" -> {
@@ -99,7 +100,21 @@
 
           VerificationTest[
             SetReplaceDevUtils`GitSHAWithDirtyStar[FileNameJoin[{repository, "nonexistent"}]],
-            Missing["NotAvailable"]
+            Missing["NotAvailable"],
+            {SetReplaceDevUtils`GitSHAWithDirtyStar::gitfailed}
+          ],
+
+          (* git cannot be run if it is not on the PATH *)
+          VerificationTest[
+            Internal`WithLocalSettings[
+              SetEnvironment["PATH" -> FileNameJoin[{repository, "nonexistent"}]]
+            ,
+              SetReplaceDevUtils`GitSHAWithDirtyStar[clone]
+            ,
+              SetEnvironment[environmentToRestore]
+            ],
+            Missing["NotAvailable"],
+            {RunProcess::pnfd, SetReplaceDevUtils`GitSHAWithDirtyStar::gitnotrun}
           ],
 
           (* GIT_DIR and GIT_WORK_TREE are ignored, so the SHA is that of the clone, not of the repository *)
@@ -128,7 +143,8 @@
 
           VerificationTest[
             SetReplaceDevUtils`CalculateMinorVersionNumber[repository, "nonexistent"],
-            Missing["NotAvailable"]
+            Missing["NotAvailable"],
+            {SetReplaceDevUtils`CalculateMinorVersionNumber::gitfailed}
           ]
         }]
       ,
