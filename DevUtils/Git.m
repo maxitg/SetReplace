@@ -10,16 +10,28 @@ PackageExport["CalculateMinorVersionNumber"]
 SyntaxInformation[GitExecutable] = {"ArgumentsPattern" -> {}};
 
 SetUsage @ "
-GitExecutable[] gives the absolute path of the first git program on the PATH, or Missing['NotFound'] if there is none.
+GitExecutable[] gives the absolute path of the first executable git program on the PATH, or Missing['NotFound'] \
+if there is none.
 * RunProcess also looks for a program in the current directory, and takes a directory with the same name for it, \
 such as ~/git in a notebook started in the home directory. So git is run by its absolute path.
 ";
 
-GitExecutable[] := SelectFirst[
-  FileNameJoin[{#, If[$OperatingSystem === "Windows", "git.exe", "git"]}] & /@
-    StringSplit[Replace[Environment["PATH"], Except[_String] -> ""], If[$OperatingSystem === "Windows", ";", ":"]],
-  FileType[#] === File &,
-  Missing["NotFound"]];
+GitExecutable[] := Replace[
+  SelectFirst[
+    FileNameJoin[{#, If[$OperatingSystem === "Windows", "git.exe", "git"]}] & /@
+      (* an empty entry means the current directory to a shell, which is what this function avoids, so it is dropped *)
+      DeleteCases[
+        StringSplit[Replace[Environment["PATH"], Except[_String] -> ""], If[$OperatingSystem === "Windows", ";", ":"]],
+        ""],
+    executableFileQ,
+    Missing["NotFound"]],
+  path_String :> ExpandFileName[path]];
+
+(* as a shell does, a file without execute permission is skipped; FileInformation may not give "Permissions" in older
+versions, so then the file is used *)
+executableFileQ[path_] := FileType[path] === File && Or[
+  $OperatingSystem === "Windows",
+  Replace[Quiet @ FileInformation[path, "Permissions"], {p_Integer :> BitAnd[p, 8^^111] =!= 0, _ -> True}]];
 
 (* variables such as GIT_DIR, which git sets for hooks and git rebase --exec, would make git read another repository
 than the one given with -C (this is the list from git rev-parse --local-env-vars) *)
@@ -39,32 +51,37 @@ GitProcessEnvironment[] :=
   Association @ DeleteCases[Normal @ GetEnvironment[], Rule[Alternatives @@ $localGitEnvironmentVariables, _]];
 
 General::gitfailed = "git `1` failed in `2` with exit code `3`: `4`";
-General::gitnotrun = "Could not run git `1` in `2`. Check that git is on the PATH, which is `3`.";
+General::gitnotfound = "Could not run git `1` in `2`, because git is not on the PATH, which is `3`.";
+General::gitnotrun = "Could not run `3` `1` in `2`.";
 
 (* gives the output of git, or a Failure for gitMessage *)
 runGit[repositoryDirectory_, args___String] := ModuleScope[
   git = GitExecutable[];
+  (* a launch failure is reported by gitMessage *)
   result = If[StringQ[git],
-    RunProcess[{git, "-C", repositoryDirectory, args}, ProcessEnvironment -> GitProcessEnvironment[]]
+    Quiet @ RunProcess[{git, "-C", repositoryDirectory, args}, ProcessEnvironment -> GitProcessEnvironment[]]
   ,
     $Failed
   ];
+  command = <|"Arguments" -> StringRiffle[{args}], "Repository" -> repositoryDirectory|>;
   Which[
+    !StringQ[git],
+      Failure["GitNotFound", command],
     !AssociationQ[result],
-      Failure["GitNotRun", <|"Arguments" -> StringRiffle[{args}], "Repository" -> repositoryDirectory|>],
+      Failure["GitNotRun", Append[command, "Executable" -> git]],
     result["ExitCode"] =!= 0,
-      Failure["GitFailed", <|
-        "Arguments" -> StringRiffle[{args}],
-        "Repository" -> repositoryDirectory,
-        "ExitCode" -> result["ExitCode"],
-        "StandardError" -> StringTrim[result["StandardError"]]|>],
+      Failure["GitFailed", Join[
+        command, <|"ExitCode" -> result["ExitCode"], "StandardError" -> StringTrim[result["StandardError"]]|>]],
     True,
       StringTrim[result["StandardOutput"]]
   ]
 ];
 
+gitMessage[function_, Failure["GitNotFound", data_]] :=
+  Message[MessageName[function, "gitnotfound"], data["Arguments"], data["Repository"], Environment["PATH"]];
+
 gitMessage[function_, Failure["GitNotRun", data_]] :=
-  Message[MessageName[function, "gitnotrun"], data["Arguments"], data["Repository"], Environment["PATH"]];
+  Message[MessageName[function, "gitnotrun"], data["Arguments"], data["Repository"], data["Executable"]];
 
 gitMessage[function_, Failure["GitFailed", data_]] := Message[
   MessageName[function, "gitfailed"], data["Arguments"], data["Repository"], data["ExitCode"], data["StandardError"]];
