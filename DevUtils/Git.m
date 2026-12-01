@@ -23,11 +23,31 @@ GitProcessEnvironment[] gives the environment for RunProcess to run git in the r
 GitProcessEnvironment[] :=
   Association @ DeleteCases[Normal @ GetEnvironment[], Rule[Alternatives @@ $localGitEnvironmentVariables, _]];
 
+General::gitfailed = "git `1` failed in `2` with exit code `3`: `4`";
+General::gitnotrun = "Could not run git `1` in `2`. Check that git is on the PATH, which is `3`.";
+
+(* gives the output of git, or a Failure for gitMessage *)
 runGit[repositoryDirectory_, args___String] := ModuleScope[
-  result =
-    Quiet @ RunProcess[{"git", "-C", repositoryDirectory, args}, ProcessEnvironment -> GitProcessEnvironment[]];
-  If[AssociationQ[result] && result["ExitCode"] === 0, StringTrim[result["StandardOutput"]], $Failed]
+  result = RunProcess[{"git", "-C", repositoryDirectory, args}, ProcessEnvironment -> GitProcessEnvironment[]];
+  Which[
+    !AssociationQ[result],
+      Failure["GitNotRun", <|"Arguments" -> StringRiffle[{args}], "Repository" -> repositoryDirectory|>],
+    result["ExitCode"] =!= 0,
+      Failure["GitFailed", <|
+        "Arguments" -> StringRiffle[{args}],
+        "Repository" -> repositoryDirectory,
+        "ExitCode" -> result["ExitCode"],
+        "StandardError" -> StringTrim[result["StandardError"]]|>],
+    True,
+      StringTrim[result["StandardOutput"]]
+  ]
 ];
+
+gitMessage[function_, Failure["GitNotRun", data_]] :=
+  Message[MessageName[function, "gitnotrun"], data["Arguments"], data["Repository"], Environment["PATH"]];
+
+gitMessage[function_, Failure["GitFailed", data_]] := Message[
+  MessageName[function, "gitfailed"], data["Arguments"], data["Repository"], data["ExitCode"], data["StandardError"]];
 
 SyntaxInformation[GitSHAWithDirtyStar] = {"ArgumentsPattern" -> {repositoryDirectory_}};
 
@@ -36,16 +56,19 @@ FE`Evaluate[FEPrivate`AddSpecialArgCompletion["GitSHAWithDirtyStar" -> {2}]];
 SetUsage @ "
 GitSHAWithDirtyStar['repositoryDirectory$'] returns the SHA hash of the commit that is currently checked out \
 in the Git repository at 'repositoryDirectory$', followed by a '*' character if the working tree is dirty.
-* If the git command cannot read the repository, Missing['NotAvailable'] is returned.
+* If the git command cannot read the repository, a message is issued, and Missing['NotAvailable'] is returned.
 ";
 
 GitSHAWithDirtyStar[repositoryDirectory_] := ModuleScope[
   sha = runGit[repositoryDirectory, "rev-parse", "HEAD"];
   (* untracked files make the tree dirty whatever status.showUntrackedFiles is set to *)
-  status =
-    runGit[repositoryDirectory, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"];
+  status = If[FailureQ[sha],
+    sha
+  ,
+    runGit[repositoryDirectory, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"]
+  ];
   Which[
-    !StringQ[sha] || !StringQ[status], Missing["NotAvailable"],
+    FailureQ[status], gitMessage[GitSHAWithDirtyStar, status]; Missing["NotAvailable"],
     status === "", sha,
     True, sha <> "*"
   ]
@@ -60,20 +83,25 @@ CalculateMinorVersionNumber[repositoryDirectory$, masterBranch$] will calculate 
 derived from the number of commits between the last checkpoint and the masterBranch$. \
 The checkpoint is defined in scripts/version.wl.
 * If there is no local masterBranch$, origin/masterBranch$ is used.
-* If the commits cannot be counted, Missing['NotAvailable'] is returned.
+* If the commits cannot be counted, a message is issued, and Missing['NotAvailable'] is returned.
 ";
 
 CalculateMinorVersionNumber[repositoryDirectory_, masterBranch_] := ModuleScope[
   checkpoint = Import[FileNameJoin[{repositoryDirectory, "scripts", "version.wl"}]]["Checkpoint"];
   (* full names, so that a tag with the same name is not used; a clone of another branch only has origin/masterBranch *)
   mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", "refs/heads/" <> masterBranch];
-  If[!StringQ[mergeBase],
+  If[MatchQ[mergeBase, Failure["GitFailed", _]],
     mergeBase = runGit[repositoryDirectory, "merge-base", "HEAD", "refs/remotes/origin/" <> masterBranch];
   ];
-  commitCount = If[StringQ[mergeBase],
-    runGit[repositoryDirectory, "rev-list", "--count", checkpoint <> ".." <> mergeBase]
+  commitCount = If[FailureQ[mergeBase],
+    mergeBase
   ,
-    $Failed
+    runGit[repositoryDirectory, "rev-list", "--count", checkpoint <> ".." <> mergeBase]
   ];
-  If[StringQ[commitCount], Max[0, FromDigits[commitCount] - 1], Missing["NotAvailable"]]
+  If[FailureQ[commitCount],
+    gitMessage[CalculateMinorVersionNumber, commitCount];
+    Missing["NotAvailable"]
+  ,
+    Max[0, FromDigits[commitCount] - 1]
+  ]
 ];
