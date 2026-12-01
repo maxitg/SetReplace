@@ -31,7 +31,7 @@
       Attributes[Global`testUnevaluated] = Attributes[Global`testSymbolLeak] = {HoldAll};
       Global`testUnevaluated[args___] := SetReplace`PackageScope`testUnevaluated[VerificationTest, args];
       Global`testSymbolLeak[args___] := SetReplace`PackageScope`testSymbolLeak[VerificationTest, args];
-      Global`inputCountRange = SetReplace`PackageScope`inputCountRange;
+      Global`multisetRuleInputCountRange = SetReplace`PackageScope`multisetRuleInputCountRange;
 
       (* These will not be necessary once we have properties. *)
       allExpressions[Multihistory[_, data_]] := Normal @ data["Expressions"];
@@ -142,6 +142,8 @@
          {{Repeated[x_, 2]} :> {x + 1}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 9]},
          {{Repeated[x_, {2, 3}]} :> {x + 1}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 12]},
          {{Repeated[x_, {2}]} :> {x + 1}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 6]},
+         {{a_, Repeated[b_, {0, 1}]} :> {a}, MaxGeneration -> 1, {1}, {1}},
+         {{Repeated[x_, {0}]} :> {0}, MaxGeneration -> 1, {1}, {0}},
          {{x_ ...} :> {x + 1}, MaxGeneration -> 1, {1}, {1, 2, 2, 2, 2}},
          {{RepeatedNull[x_, 2]} :> {x + 1}, MaxGeneration -> 1, {1, 1}, Join[{1}, ConstantArray[2, 9]]},
          {{RepeatedNull[x_, {2, 3}]} :> {x + 1}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 12]},
@@ -150,6 +152,8 @@
          {{x : Except[1, _Integer]} :> {x + 1}, MaxGeneration -> 1, {0, 1, "x"}, {1}},
          {{Longest[Repeated[x_, {2}]]} :> {x + 1}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 6]},
          {{Shortest[Repeated[x_, {2}]]} :> {x + 1}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 6]},
+         {{Longest[x_, 1]} :> {x + 1}, MaxGeneration -> 1, {1, 2}, {2, 3}},
+         {{Shortest[x_, 1]} :> {x + 1}, MaxGeneration -> 1, {1, 2}, {2, 3}},
          {{OptionsPattern[]} :> {3}, MaxGeneration -> 1, {1, {"test" -> 2}}, {3, 3}},
          {{OptionsPattern[], OptionsPattern[]} :> {3}, MaxGeneration -> 1, {1, {"test" -> 2}}, {3, 3, 3}},
          {{PatternSequence[x_, y_]} :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {3, 3, 4, 4, 5, 5}},
@@ -162,7 +166,14 @@
          {{KeyValuePattern[{}]} :> {3}, MaxGeneration -> 1, {1, {}, {"test" -> 2}}, {3, 3}},
          {{a_ /; OddQ[a], (b_ ? EvenQ)} :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
          {{a_ : 0} :> {a}, MaxGeneration -> 1, {1, 2, 3, 4}, {0, 1, 2, 3, 4, 0}},
+         (* List has no Default, so x_. without a default value cannot match zero elements *)
+         {{x_.} :> {x + 1}, MaxGeneration -> 1, {1}, {2}},
+         {{a_, b_.} :> {a + b}, MaxGeneration -> 1, {1, 2}, {3, 3}},
+         {{a_, x_ : Sequence[]} :> {a + x}, MaxGeneration -> 1, {1, 2}, {3, 3}},
+         {{{a_, b_.} :> {a + b}, {x_} :> {-x}}, MaxGeneration -> 1, {1, 2}, {-1, -2, 3, 3}},
          {HoldPattern @ {_[x_ + x_]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[2 + 3], Hold[x + x]}, {0, 0, 0, 0}},
+         (* a rule that matches nothing does not block the other rules *)
+         {{HoldPattern[{Sequence[a_, b_]}] :> {0}, {x_} :> {x + 1}}, MaxGeneration -> 1, {1}, {2}},
          {{Literal[x__]} :> {Length[{x}]}, MaxGeneration -> 1, {1, 2}, {1, 1, 2, 2}},
          {{Literal[Longest[x__, 1]]} :> {Length[{x}]}, MaxGeneration -> 1, {1, 2}, {1, 1, 2, 2}},
          {{x_} | HoldPattern[{x_, y_}] :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {1, 2, 3, 3, 3, 4, 4, 5, 5}},
@@ -173,6 +184,14 @@
 
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{{1}} :> {}], MaxGeneration -> 1] @ {{1}}, 1],
+
+      (* These ranges are checked directly. If they were wrong, matching would only be slower, because malformed ranges
+         become {0, Infinity}. Matching Repeated[_, k] also produces messages. *)
+      VerificationTest[multisetRuleInputCountRange[#1], #2] & @@@ {
+        {HoldPattern[{Sequence[a_, b_], c_}] :> {}, {Infinity, 1}},
+        {{Repeated[_, k]} :> {}, {0, Infinity}},
+        {{a_, Repeated[b_, {0, 1}]} :> {}, {1, 2}},
+        {{Repeated[x_, {2, 3}], RepeatedNull[y_, {2}]} :> {}, {4, 5}}},
 
       Function[{rules, parameters, init, expectedMaxGeneration, expectedEventCount},
           VerificationTest[
@@ -201,7 +220,7 @@
          inferred on WL versions that the pattern constructs in Kernel/MultisetSubstitutionSystem.m have been checked
          against. These tests are a reminder: if they fail on a new WL version, follow the comment above the version
          gate at the end of sequencePatternLengthRange in Kernel/MultisetSubstitutionSystem.m. *)
-      VerificationTest[inputCountRange[#], {2, 2}] & /@ {
+      VerificationTest[multisetRuleInputCountRange[#], {2, 2}] & /@ {
         {DirectedEdge[a_, b_], DirectedEdge[b_, c_]} :> {DirectedEdge[a, c]},
         {a_ -> b_, b_ -> c_} :> {a -> c}},
 
@@ -394,6 +413,53 @@
           #2,
           SameTest -> MatchQ] & @@@
        {{2, {2, 2, 2, 2, 1, 1, 0..}}, {3, {2, 2, 3, 1, 1, 1, 0..}}}
+    }
+  |>,
+  "Multiset System Pattern Constructs" -> <|
+    "init" -> (
+      Global`multisetRuleInputCountRange = SetReplace`PackageScope`multisetRuleInputCountRange;
+
+      (* Every System` symbol s is put into one-element list patterns HoldPattern[{s[args]}] with many inert argument
+         forms, which are matched against lists of 0 to 4 tokens of several kinds. s[args] is never evaluated. A
+         violation is a pattern whose matched list lengths are outside its computed input count range. On WL versions
+         newer than the version gate in Kernel/MultisetSubstitutionSystem.m, unknown System` heads get {0, Infinity},
+         so new pattern constructs are only reported once the gate is raised. *)
+      trueQ[___] := True;
+      $patternArgumentForms = {
+        Hold[], Hold[_], Hold[__], Hold[___], Hold[x__], Hold[x___], Hold[_.], Hold[x_.], Hold[_Integer],
+        Hold[__Integer], Hold[1], Hold[2], Hold[0], Hold["s"], Hold[{}], Hold[{_}], Hold[{__}], Hold[x], Hold[_ -> _],
+        Hold[trueQ], Hold[True], Hold[Infinity], Hold[PatternSequence[_, _]], Hold[_, 2], Hold[_, 0], Hold[_, Infinity],
+        Hold[_, {0, 2}], Hold[_, {2}], Hold[_, {0}], Hold[_, {1, 3}], Hold[__, 2], Hold[__, {0, 2}], Hold[___, {2}],
+        Hold[x__, 2], Hold[_, _], Hold[__, __], Hold[_, __], Hold[__, _], Hold[_, ___], Hold[___, _], Hold[x_, x_],
+        Hold[_, 1], Hold[__, 1], Hold[1, _], Hold[1, __], Hold[__, "s"], Hold["s", __], Hold[x, __], Hold[__, x],
+        Hold[__, trueQ], Hold[trueQ, __], Hold[_, trueQ], Hold[x__, True], Hold[{_}, {__}], Hold[__, {}],
+        Hold[_, _, _], Hold[__, __, __], Hold[_, __, 2], Hold[__, 2, 3], Hold[x, _, __], Hold[_, _, _, _]};
+      $patternTokenLists = {
+        {1, 2, 3, 4}, {a, b, c, d}, {a, a, a, a}, {"a", "b", "c", "d"}, {{1}, {2}, {3}, {4}}, {{}, {}, {}, {}},
+        {1 -> 2, 3 -> 4, 5 -> 6, 7 -> 8}, {1, a, "b", {2}}};
+      matchedListLengths[pattern_] := Quiet @ TimeConstrained[
+        MemoryConstrained[
+          Union @ Flatten @ Table[
+            If[TrueQ @ MatchQ[Take[tokens, n], pattern], n, Nothing], {tokens, $patternTokenLists}, {n, 0, 4}],
+          10^8,
+          $Aborted],
+        5];
+      patternRangeViolation[pattern_] := With[{
+          lengths = matchedListLengths[pattern], range = Quiet @ multisetRuleInputCountRange[pattern :> {}]},
+        If[lengths === $Aborted || lengths =!= {} && (Min[lengths] < First[range] || Max[lengths] > Last[range]),
+          {Extract[pattern, {1, 1}, HoldForm], lengths, range}
+        ,
+          Nothing
+        ]
+      ];
+      systemPatternRangeViolations[] := Catenate @ Map[
+        Function[heldSymbol,
+          patternRangeViolation[Replace[{heldSymbol, #}, {Hold[s_], Hold[args___]} :> HoldPattern[{s[args]}]]] & /@
+            $patternArgumentForms],
+        Cases[ToExpression["System`" <> #, InputForm, Hold] & /@ Names["System`*"], Hold[_Symbol]]];
+    ),
+    "tests" -> {
+      VerificationTest[systemPatternRangeViolations[], {}, TimeConstraint -> 600]
     }
   |>
 |>

@@ -4,7 +4,7 @@ PackageImport["GeneralUtilities`"]
 
 PackageExport["MultisetSubstitutionSystem"]
 
-PackageScope["inputCountRange"]
+PackageScope["multisetRuleInputCountRange"]
 
 SetUsage @ "
 MultisetSubstitutionSystem[{pattern$1, pattern$2, $$} :> output$] is a rewriting system that replaces subsets with \
@@ -27,7 +27,7 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
   Module[{rules, ruleInputCountRanges, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents,
           terminationReason},
     rules = parseRules[rawRules];
-    ruleInputCountRanges = inputCountRange /@ rules;
+    ruleInputCountRanges = multisetRuleInputCountRange /@ rules;
     {maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents} = Values @ parameters;
     minEventInputs = Max[minEventInputs, Min[ruleInputCountRanges[[All, 1]]]];
     maxEventInputs = Min[maxEventInputs, Max[ruleInputCountRanges[[All, 2]]]];
@@ -230,6 +230,11 @@ declareMessage[General::invalidMultisetRules, "Rules `rules` must be a Rule, a R
 parseRules[rawRules_] := throw[Failure["invalidMultisetRules", <|"rules" -> rawRules|>]];
 parseRules[rawRules___] /; !CheckArguments[MultisetSubstitutionSystem[rawRules], 1] := throw[Failure[None, <||>]];
 
+(* A public property for this is proposed in #772. A range that is not a pair of integers or Infinity becomes
+   {0, Infinity}, so that a malformed rule does not block the other rules. *)
+multisetRuleInputCountRange[rule_] :=
+  Replace[inputCountRange[rule], Except[{Repeated[_Integer ? NonNegative | Infinity, {2}]}] -> {0, Infinity}];
+
 inputCountRange[(input_ :> _) | (input_ -> _)] := inputCountRange[input];
 inputCountRange[Verbatim[HoldPattern][input_List]] :=
   Total[Append[ReleaseHold @ Map[sequencePatternLengthRange, Hold[input], {2}], {0, 0}]];
@@ -241,9 +246,13 @@ inputCountRange[Verbatim[Except][_, p_]] := inputCountRange[p];
 inputCountRange[Verbatim[Verbatim][p_List]] := ConstantArray[Length[p], 2];
 inputCountRange[_] := {0, Infinity};
 
-(* We need to hold the pattern from now on because sequencePatternLengthRange may be called from inside HoldPattern. *)
+(* We need to hold the pattern from now on because sequencePatternLengthRange may be called from inside HoldPattern.
+   SequenceHold keeps a held Sequence[...] as a single argument. It never matches, because tokens are elements of
+   evaluated lists, which cannot contain Sequence expressions. *)
 
-Attributes[sequencePatternLengthRange] := {HoldFirst};
+Attributes[sequencePatternLengthRange] := {HoldFirst, SequenceHold};
+
+sequencePatternLengthRange[_Sequence] := {Infinity, 0};
 
 (* Here we enumerate all possible WL pattern constructs from https://reference.wolfram.com/language/guide/Patterns.html.
    If a pattern construct has incorrect syntax, we return {Infinity, 0}, which means nothing can be matched. *)
@@ -265,23 +274,31 @@ zeroPreferenceProduct[{a_, b_}, {c_, d_}] := {zeroPreferenceProduct[a, c], zeroP
 
 sequencePatternLengthRange[Verbatim[Repeated][p_]] := {Min @ sequencePatternLengthRange[p], Infinity};
 sequencePatternLengthRange[Verbatim[RepeatedNull][_]] := {0, Infinity};
+(* Plain heads (rather than an Alternatives head) let the kernel sort these before the max_ definitions below. *)
+sequencePatternLengthRange[Verbatim[Repeated][p_, {min_, max_}]] :=
+  zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
+sequencePatternLengthRange[Verbatim[RepeatedNull][p_, {min_, max_}]] :=
+  zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
+sequencePatternLengthRange[Verbatim[Repeated][p_, {n_}]] :=
+  zeroPreferenceProduct[{n, n}, sequencePatternLengthRange[p]];
+sequencePatternLengthRange[Verbatim[RepeatedNull][p_, {n_}]] :=
+  zeroPreferenceProduct[{n, n}, sequencePatternLengthRange[p]];
 sequencePatternLengthRange[Verbatim[Repeated][p_, max_]] :=
   zeroPreferenceProduct[{1, max}, sequencePatternLengthRange[p]];
 sequencePatternLengthRange[Verbatim[RepeatedNull][p_, max_]] :=
   {0, zeroPreferenceProduct[max, Max @ sequencePatternLengthRange[p]]};
-sequencePatternLengthRange[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {min_, max_}]] :=
-  zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {n_}]] :=
-  zeroPreferenceProduct[{n, n}, sequencePatternLengthRange[p]];
 sequencePatternLengthRange[Verbatim[Repeated][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[RepeatedNull][___]] := {Infinity, 0};
 
 (* Variable-length sequences are not allowed as a second argument to Except. *)
 sequencePatternLengthRange[_Except] := {1, 1};
 
+(* The second argument of Longest and Shortest is a priority, which the kernel does not validate. *)
 sequencePatternLengthRange[Verbatim[Longest][p_]] := sequencePatternLengthRange[p];
+sequencePatternLengthRange[Verbatim[Longest][p_, _]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Longest][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[Shortest][p_]] := sequencePatternLengthRange[p];
+sequencePatternLengthRange[Verbatim[Shortest][p_, _]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Shortest][___]] := {Infinity, 0};
 
 sequencePatternLengthRange[_OptionsPattern] := {0, Infinity};
@@ -294,9 +311,8 @@ sequencePatternLengthRange[_Verbatim] := {1, 1};
 sequencePatternLengthRange[Verbatim[HoldPattern][p_]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[HoldPattern][___]] := {Infinity, 0};
 
-(* Literal is an obsolete name of HoldPattern that is not in the guide, but still works. It can take the range of its
-   argument like HoldPattern once the ranges above are never too narrow (#700). Until then, its range is not limited. *)
-sequencePatternLengthRange[Verbatim[Literal][_]] := {0, Infinity};
+(* Literal is an obsolete name of HoldPattern that is not in the guide, but still works. *)
+sequencePatternLengthRange[Verbatim[Literal][p_]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Literal][___]] := {Infinity, 0};
 
 sequencePatternLengthRange[_KeyValuePattern] := {1, 1};
@@ -308,6 +324,10 @@ sequencePatternLengthRange[Verbatim[PatternTest][p_, _]] := sequencePatternLengt
 sequencePatternLengthRange[Verbatim[PatternTest][___]] := {Infinity, 0};
 
 sequencePatternLengthRange[Verbatim[Optional][p_, _]] := {0, Max @ sequencePatternLengthRange[p]};
+(* Optional[p] without a default value, such as x_., matches zero elements only if the enclosing head has a Default.
+   Rule inputs are in a List, which is Locked and has none, so it only matches single elements, even if p is a sequence
+   pattern. *)
+sequencePatternLengthRange[Verbatim[Optional][_]] := {1, 1};
 sequencePatternLengthRange[Verbatim[Optional][___]] := {Infinity, 0};
 
 (* Documented pattern constructs are compound expressions with System` heads other than List. So lists, atoms, and
@@ -319,13 +339,10 @@ sequencePatternLengthRange[h_[___]] /; !MatchQ[Unevaluated[h], _Symbol] || Conte
 
 (* What remains are System` expressions, such as DirectedEdge[a_, b_], a_ -> b_ or x_ + y_. They are not pattern
    constructs on the WL versions that the definitions above have been checked against, the last of which is WL 15.0.
-   For a new WL version, repeat the three checks:
-   1. Compare the Patterns guide (https://reference.wolfram.com/language/guide/Patterns.html) with the definitions
-      above.
-   2. Read the reference pages of the System` symbols added or modified since the last checked version. Look for new
-      pattern constructs and for new argument forms of the constructs above.
-   3. Run scripts/scanPatternConstructs.wls. It reports the heads that let one list element match zero or several
-      elements, and the patterns whose ranges computed here are too narrow.
-   Add or fix the definitions above and their tests, then raise the version below. Until then, the tests for System`
-   rule inputs in Tests/MultisetSubstitutionSystem.wlt fail on that version as a reminder. *)
+   For a new WL version, raise the version below and run the tests. The "Multiset System Pattern Constructs" test in
+   Tests/MultisetSubstitutionSystem.wlt then reports new pattern constructs and argument forms that change the number
+   of matched elements. Also skim the release notes and the Patterns guide
+   (https://reference.wolfram.com/language/guide/Patterns.html) for changes that the test might not exercise. Until
+   the version is raised, the tests for System` rule inputs in Tests/MultisetSubstitutionSystem.wlt fail as a
+   reminder. *)
 sequencePatternLengthRange[_] := If[$VersionNumber <= 15.0, {1, 1}, {0, Infinity}];
