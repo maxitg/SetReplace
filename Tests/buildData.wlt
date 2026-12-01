@@ -9,8 +9,8 @@
 
   "$SetReplaceGitSHA" -> <|
     "init" -> (
-      (* weed #742: DevUtils use the git command if GitLink does not load. The paclet does not include DevUtils, so with
-      --load-installed-paclet (as in CI), they are loaded from the checkout. *)
+      (* weed #742: DevUtils get the SHA and the minor version with the git command. The paclet does not include
+      DevUtils, so with --load-installed-paclet (as in CI), they are loaded from the checkout. *)
       $devUtilsPath = FileNameJoin[{Directory[], "DevUtils", "init.m"}];
       If[!MemberQ[$Packages, "SetReplaceDevUtils`"] && FileExistsQ[$devUtilsPath],
         Block[{$ContextPath = {"System`"}}, Get[$devUtilsPath]];
@@ -23,9 +23,6 @@
       commands here ignore the user's hooks and variables such as GIT_DIR, which git sets for hooks and for
       git rebase --exec. *)
       If[$devUtilsLoadedQ,
-        Attributes[withoutGitLink] = {HoldAll};
-        withoutGitLink[expr_] := Block[{SetReplaceDevUtils`$GitLinkAvailableQ = False}, expr];
-
         $gitTestDirectory = CreateDirectory[];
         $gitTestRepository = FileNameJoin[{$gitTestDirectory, "repository"}];
         $gitTestClone = FileNameJoin[{$gitTestDirectory, "clone"}];
@@ -89,17 +86,17 @@
             cloneHeadSHA = $gitTestCloneHeadSHA,
             environmentToRestore = $gitTestEnvironmentToRestore}, {
           VerificationTest[
-            withoutGitLink @ SetReplaceDevUtils`GitSHAWithDirtyStar[clone],
+            SetReplaceDevUtils`GitSHAWithDirtyStar[clone],
             cloneHeadSHA
           ],
 
           VerificationTest[
-            withoutGitLink @ SetReplaceDevUtils`GitSHAWithDirtyStar[repository],
+            SetReplaceDevUtils`GitSHAWithDirtyStar[repository],
             headSHA <> "*"
           ],
 
           VerificationTest[
-            withoutGitLink @ SetReplaceDevUtils`GitSHAWithDirtyStar[FileNameJoin[{repository, "nonexistent"}]],
+            SetReplaceDevUtils`GitSHAWithDirtyStar[FileNameJoin[{repository, "nonexistent"}]],
             Missing["NotAvailable"]
           ],
 
@@ -108,7 +105,7 @@
             Internal`WithLocalSettings[
               SetEnvironment[{"GIT_DIR" -> FileNameJoin[{repository, ".git"}], "GIT_WORK_TREE" -> repository}]
             ,
-              withoutGitLink @ SetReplaceDevUtils`GitSHAWithDirtyStar[clone]
+              SetReplaceDevUtils`GitSHAWithDirtyStar[clone]
             ,
               SetEnvironment[environmentToRestore]
             ],
@@ -117,18 +114,18 @@
 
           (* commits 2, 3, 4, 5, 7 minus 1 *)
           VerificationTest[
-            withoutGitLink @ SetReplaceDevUtils`CalculateMinorVersionNumber[repository, "master"],
+            SetReplaceDevUtils`CalculateMinorVersionNumber[repository, "master"],
             4
           ],
 
           (* the clone has no local master, so origin/master is used: commits 2, 3, 4, 5 up to the merge base minus 1 *)
           VerificationTest[
-            withoutGitLink @ SetReplaceDevUtils`CalculateMinorVersionNumber[clone, "master"],
+            SetReplaceDevUtils`CalculateMinorVersionNumber[clone, "master"],
             3
           ],
 
           VerificationTest[
-            withoutGitLink @ SetReplaceDevUtils`CalculateMinorVersionNumber[repository, "nonexistent"],
+            SetReplaceDevUtils`CalculateMinorVersionNumber[repository, "nonexistent"],
             Missing["NotAvailable"]
           ]
         }]

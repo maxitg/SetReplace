@@ -138,7 +138,7 @@ cd ~/PATH-TO-CHECKOUT/SetReplace
 ./install.wls
 ```
 
-Please note that if you do not have GitLink installed, it will be installed for you.
+The script uses the `git` command to compute the paclet version, so `git` needs to be on the `PATH`.
 
 Now that you have installed the _SetReplace_ paclet, you should evaluate ``<< SetReplace` `` every time you start a
 fresh Mathematica session. This will load the paclet and bring the various functions into scope, so that you can call
