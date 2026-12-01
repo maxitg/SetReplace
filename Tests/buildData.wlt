@@ -27,13 +27,14 @@
         $gitTestRepository = FileNameJoin[{$gitTestDirectory, "repository"}];
         $gitTestClone = FileNameJoin[{$gitTestDirectory, "clone"}];
         $gitTestHooks = CreateDirectory[FileNameJoin[{$gitTestDirectory, "hooks"}]];
+        $gitTestHome = DirectoryName[CreateDirectory[FileNameJoin[{$gitTestDirectory, "home", "git"}]]];
         $gitTestEnvironment = Association @ Select[Normal @ GetEnvironment[], !StringStartsQ[First[#], "GIT_"] &];
 
         git::failed = "`1` failed: `2`";
         git[args___] := Module[{result},
           result = RunProcess[
             {
-              "git",
+              SetReplaceDevUtils`GitExecutable[],
               "-c", "core.hooksPath=" <> $gitTestHooks,
               "-c", "user.name=SetReplace",
               "-c", "user.email=setreplace@example.com",
@@ -87,6 +88,7 @@
             clone = $gitTestClone,
             headSHA = $gitTestHeadSHA,
             cloneHeadSHA = $gitTestCloneHeadSHA,
+            home = $gitTestHome,
             environmentToRestore = $gitTestEnvironmentToRestore}, {
           VerificationTest[
             SetReplaceDevUtils`GitSHAWithDirtyStar[clone],
@@ -114,7 +116,20 @@
               SetEnvironment[environmentToRestore]
             ],
             Missing["NotAvailable"],
-            {RunProcess::pnfd, SetReplaceDevUtils`GitSHAWithDirtyStar::gitnotrun}
+            {SetReplaceDevUtils`GitSHAWithDirtyStar::gitnotrun}
+          ],
+
+          (* RunProcess would take a directory named git in the current directory, such as ~/git in a notebook started
+          in the home directory, for the program *)
+          VerificationTest[
+            Internal`WithLocalSettings[
+              SetDirectory[home]
+            ,
+              SetReplaceDevUtils`GitSHAWithDirtyStar[clone]
+            ,
+              ResetDirectory[]
+            ],
+            cloneHeadSHA
           ],
 
           (* GIT_DIR and GIT_WORK_TREE are ignored, so the SHA is that of the clone, not of the repository *)

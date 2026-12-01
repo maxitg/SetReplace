@@ -85,9 +85,15 @@ Check[
   meanAroundTiming[expr_, resultsFunction_] :=
     MeanAround @ Table[First @ AbsoluteTiming[resultsFunction @ expr], $measurementsCount];
 
+  $git = GitExecutable[];
+  If[!StringQ[$git],
+    Print["Could not find git on the PATH, which is ", Environment["PATH"], "."];
+    Exit[1];
+  ];
+
   (* git runs in the SetReplace repository, wherever the script is started from and whatever GIT_DIR is. *)
   git[args___String] :=
-    RunProcess[{"git", "-C", ExpandFileName[$setReplaceRoot], args}, ProcessEnvironment -> GitProcessEnvironment[]];
+    RunProcess[{$git, "-C", ExpandFileName[$setReplaceRoot], args}, ProcessEnvironment -> GitProcessEnvironment[]];
 
   gitSucceededQ[result_] := AssociationQ[result] && result["ExitCode"] === 0;
 
