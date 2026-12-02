@@ -192,8 +192,18 @@
         {HoldPattern[{Sequence[a_, b_], c_}] :> {}, {Infinity, 1}},
         {{Repeated[_, k]} :> {}, {Infinity, 0}},
         {{Repeated[Repeated[_, -1], {0, 2}], a_, b_} :> {}, {2, 2}},
+        {{f[Except[0]] | PatternSequence[0, 0]} :> {}, {1, 2}},
         {{a_, Repeated[b_, {0, 1}]} :> {}, {1, 2}},
         {{Repeated[x_, {2, 3}], RepeatedNull[y_, {2}]} :> {}, {4, 5}}},
+
+      (* Range inference does not evaluate held rule inputs. *)
+      VerificationTest[
+        Module[{calls = 0, canary},
+          canary[] := calls++;
+          multisetRuleInputCountRange[
+            HoldPattern[{Evaluate[canary[]], Repeated[_, Evaluate[canary[]]], Evaluate[canary[]] | _}] :> {}];
+          calls],
+        0],
 
       Function[{rules, parameters, init, expectedMaxGeneration, expectedEventCount},
           VerificationTest[
@@ -209,7 +219,10 @@
          {{Optional[x__] | y_} :> {}, MaxGeneration -> 1, {1, 2}, 1, 6},
          {{PatternSequence[_., _.] ..} :> {}, MaxGeneration -> 1, {1, 2}, 1, 3},
          {{IgnoringInactive[a_], IgnoringInactive[b__]} :> {}, MaxGeneration -> 1, {1, 2, 3}, 1, 12},
-         {{Except[1] | PatternSequence[_, _]} :> {}, MaxGeneration -> 1, {1, 2}, 1, 4}},
+         {{Except[1] | PatternSequence[_, _]} :> {}, MaxGeneration -> 1, {1, 2}, 1, 4},
+         {{Except[1] | Repeated[_, 1], _} :> {}, MaxGeneration -> 1, {1, 2}, 1, 4},
+         {{Except[1] | Repeated[_, {1}]} :> {}, MaxGeneration -> 1, {1, 2}, 1, 5},
+         {{RepeatedNull[f[__ : 1], 0], u_.} :> {}, MaxGeneration -> 1, {f[1], f[2]}, 1, 2}},
 
       (* Lists, literals and expressions such as v[x_] or f[1][x_] in rule inputs match a single expression each. If the
          number of rule inputs is not inferred from that, the last search for matches tries every permutation of every

@@ -247,10 +247,10 @@ inputCountRange[Verbatim[Verbatim][p_List]] := ConstantArray[Length[p], 2];
 inputCountRange[_] := {0, Infinity};
 
 (* We need to hold the pattern from now on because sequencePatternLengthRange may be called from inside HoldPattern.
-   SequenceHold keeps a held Sequence[...] as a single argument. It never matches, because tokens are elements of
-   evaluated lists, which cannot contain Sequence expressions. *)
+   HoldAllComplete also keeps Evaluate[...] unevaluated, and a held Sequence[...] a single argument. The latter never
+   matches, because tokens are elements of evaluated lists, which cannot contain Sequence expressions. *)
 
-Attributes[sequencePatternLengthRange] := {HoldFirst, SequenceHold};
+Attributes[sequencePatternLengthRange] := {HoldAllComplete};
 
 sequencePatternLengthRange[_Sequence] := {Infinity, 0};
 
@@ -263,23 +263,40 @@ sequencePatternLengthRange[Verbatim[Pattern][___]] := {Infinity, 0};
 sequencePatternLengthRange[_Blank] := {1, 1};
 sequencePatternLengthRange[_BlankSequence] := {1, Infinity};
 sequencePatternLengthRange[_BlankNullSequence] := {0, Infinity};
-(* A one-argument Except in a branch matches sequences of any length if the branches have different lengths. *)
-sequencePatternLengthRange[Verbatim[Alternatives][p__]] := With[{
-    ranges = ReleaseHold @ Map[sequencePatternLengthRange, Hold[{p}], {2}]},
-  If[!FreeQ[Hold[{p}], Verbatim[Except][_]] && !SameQ @@ ranges, {0, Infinity}, MinMax[ranges]]
+(* A one-argument Except in Alternatives can match sequences of any length, depending on the other branches. *)
+sequencePatternLengthRange[Verbatim[Alternatives][p__]] := If[Or @@ (sequenceExceptQ /@ HoldComplete[p]),
+  {0, Infinity}
+,
+  MinMax[ReleaseHold @ Map[sequencePatternLengthRange, Hold[{p}], {2}]]
 ];
 sequencePatternLengthRange[Verbatim[Alternatives][]] := {Infinity, 0}; (* this does not match to anything *)
+
+(* This looks for a one-argument Except inside pattern constructs, but not inside ordinary expressions like f[...]. *)
+Attributes[sequenceExceptQ] = {HoldAllComplete};
+sequenceExceptQ[Verbatim[Except][_]] := True;
+sequenceExceptQ[(Verbatim[Pattern] | Verbatim[Alternatives] | Verbatim[Repeated] | Verbatim[RepeatedNull] |
+    Verbatim[Except] | Verbatim[Longest] | Verbatim[Shortest] | Verbatim[PatternSequence] |
+    Verbatim[OrderlessPatternSequence] | Verbatim[HoldPattern] | Verbatim[Literal] | Verbatim[Condition] |
+    Verbatim[PatternTest] | Verbatim[Optional] | Verbatim[IgnoringInactive])[args___]] :=
+  Or @@ (sequenceExceptQ /@ HoldComplete[args]);
+sequenceExceptQ[_] := False;
 
 zeroPreferenceProduct[0, _] := 0;
 zeroPreferenceProduct[_, 0] := 0;
 zeroPreferenceProduct[a_, b_] := a * b;
 zeroPreferenceProduct[{a_, b_}, {c_, d_}] := {zeroPreferenceProduct[a, c], zeroPreferenceProduct[b, d]};
 
-repeatCountQ[n_] := MatchQ[n, _Integer ? NonNegative];
-maxRepeatCountQ[n_] := repeatCountQ[n] || n === Infinity;
+(* The matcher does not evaluate counts either, so 1 + 1 is not a count, but the symbol Infinity is. *)
+Attributes[repeatCountQ] = Attributes[maxRepeatCountQ] = {HoldAllComplete};
+repeatCountQ[n_] := MatchQ[Unevaluated[n], _Integer ? NonNegative];
+maxRepeatCountQ[n_] := repeatCountQ[n] || MatchQ[Unevaluated[n], HoldPattern[Infinity] | DirectedInfinity[1]];
 
 sequencePatternLengthRange[Verbatim[Repeated][p_]] := {Min @ sequencePatternLengthRange[p], Infinity};
 sequencePatternLengthRange[Verbatim[RepeatedNull][_]] := {0, Infinity};
+(* A maximum count of 0 can still let one repetition match next to optional elements, as in
+   {RepeatedNull[f[__ : 1], 0], x_.}, so it counts as a maximum of 1. *)
+sequencePatternLengthRange[Verbatim[Repeated][p_, {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
+sequencePatternLengthRange[Verbatim[RepeatedNull][p_, 0 | {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
 (* Plain heads (rather than an Alternatives head) let the kernel sort these before the max_ definitions below. Counts
    other than non-negative integers (and Infinity as a maximum) match nothing, so they go to the definitions below. *)
 sequencePatternLengthRange[Verbatim[Repeated][p_, {min_, max_}]] /; repeatCountQ[min] && maxRepeatCountQ[max] :=
