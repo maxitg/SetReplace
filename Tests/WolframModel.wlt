@@ -1525,6 +1525,16 @@
         {"abortPropagated", 1}
       ],
 
+      (*** If the evolution object is requested, the same abort should give a partial result instead. ***)
+      VerificationTest[
+        CheckAbort[
+          AbortProtect[
+            Abort[];
+            WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, Method -> "LowLevel"]["EventsCount"]],
+          "abortPropagated"],
+        0
+      ],
+
       (** MaxCompleteGeneration **)
 
       Table[With[{method = method}, {
