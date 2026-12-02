@@ -73,11 +73,20 @@ recognizedOptionsQ[expr_, func_, opts_] := With[{unrecognizedOptions = FilterRul
   ]
 ];
 
-(* Evaluates CheckAbort[expr, failExpr] if returnOnAbortQ is True. Otherwise, also evaluates expr inside CheckAbort, so
-   that an abort that is already pending (e.g., in the caller's AbortProtect) stops it early, and aborts again after
-   CheckAbort returns. Abort[] is not called from the handler: since Wolfram Language 13.2, CheckAbort evaluates its
-   handler for TimeConstrained and MemoryConstrained aborts as well and then lets them continue, and an Abort[] called
-   from the handler would replace them with a user abort, which TimeConstrained and MemoryConstrained do not catch. *)
-Attributes[checkAbort] = {HoldRest};
-checkAbort[True, expr_, failExpr_] := CheckAbort[expr, failExpr];
-checkAbort[_, expr_, _] := Replace[CheckAbort[expr, $$aborted], $$aborted :> Abort[]];
+(* checkAbort[expr, failExpr] and checkAbort[expr, failExpr, PropagateAborts -> value] work like CheckAbort with the
+   PropagateAborts option, which was added in Wolfram Language 13.2. Replace checkAbort with CheckAbort once the minimum
+   supported version is 13.2 or later.
+   PropagateAborts -> True is needed where a user abort must reach the caller. Calling Abort[] from failExpr instead
+   breaks TimeConstrained and MemoryConstrained since 13.2: CheckAbort evaluates failExpr for their aborts as well, and
+   the new Abort[] replaces them with a user abort, which TimeConstrained and MemoryConstrained do not catch.
+   Before 13.2, CheckAbort does not stop TimeConstrained and MemoryConstrained aborts, and it absorbs user aborts, as
+   with PropagateAborts -> Automatic. PropagateAborts -> True is emulated by calling Abort[] after failExpr, and other
+   values are not supported. PropagateAborts is not a System` symbol there, so the option is recognized by its name. *)
+Attributes[checkAbort] = {HoldAll};
+If[$VersionNumber >= 13.2,
+  checkAbort[args___] := CheckAbort[args];
+,
+  checkAbort[expr_, failExpr_, option_Symbol -> value_] /; SymbolName[option] === "PropagateAborts" :=
+    If[value === True, CheckAbort[expr, failExpr; Abort[]], CheckAbort[expr, failExpr]];
+  checkAbort[expr_, failExpr_] := CheckAbort[expr, failExpr];
+];
