@@ -19,36 +19,33 @@ jobs:
             DEBIAN_FRONTEND: noninteractive # Otherwise, installing tzdata stops at a time zone prompt.
           command: |
             apt-get update
-            apt-get install -y g++ git
+            apt-get install -y g++ git # g++ is for the in-place builds of the Performance Test step
 
       - run:
           name: Activate Wolfram Engine
           command: ./scripts/activateWolframScript.sh
 
-      - run:
-          name: Build
-          command: ./build.wls
-
-      - store_artifacts:
-          path: ./LibraryResources/
-
+      # The library for Linux comes from linux-build, like the ones for other platforms, so the tests run against the
+      # libraries that ship.
       - attach_workspace:
           at: /tmp/workspace
 
       - run:
-          name: Copy libraries from other platforms
-          command: cp -r /tmp/workspace/* ./LibraryResources/
+          name: Copy libraries from the build jobs
+          command: |
+            mkdir -p ./LibraryResources
+            cp -r /tmp/workspace/* ./LibraryResources/
 
       - run:
           name: Install
-          command: ./install.wls
+          command: ./install.wls --skip-library-build
 
       - store_artifacts:
           path: ./BuiltPaclets/
 
       - run:
           name: Reinstall
-          command: ./install.wls
+          command: ./install.wls --skip-library-build
 
       - run:
           name: Test
@@ -150,6 +147,37 @@ jobs:
       - store_test_results:
           path: TestResults
 
+  linux-build:
+    docker:
+      # Builds with a current toolchain (GCC 13). The library needs glibc 2.34+ (Ubuntu 22.04+, Debian 12+, RHEL 9+).
+      - image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+        auth:
+          username: maxitg
+          password: $DOCKERHUB_PASSWORD
+
+    steps:
+      - checkout
+
+      - run:
+          name: Install Required Tools
+          environment:
+            DEBIAN_FRONTEND: noninteractive # Otherwise, installing tzdata stops at a time zone prompt.
+          command: |
+            apt-get update
+            apt-get install -y g++ make cmake perl # perl provides shasum
+
+      - run:
+          name: Build
+          command: scripts/buildLibraryResources.sh
+
+      - persist_to_workspace:
+          root: LibraryResources
+          paths:
+            - Linux-x86-64
+
+      - store_artifacts:
+          path: ./LibraryResources/
+
   macos-build:
     macos:
       xcode: "27.2"
@@ -219,11 +247,13 @@ workflows:
   build-and-test:
     jobs:
       - lint
+      - linux-build
       - macos-build
       - windows-build
       - cpp-test
       - cpp-32-test
       - wolfram-language-paclet-test:
           requires:
+            - linux-build
             - macos-build
             - windows-build

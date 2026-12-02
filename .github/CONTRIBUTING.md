@@ -242,9 +242,11 @@ access yet, the reviewer will run it for you.
 
 We have a
 workflow ([example](https://app.circleci.com/pipelines/github/maxitg/SetReplace/1452/workflows/75b2a72b-c36e-43e2-bb51-2ff0e690e64c))
-that builds a paclet (in wolfram-language-paclet-test) with libraries for Linux (also in wolfram-language-paclet-test),
-Mac (macos-build) and Windows (windows-build) and runs both C++ (cpp-test and cpp-32-test) and Wolfram Language (
-wolfram-language-paclet-test) tests.
+that builds a paclet (in wolfram-language-paclet-test) with libraries for Linux (linux-build), Mac (macos-build) and
+Windows (windows-build) and runs both C++ (cpp-test and cpp-32-test) and Wolfram Language (wolfram-language-paclet-test)
+tests. The Linux library is built on Ubuntu 24.04 with GCC 13, and needs glibc 2.34 or newer.
+wolfram-language-paclet-test packs the libraries of the build jobs with `./install.wls --skip-library-build` instead of
+building its own.
 
 Your code must successfully complete all builds and pass all tests to be mergeable to master.
 
