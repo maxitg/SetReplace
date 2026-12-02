@@ -166,7 +166,7 @@
          {{KeyValuePattern[{}]} :> {3}, MaxGeneration -> 1, {1, {}, {"test" -> 2}}, {3, 3}},
          {{a_ /; OddQ[a], (b_ ? EvenQ)} :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
          {{a_ : 0} :> {a}, MaxGeneration -> 1, {1, 2, 3, 4}, {0, 1, 2, 3, 4, 0}},
-         (* List has no Default, so x_. without a default value cannot match zero elements *)
+         (* x_. takes one element, since List has no Default *)
          {{x_.} :> {x + 1}, MaxGeneration -> 1, {1}, {2}},
          {{a_, b_.} :> {a + b}, MaxGeneration -> 1, {1, 2}, {3, 3}},
          {{a_, x_ : Sequence[]} :> {a + x}, MaxGeneration -> 1, {1, 2}, {3, 3}},
@@ -185,18 +185,17 @@
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{{1}} :> {}], MaxGeneration -> 1] @ {{1}}, 1],
 
-      (* These ranges are checked directly, because events would not show them: a held Sequence matches nothing either
-         way, matching an invalid Repeated count produces messages, and other wrong ranges here are only slower,
-         because malformed ranges become {0, Infinity}. *)
+      (* Ranges checked directly, because wrong ones would only slow matching down, or produce messages when matched. *)
       VerificationTest[multisetRuleInputCountRange[#1], #2] & @@@ {
         {HoldPattern[{Sequence[a_, b_], c_}] :> {}, {Infinity, 1}},
+        {Literal[{a_, b_}] :> {}, {2, 2}},
         {{Repeated[_, k]} :> {}, {Infinity, 0}},
         {{Repeated[Repeated[_, -1], {0, 2}], a_, b_} :> {}, {2, 2}},
         {{f[Except[0]] | PatternSequence[0, 0]} :> {}, {1, 2}},
         {{a_, Repeated[b_, {0, 1}]} :> {}, {1, 2}},
         {{Repeated[x_, {2, 3}], RepeatedNull[y_, {2}]} :> {}, {4, 5}}},
 
-      (* Range inference does not evaluate held rule inputs. *)
+      (* Inference does not evaluate held rule inputs. *)
       VerificationTest[
         Module[{calls = 0, canary},
           canary[] := calls++;
@@ -204,6 +203,19 @@
             HoldPattern[{Evaluate[canary[]], Repeated[_, Evaluate[canary[]]], Evaluate[canary[]] | _}] :> {}];
           calls],
         0],
+
+      (* An undetermined range is a weed in the inference, so it gives a message, but the events stay right. Nothing is
+         known to cause it, so a temporary first definition gives a fresh head a non-numeric range. *)
+      With[{lengthRange = Symbol["SetReplace`MultisetSubstitutionSystem`PackagePrivate`sequencePatternLengthRange"]},
+        VerificationTest[
+          Internal`InheritedBlock[{lengthRange},
+            DownValues[lengthRange] =
+              Prepend[DownValues[lengthRange], HoldPattern[lengthRange[unknownLength[_]]] :> {k, k}];
+            allExpressions @ GenerateMultihistory[
+                MultisetSubstitutionSystem[{unknownLength[a_], b_} :> {a + b}], MaxGeneration -> 1] @
+              {unknownLength[1], 2, 3}],
+          {unknownLength[1], 2, 3, 3, 4},
+          {MultisetSubstitutionSystem::ruleInputCountUnknown}]],
 
       Function[{rules, parameters, init, expectedMaxGeneration, expectedEventCount},
           VerificationTest[
@@ -224,9 +236,8 @@
          {{Except[1] | Repeated[_, {1}]} :> {}, MaxGeneration -> 1, {1, 2}, 1, 5},
          {{RepeatedNull[f[__ : 1], 0], u_.} :> {}, MaxGeneration -> 1, {f[1], f[2]}, 1, 2}},
 
-      (* Lists, literals and expressions such as v[x_] or f[1][x_] in rule inputs match a single expression each. If the
-         number of rule inputs is not inferred from that, the last search for matches tries every permutation of every
-         subset, which takes much longer than the time constraint. *)
+      (* Lists, literals and non-System` heads take one element each. Otherwise, the last search for matches would try
+         every ordered subset of tokens and time out. *)
       Function[{rules, parameters, init, expectedEventCount},
           VerificationTest[
             eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[rules], parameters] @ init,
@@ -237,10 +248,8 @@
          {{v[a_], v[b_]} :> {v[a + b]}, MaxDestroyerEvents -> 1, v /@ Range[8], 7},
          {{f[1][a_], f[1][b_]} :> {f[1][a + b]}, MaxDestroyerEvents -> 1, f[1] /@ Range[8], 7}},
 
-      (* The inputs of these rules are System` expressions that are not pattern constructs. Their input count is only
-         inferred on WL versions that the pattern constructs in Kernel/MultisetSubstitutionSystem.m have been checked
-         against. These tests are a reminder: if they fail on a new WL version, follow the comment above the version
-         gate at the end of sequencePatternLengthRange in Kernel/MultisetSubstitutionSystem.m. *)
+      (* Reminders for a new WL version: these fail there until the version gate at the end of
+         sequencePatternLengthRange in Kernel/MultisetSubstitutionSystem.m is raised, as the comment there describes. *)
       VerificationTest[multisetRuleInputCountRange[#], {2, 2}] & /@ {
         {DirectedEdge[a_, b_], DirectedEdge[b_, c_]} :> {DirectedEdge[a, c]},
         {a_ -> b_, b_ -> c_} :> {a -> c}},
@@ -440,12 +449,10 @@
     "init" -> (
       Global`multisetRuleInputCountRange = SetReplace`PackageScope`multisetRuleInputCountRange;
 
-      (* Every System` symbol s is put into list patterns with inert argument forms: {s[args]}, and, with fewer forms,
-         {s[_], s[args]}, {s[args] | PatternSequence[_, _]} and {s[args] ..}, where some constructs match differently.
-         The patterns are matched against lists of 0 to 4 tokens of several kinds. s[args] is never evaluated. A
-         violation is a pattern whose matched list lengths are outside its computed input count range. On WL versions
-         newer than the version gate in Kernel/MultisetSubstitutionSystem.m, unknown System` heads get {0, Infinity},
-         so new pattern constructs are only reported once the gate is raised. *)
+      (* Compare the computed ranges with the pattern matcher for every System` symbol s, in {s[args]} and in contexts
+         where some constructs match differently. A violation lists the pattern, its matched lengths and its range. On
+         WL versions newer than the version gate, unknown heads are not limited, so this only checks a version once
+         the gate is raised. *)
       trueQ[___] := True;
       $patternArgumentForms = {
         Hold[], Hold[_], Hold[__], Hold[___], Hold[x__], Hold[x___], Hold[_.], Hold[x_.], Hold[_Integer],
@@ -460,8 +467,8 @@
         Hold[], Hold[_], Hold[__], Hold[___], Hold[x__], Hold[_.], Hold[1], Hold[{}], Hold[trueQ], Hold[True],
         Hold[PatternSequence[_, _]], Hold[_, 2], Hold[_, {0, 2}], Hold[__, 2], Hold[_, _], Hold[__, __], Hold[__, 1],
         Hold[1, __], Hold[__, trueQ], Hold[x__, True], Hold[_, _, _]};
-      (* Each context makes a held list pattern from the head s and the element s[args], and has its argument forms.
-         HoldAllComplete keeps s[args] unevaluated even if s is Evaluate or Sequence. *)
+      (* Contexts build held patterns from s and s[args]. HoldAllComplete keeps s[args] unevaluated, even for Evaluate
+         and Sequence. *)
       $patternContexts = {
         {Function[{h, e}, HoldPattern[{e}], HoldAllComplete], $patternArgumentForms},
         {Function[{h, e}, HoldPattern[{h[_], e}], HoldAllComplete], $contextArgumentForms},
@@ -478,7 +485,7 @@
           $Aborted],
         5];
       patternRangeViolation[pattern_] := With[{
-          lengths = matchedListLengths[pattern], range = Quiet @ multisetRuleInputCountRange[pattern :> {}]},
+          lengths = matchedListLengths[pattern], range = multisetRuleInputCountRange[pattern :> {}]},
         If[lengths === $Aborted || lengths =!= {} && (Min[lengths] < First[range] || Max[lengths] > Last[range]),
           {Extract[pattern, {1}, HoldForm], lengths, range}
         ,
