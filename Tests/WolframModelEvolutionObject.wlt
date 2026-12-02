@@ -28,7 +28,7 @@
 
       VerificationTest[
         WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}][1, 2],
-        WolframModelEvolutionObject[___][1, 2],
+        HoldPattern[WolframModelEvolutionObject[___][1, 2]],
         {WolframModelEvolutionObject::invalidNargs},
         SameTest -> MatchQ
       ],
@@ -57,7 +57,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4][],
-        WolframModelEvolutionObject[___][],
+        HoldPattern[WolframModelEvolutionObject[___][]],
         {WolframModelEvolutionObject::argm},
         SameTest -> MatchQ
       ],
@@ -67,7 +67,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["$opt$" -> 3],
-        WolframModelEvolutionObject[___]["$opt$" -> 3],
+        HoldPattern[WolframModelEvolutionObject[___]["$opt$" -> 3]],
         {WolframModelEvolutionObject::unknownProperty},
         SameTest -> MatchQ
       ],
@@ -77,7 +77,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["$$$UnknownProperty$$$,,,"],
-        WolframModelEvolutionObject[___]["$$$UnknownProperty$$$,,,"],
+        HoldPattern[WolframModelEvolutionObject[___]["$$$UnknownProperty$$$,,,"]],
         {WolframModelEvolutionObject::unknownProperty},
         SameTest -> MatchQ
       ],
@@ -87,7 +87,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["TotalGenerationsCount", 3],
-        WolframModelEvolutionObject[___]["TotalGenerationsCount", 3],
+        HoldPattern[WolframModelEvolutionObject[___]["TotalGenerationsCount", 3]],
         {WolframModelEvolutionObject::pargx},
         SameTest -> MatchQ
       ],
@@ -97,7 +97,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["TotalGenerationsCount", 3, 3],
-        WolframModelEvolutionObject[___]["TotalGenerationsCount", 3, 3],
+        HoldPattern[WolframModelEvolutionObject[___]["TotalGenerationsCount", 3, 3]],
         {WolframModelEvolutionObject::pargx},
         SameTest -> MatchQ
       ],
@@ -107,7 +107,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["Generation", 3, 3],
-        WolframModelEvolutionObject[___]["Generation", 3, 3],
+        HoldPattern[WolframModelEvolutionObject[___]["Generation", 3, 3]],
         {WolframModelEvolutionObject::pargx},
         SameTest -> MatchQ
       ],
@@ -117,7 +117,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["Generation"],
-        WolframModelEvolutionObject[___]["Generation"],
+        HoldPattern[WolframModelEvolutionObject[___]["Generation"]],
         {WolframModelEvolutionObject::pargx},
         SameTest -> MatchQ
       ],
@@ -127,7 +127,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["SetAfterEvent"],
-        WolframModelEvolutionObject[___]["SetAfterEvent"],
+        HoldPattern[WolframModelEvolutionObject[___]["SetAfterEvent"]],
         {WolframModelEvolutionObject::pargx},
         SameTest -> MatchQ
       ],
@@ -137,7 +137,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4][##2],
-        WolframModelEvolutionObject[___][##2],
+        HoldPattern[WolframModelEvolutionObject[___][##2]],
         {MessageName[WolframModelEvolutionObject, #]},
         SameTest -> MatchQ
       ] & @@@ {
@@ -173,7 +173,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["SetAfterEvent", 16],
-        WolframModelEvolutionObject[___]["SetAfterEvent", 16],
+        HoldPattern[WolframModelEvolutionObject[___]["SetAfterEvent", 16]],
         {WolframModelEvolutionObject::parameterTooLarge},
         SameTest -> MatchQ
       ],
@@ -183,7 +183,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["SetAfterEvent", -17],
-        WolframModelEvolutionObject[___]["SetAfterEvent", -17],
+        HoldPattern[WolframModelEvolutionObject[___]["SetAfterEvent", -17]],
         {WolframModelEvolutionObject::parameterTooLarge},
         SameTest -> MatchQ
       ],
@@ -193,7 +193,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["SetAfterEvent", 1.2],
-        WolframModelEvolutionObject[___]["SetAfterEvent", 1.2],
+        HoldPattern[WolframModelEvolutionObject[___]["SetAfterEvent", 1.2]],
         {WolframModelEvolutionObject::parameterNotInteger},
         SameTest -> MatchQ
       ],
@@ -203,7 +203,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["SetAfterEvent", "good"],
-        WolframModelEvolutionObject[___]["SetAfterEvent", "good"],
+        HoldPattern[WolframModelEvolutionObject[___]["SetAfterEvent", "good"]],
         {WolframModelEvolutionObject::parameterNotInteger},
         SameTest -> MatchQ
       ],
@@ -215,7 +215,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["Generation", 5],
-        WolframModelEvolutionObject[___]["Generation", 5],
+        HoldPattern[WolframModelEvolutionObject[___]["Generation", 5]],
         {WolframModelEvolutionObject::parameterTooLarge},
         SameTest -> MatchQ
       ],
@@ -225,7 +225,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["Generation", -6],
-        WolframModelEvolutionObject[___]["Generation", -6],
+        HoldPattern[WolframModelEvolutionObject[___]["Generation", -6]],
         {WolframModelEvolutionObject::parameterTooLarge},
         SameTest -> MatchQ
       ],
@@ -235,7 +235,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["Generation", 2.3],
-        WolframModelEvolutionObject[___]["Generation", 2.3],
+        HoldPattern[WolframModelEvolutionObject[___]["Generation", 2.3]],
         {WolframModelEvolutionObject::parameterNotInteger},
         SameTest -> MatchQ
       ],
@@ -245,7 +245,7 @@
           {{1, 2}, {2, 3}} -> {{1, 3}},
           pathGraph17,
           4]["GenerationEdgeIndices", 5],
-        WolframModelEvolutionObject[___]["GenerationEdgeIndices", 5],
+        HoldPattern[WolframModelEvolutionObject[___]["GenerationEdgeIndices", 5]],
         {WolframModelEvolutionObject::parameterTooLarge},
         SameTest -> MatchQ
       ],
@@ -1325,7 +1325,7 @@
             {{1, 2}, {2, 3}} -> {{1, 3}},
             pathGraph17,
             4][type, 1],
-          WolframModelEvolutionObject[___][type, 1],
+          HoldPattern[WolframModelEvolutionObject[___][type, 1]],
           {WolframModelEvolutionObject::nonopt},
           SameTest -> MatchQ
         ],
@@ -1335,7 +1335,7 @@
             {{1, 2}, {2, 3}} -> {{1, 3}},
             pathGraph17,
             4][type, 1, "str" -> 3],
-          WolframModelEvolutionObject[___][type, 1, "str" -> 3],
+          HoldPattern[WolframModelEvolutionObject[___][type, 1, "str" -> 3]],
           {WolframModelEvolutionObject::nonopt},
           SameTest -> MatchQ
         ],
@@ -1345,7 +1345,7 @@
             {{1, 2}, {2, 3}} -> {{1, 3}},
             pathGraph17,
             4][type, "BadOpt" -> "NotExist"],
-          WolframModelEvolutionObject[___][type, "BadOpt" -> "NotExist"],
+          HoldPattern[WolframModelEvolutionObject[___][type, "BadOpt" -> "NotExist"]],
           {WolframModelEvolutionObject::optx},
           SameTest -> MatchQ
         ],
