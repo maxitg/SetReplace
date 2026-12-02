@@ -106,7 +106,7 @@ setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstr
   previousResult = set;
   Catch[
     TimeConstrained[
-      checkAbort[returnOnAbortQ,
+      checkAbort[
         {FixedPoint[
           AbortProtect[Module[{newResult, deletedExpressions, events},
             If[eventsCount++ == Lookup[stepSpec, $maxEvents, Infinity],
@@ -131,7 +131,8 @@ setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstr
             Map[Sow[#, $$events] &, events, {2}];
             previousResult = newResult]] &,
           List @@ set], $fixedPoint},
-        {previousResult, $Aborted}],
+        {previousResult, $Aborted},
+        PropagateAborts -> If[returnOnAbortQ, Automatic, True]],
       timeConstraint,
       If[returnOnAbortQ,
         {previousResult, $timeConstraint}
