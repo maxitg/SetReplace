@@ -2094,8 +2094,9 @@
         {WolframModelEvolutionObject::optx}
       ]],
 
+      (* Options gives the ImageSize that is set; AbsoluteOptions also gives the height in Wolfram Language 15 *)
       VerificationTest[
-        AbsoluteOptions[
+        Options[
           checkGraphics @ WolframModel[
             {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 3]["FinalStatePlot", ImageSize -> 123.],
           ImageSize],
@@ -2139,8 +2140,9 @@
         {WolframModelEvolutionObject::optx}
       ]],
 
+      (* Options gives the ImageSize that is set; AbsoluteOptions also gives the height in Wolfram Language 15 *)
       VerificationTest[
-        AbsoluteOptions[#, ImageSize] & /@
+        Options[#, ImageSize] & /@
           checkGraphics[WolframModel[
             {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 3]["StatesPlotsList", ImageSize -> 123.]],
         ConstantArray[{ImageSize -> 123.}, 4]
@@ -2195,8 +2197,9 @@
         {WolframModelEvolutionObject::optx}
       ]],
 
+      (* Options gives the ImageSize that is set; AbsoluteOptions also gives the height in Wolfram Language 15 *)
       VerificationTest[
-        AbsoluteOptions[#, ImageSize] & /@
+        Options[#, ImageSize] & /@
           checkGraphics @ WolframModel[
             {{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}}, {{1, 1}}, 1]["EventsStatesPlotsList", ImageSize -> 123.],
         ConstantArray[{ImageSize -> 123.}, 2]

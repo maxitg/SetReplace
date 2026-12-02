@@ -21,9 +21,10 @@
         DateObjectQ @ $SetReplaceBuildTime
       ],
 
+      (* TimeZone -> "UTC" gives "UTC" in Wolfram Language 12.3 and 0. in 15 *)
       VerificationTest[
         $SetReplaceBuildTime["TimeZone"],
-        "UTC"
+        DateObject[TimeZone -> "UTC"]["TimeZone"]
       ],
 
       (* could not be built in the future *)
@@ -56,9 +57,10 @@
         DateObjectQ @ $SetReplaceLibraryBuildTime
       ],
 
+      (* TimeZone -> "UTC" gives "UTC" in Wolfram Language 12.3 and 0. in 15 *)
       VerificationTest[
         $SetReplaceLibraryBuildTime["TimeZone"],
-        "UTC"
+        DateObject[TimeZone -> "UTC"]["TimeZone"]
       ],
 
       (* could not be built in the future *)
