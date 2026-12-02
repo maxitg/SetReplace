@@ -185,11 +185,13 @@
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{{1}} :> {}], MaxGeneration -> 1] @ {{1}}, 1],
 
-      (* These ranges are checked directly. If they were wrong, matching would only be slower, because malformed ranges
-         become {0, Infinity}. Matching Repeated[_, k] also produces messages. *)
+      (* These ranges are checked directly, because events would not show them: a held Sequence matches nothing either
+         way, matching an invalid Repeated count produces messages, and other wrong ranges here are only slower,
+         because malformed ranges become {0, Infinity}. *)
       VerificationTest[multisetRuleInputCountRange[#1], #2] & @@@ {
         {HoldPattern[{Sequence[a_, b_], c_}] :> {}, {Infinity, 1}},
-        {{Repeated[_, k]} :> {}, {0, Infinity}},
+        {{Repeated[_, k]} :> {}, {Infinity, 0}},
+        {{Repeated[Repeated[_, -1], {0, 2}], a_, b_} :> {}, {2, 2}},
         {{a_, Repeated[b_, {0, 1}]} :> {}, {1, 2}},
         {{Repeated[x_, {2, 3}], RepeatedNull[y_, {2}]} :> {}, {4, 5}}},
 
@@ -201,7 +203,13 @@
         {{{{a_, b_}} :> Module[{c}, {{a, c}, {c, b}}], MaxGeneration -> 7, {{1, 2}}, 7, 2^7 - 1},
          {{{_}} :> {}, {}, {{1}, {2}, {3}, {4}, {5}}, 1, 5},
          {{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
-         {{{{_}} :> {}, {{x_, _}} :> {{x}}}, MaxGeneration -> 2, {{1, 2}, {2}, {3}, {4}, {5}}, 2, 6}},
+         {{{{_}} :> {}, {{x_, _}} :> {{x}}}, MaxGeneration -> 2, {{1, 2}, {2}, {3}, {4}, {5}}, 2, 6},
+         (* constructs that match differently inside Alternatives, Repeated or after another element *)
+         {{Optional[___] | 0} :> {}, MaxGeneration -> 1, {1, 2}, 1, 5},
+         {{Optional[x__] | y_} :> {}, MaxGeneration -> 1, {1, 2}, 1, 6},
+         {{PatternSequence[_., _.] ..} :> {}, MaxGeneration -> 1, {1, 2}, 1, 3},
+         {{IgnoringInactive[a_], IgnoringInactive[b__]} :> {}, MaxGeneration -> 1, {1, 2, 3}, 1, 12},
+         {{Except[1] | PatternSequence[_, _]} :> {}, MaxGeneration -> 1, {1, 2}, 1, 4}},
 
       (* Lists, literals and expressions such as v[x_] or f[1][x_] in rule inputs match a single expression each. If the
          number of rule inputs is not inferred from that, the last search for matches tries every permutation of every
@@ -419,8 +427,9 @@
     "init" -> (
       Global`multisetRuleInputCountRange = SetReplace`PackageScope`multisetRuleInputCountRange;
 
-      (* Every System` symbol s is put into one-element list patterns HoldPattern[{s[args]}] with many inert argument
-         forms, which are matched against lists of 0 to 4 tokens of several kinds. s[args] is never evaluated. A
+      (* Every System` symbol s is put into list patterns with inert argument forms: {s[args]}, and, with fewer forms,
+         {s[_], s[args]}, {s[args] | PatternSequence[_, _]} and {s[args] ..}, where some constructs match differently.
+         The patterns are matched against lists of 0 to 4 tokens of several kinds. s[args] is never evaluated. A
          violation is a pattern whose matched list lengths are outside its computed input count range. On WL versions
          newer than the version gate in Kernel/MultisetSubstitutionSystem.m, unknown System` heads get {0, Infinity},
          so new pattern constructs are only reported once the gate is raised. *)
@@ -434,6 +443,17 @@
         Hold[_, 1], Hold[__, 1], Hold[1, _], Hold[1, __], Hold[__, "s"], Hold["s", __], Hold[x, __], Hold[__, x],
         Hold[__, trueQ], Hold[trueQ, __], Hold[_, trueQ], Hold[x__, True], Hold[{_}, {__}], Hold[__, {}],
         Hold[_, _, _], Hold[__, __, __], Hold[_, __, 2], Hold[__, 2, 3], Hold[x, _, __], Hold[_, _, _, _]};
+      $contextArgumentForms = {
+        Hold[], Hold[_], Hold[__], Hold[___], Hold[x__], Hold[_.], Hold[1], Hold[{}], Hold[trueQ], Hold[True],
+        Hold[PatternSequence[_, _]], Hold[_, 2], Hold[_, {0, 2}], Hold[__, 2], Hold[_, _], Hold[__, __], Hold[__, 1],
+        Hold[1, __], Hold[__, trueQ], Hold[x__, True], Hold[_, _, _]};
+      (* Each context makes a held list pattern from the head s and the element s[args], and has its argument forms.
+         HoldAllComplete keeps s[args] unevaluated even if s is Evaluate or Sequence. *)
+      $patternContexts = {
+        {Function[{h, e}, HoldPattern[{e}], HoldAllComplete], $patternArgumentForms},
+        {Function[{h, e}, HoldPattern[{h[_], e}], HoldAllComplete], $contextArgumentForms},
+        {Function[{h, e}, HoldPattern[{e | PatternSequence[_, _]}], HoldAllComplete], $contextArgumentForms},
+        {Function[{h, e}, HoldPattern[{e ..}], HoldAllComplete], $contextArgumentForms}};
       $patternTokenLists = {
         {1, 2, 3, 4}, {a, b, c, d}, {a, a, a, a}, {"a", "b", "c", "d"}, {{1}, {2}, {3}, {4}}, {{}, {}, {}, {}},
         {1 -> 2, 3 -> 4, 5 -> 6, 7 -> 8}, {1, a, "b", {2}}};
@@ -447,16 +467,19 @@
       patternRangeViolation[pattern_] := With[{
           lengths = matchedListLengths[pattern], range = Quiet @ multisetRuleInputCountRange[pattern :> {}]},
         If[lengths === $Aborted || lengths =!= {} && (Min[lengths] < First[range] || Max[lengths] > Last[range]),
-          {Extract[pattern, {1, 1}, HoldForm], lengths, range}
+          {Extract[pattern, {1}, HoldForm], lengths, range}
         ,
           Nothing
         ]
       ];
-      systemPatternRangeViolations[] := Catenate @ Map[
-        Function[heldSymbol,
-          patternRangeViolation[Replace[{heldSymbol, #}, {Hold[s_], Hold[args___]} :> HoldPattern[{s[args]}]]] & /@
-            $patternArgumentForms],
-        Cases[ToExpression["System`" <> #, InputForm, Hold] & /@ Names["System`*"], Hold[_Symbol]]];
+      systemPatternRangeViolations[] := Flatten[
+        Table[
+          patternRangeViolation @
+            Replace[{heldSymbol, arguments}, {Hold[s_], Hold[args___]} :> context[[1]][s, s[args]]],
+          {heldSymbol, Cases[ToExpression["System`" <> #, InputForm, Hold] & /@ Names["System`*"], Hold[_Symbol]]},
+          {context, $patternContexts},
+          {arguments, context[[2]]}],
+        2];
     ),
     "tests" -> {
       VerificationTest[systemPatternRangeViolations[], {}, TimeConstraint -> 600]

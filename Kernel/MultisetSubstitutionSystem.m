@@ -231,7 +231,7 @@ parseRules[rawRules_] := throw[Failure["invalidMultisetRules", <|"rules" -> rawR
 parseRules[rawRules___] /; !CheckArguments[MultisetSubstitutionSystem[rawRules], 1] := throw[Failure[None, <||>]];
 
 (* A public property for this is proposed in #772. A range that is not a pair of integers or Infinity becomes
-   {0, Infinity}, so that a malformed rule does not block the other rules. *)
+   {0, Infinity}, so that a non-numeric bound does not get into the input count range of the whole system. *)
 multisetRuleInputCountRange[rule_] :=
   Replace[inputCountRange[rule], Except[{Repeated[_Integer ? NonNegative | Infinity, {2}]}] -> {0, Infinity}];
 
@@ -263,8 +263,11 @@ sequencePatternLengthRange[Verbatim[Pattern][___]] := {Infinity, 0};
 sequencePatternLengthRange[_Blank] := {1, 1};
 sequencePatternLengthRange[_BlankSequence] := {1, Infinity};
 sequencePatternLengthRange[_BlankNullSequence] := {0, Infinity};
-sequencePatternLengthRange[Verbatim[Alternatives][p__]] :=
-  MinMax[ReleaseHold @ Map[sequencePatternLengthRange, Hold[{p}], {2}]];
+(* A one-argument Except in a branch matches sequences of any length if the branches have different lengths. *)
+sequencePatternLengthRange[Verbatim[Alternatives][p__]] := With[{
+    ranges = ReleaseHold @ Map[sequencePatternLengthRange, Hold[{p}], {2}]},
+  If[!FreeQ[Hold[{p}], Verbatim[Except][_]] && !SameQ @@ ranges, {0, Infinity}, MinMax[ranges]]
+];
 sequencePatternLengthRange[Verbatim[Alternatives][]] := {Infinity, 0}; (* this does not match to anything *)
 
 zeroPreferenceProduct[0, _] := 0;
@@ -272,20 +275,24 @@ zeroPreferenceProduct[_, 0] := 0;
 zeroPreferenceProduct[a_, b_] := a * b;
 zeroPreferenceProduct[{a_, b_}, {c_, d_}] := {zeroPreferenceProduct[a, c], zeroPreferenceProduct[b, d]};
 
+repeatCountQ[n_] := MatchQ[n, _Integer ? NonNegative];
+maxRepeatCountQ[n_] := repeatCountQ[n] || n === Infinity;
+
 sequencePatternLengthRange[Verbatim[Repeated][p_]] := {Min @ sequencePatternLengthRange[p], Infinity};
 sequencePatternLengthRange[Verbatim[RepeatedNull][_]] := {0, Infinity};
-(* Plain heads (rather than an Alternatives head) let the kernel sort these before the max_ definitions below. *)
-sequencePatternLengthRange[Verbatim[Repeated][p_, {min_, max_}]] :=
+(* Plain heads (rather than an Alternatives head) let the kernel sort these before the max_ definitions below. Counts
+   other than non-negative integers (and Infinity as a maximum) match nothing, so they go to the definitions below. *)
+sequencePatternLengthRange[Verbatim[Repeated][p_, {min_, max_}]] /; repeatCountQ[min] && maxRepeatCountQ[max] :=
   zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[RepeatedNull][p_, {min_, max_}]] :=
+sequencePatternLengthRange[Verbatim[RepeatedNull][p_, {min_, max_}]] /; repeatCountQ[min] && maxRepeatCountQ[max] :=
   zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[Repeated][p_, {n_}]] :=
+sequencePatternLengthRange[Verbatim[Repeated][p_, {n_}]] /; repeatCountQ[n] :=
   zeroPreferenceProduct[{n, n}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[RepeatedNull][p_, {n_}]] :=
+sequencePatternLengthRange[Verbatim[RepeatedNull][p_, {n_}]] /; repeatCountQ[n] :=
   zeroPreferenceProduct[{n, n}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[Repeated][p_, max_]] :=
+sequencePatternLengthRange[Verbatim[Repeated][p_, max_]] /; maxRepeatCountQ[max] :=
   zeroPreferenceProduct[{1, max}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[RepeatedNull][p_, max_]] :=
+sequencePatternLengthRange[Verbatim[RepeatedNull][p_, max_]] /; maxRepeatCountQ[max] :=
   {0, zeroPreferenceProduct[max, Max @ sequencePatternLengthRange[p]]};
 sequencePatternLengthRange[Verbatim[Repeated][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[RepeatedNull][___]] := {Infinity, 0};
@@ -315,6 +322,11 @@ sequencePatternLengthRange[Verbatim[HoldPattern][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[Literal][p_]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Literal][___]] := {Infinity, 0};
 
+(* IgnoringInactive[p] matches a single element alone in a list, but what p matches after another element or in
+   Alternatives. *)
+sequencePatternLengthRange[Verbatim[IgnoringInactive][p_]] := MinMax[{{1, 1}, sequencePatternLengthRange[p]}];
+sequencePatternLengthRange[Verbatim[IgnoringInactive][___]] := {Infinity, 0};
+
 sequencePatternLengthRange[_KeyValuePattern] := {1, 1};
 
 sequencePatternLengthRange[Verbatim[Condition][p_, _]] := sequencePatternLengthRange[p];
@@ -324,10 +336,10 @@ sequencePatternLengthRange[Verbatim[PatternTest][p_, _]] := sequencePatternLengt
 sequencePatternLengthRange[Verbatim[PatternTest][___]] := {Infinity, 0};
 
 sequencePatternLengthRange[Verbatim[Optional][p_, _]] := {0, Max @ sequencePatternLengthRange[p]};
-(* Optional[p] without a default value, such as x_., matches zero elements only if the enclosing head has a Default.
-   Rule inputs are in a List, which is Locked and has none, so it only matches single elements, even if p is a sequence
-   pattern. *)
-sequencePatternLengthRange[Verbatim[Optional][_]] := {1, 1};
+(* Optional[p] without a default value, such as x_., matches a single element directly in a rule input, because List is
+   Locked and has no Default. Inside other constructs, such as Alternatives or Repeated, it can also match nothing or
+   what p matches. *)
+sequencePatternLengthRange[Verbatim[Optional][p_]] := {0, Max[1, Max @ sequencePatternLengthRange[p]]};
 sequencePatternLengthRange[Verbatim[Optional][___]] := {Infinity, 0};
 
 (* Documented pattern constructs are compound expressions with System` heads other than List. So lists, atoms, and
