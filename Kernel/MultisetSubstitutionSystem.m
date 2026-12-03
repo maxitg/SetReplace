@@ -274,7 +274,7 @@ sequencePatternLengthRange[Verbatim[Pattern][___]] := {Infinity, 0};
 sequencePatternLengthRange[_Blank] := {1, 1};
 sequencePatternLengthRange[_BlankSequence] := {1, Infinity};
 sequencePatternLengthRange[_BlankNullSequence] := {0, Infinity};
-(* Except[c] in Alternatives can match any number of elements, depending on the other branches. *)
+(* Except in Alternatives can match any number of elements, depending on the other branches. *)
 sequencePatternLengthRange[Verbatim[Alternatives][p__]] := If[Or @@ (sequenceExceptQ /@ HoldComplete[p]),
   {0, Infinity}
 ,
@@ -282,11 +282,11 @@ sequencePatternLengthRange[Verbatim[Alternatives][p__]] := If[Or @@ (sequenceExc
 ];
 sequencePatternLengthRange[Verbatim[Alternatives][]] := {Infinity, 0}; (* this does not match to anything *)
 
-(* Find Except[c] through pattern constructs, but not inside ordinary expressions like f[...], which are one element. *)
+(* Find Except through pattern constructs, but not inside ordinary expressions like f[...], which are one element. *)
 Attributes[sequenceExceptQ] = {HoldAllComplete};
-sequenceExceptQ[Verbatim[Except][_]] := True;
+sequenceExceptQ[_Except] := True;
 sequenceExceptQ[(Verbatim[Pattern] | Verbatim[Alternatives] | Verbatim[Repeated] | Verbatim[RepeatedNull] |
-    Verbatim[Except] | Verbatim[Longest] | Verbatim[Shortest] | Verbatim[PatternSequence] |
+    Verbatim[Longest] | Verbatim[Shortest] | Verbatim[PatternSequence] |
     Verbatim[OrderlessPatternSequence] | Verbatim[HoldPattern] | Verbatim[Literal] | Verbatim[Condition] |
     Verbatim[PatternTest] | Verbatim[Optional] | Verbatim[IgnoringInactive])[args___]] :=
   Or @@ (sequenceExceptQ /@ HoldComplete[args]);
@@ -302,28 +302,33 @@ Attributes[repeatCountQ] = Attributes[maxRepeatCountQ] = {HoldAllComplete};
 repeatCountQ[n_] := MatchQ[Unevaluated[n], _Integer ? NonNegative];
 maxRepeatCountQ[n_] := repeatCountQ[n] || MatchQ[Unevaluated[n], HoldPattern[Infinity] | DirectedInfinity[1]];
 
-sequencePatternLengthRange[Verbatim[Repeated][p_]] := {Min @ sequencePatternLengthRange[p], Infinity};
-sequencePatternLengthRange[Verbatim[RepeatedNull][_]] := {0, Infinity};
+(* Treat repeated defaults as unknown, because the matcher can then use fewer or more repetitions than the count. *)
+sequencePatternLengthRange[r : (_Repeated | _RepeatedNull)] :=
+  If[FreeQ[HoldComplete[r], _Optional], repetitionLengthRange[r], {0, Infinity}];
+
+Attributes[repetitionLengthRange] = {HoldAllComplete};
+repetitionLengthRange[Verbatim[Repeated][p_]] := {Min @ sequencePatternLengthRange[p], Infinity};
+repetitionLengthRange[Verbatim[RepeatedNull][_]] := {0, Infinity};
 (* Treat a maximum count of 0 as 1, because one repetition can still match next to x_., as in
-   {RepeatedNull[f[__ : 1], 0], x_.}. *)
-sequencePatternLengthRange[Verbatim[Repeated][p_, {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
-sequencePatternLengthRange[Verbatim[RepeatedNull][p_, 0 | {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
+   {RepeatedNull[f[__], 0], x_.}. *)
+repetitionLengthRange[Verbatim[Repeated][p_, {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
+repetitionLengthRange[Verbatim[RepeatedNull][p_, 0 | {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
 (* Plain heads, so that the kernel tries these before the max_ definitions. Invalid counts match nothing and fall
    through to the {Infinity, 0} definitions. *)
-sequencePatternLengthRange[Verbatim[Repeated][p_, {min_, max_}]] /; repeatCountQ[min] && maxRepeatCountQ[max] :=
+repetitionLengthRange[Verbatim[Repeated][p_, {min_, max_}]] /; repeatCountQ[min] && maxRepeatCountQ[max] :=
   zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[RepeatedNull][p_, {min_, max_}]] /; repeatCountQ[min] && maxRepeatCountQ[max] :=
+repetitionLengthRange[Verbatim[RepeatedNull][p_, {min_, max_}]] /; repeatCountQ[min] && maxRepeatCountQ[max] :=
   zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[Repeated][p_, {n_}]] /; repeatCountQ[n] :=
+repetitionLengthRange[Verbatim[Repeated][p_, {n_}]] /; repeatCountQ[n] :=
   zeroPreferenceProduct[{n, n}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[RepeatedNull][p_, {n_}]] /; repeatCountQ[n] :=
+repetitionLengthRange[Verbatim[RepeatedNull][p_, {n_}]] /; repeatCountQ[n] :=
   zeroPreferenceProduct[{n, n}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[Repeated][p_, max_]] /; maxRepeatCountQ[max] :=
+repetitionLengthRange[Verbatim[Repeated][p_, max_]] /; maxRepeatCountQ[max] :=
   zeroPreferenceProduct[{1, max}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[RepeatedNull][p_, max_]] /; maxRepeatCountQ[max] :=
+repetitionLengthRange[Verbatim[RepeatedNull][p_, max_]] /; maxRepeatCountQ[max] :=
   {0, zeroPreferenceProduct[max, Max @ sequencePatternLengthRange[p]]};
-sequencePatternLengthRange[Verbatim[Repeated][___]] := {Infinity, 0};
-sequencePatternLengthRange[Verbatim[RepeatedNull][___]] := {Infinity, 0};
+repetitionLengthRange[Verbatim[Repeated][___]] := {Infinity, 0};
+repetitionLengthRange[Verbatim[RepeatedNull][___]] := {Infinity, 0};
 
 (* Variable-length sequences are not allowed as a second argument to Except. *)
 sequencePatternLengthRange[_Except] := {1, 1};

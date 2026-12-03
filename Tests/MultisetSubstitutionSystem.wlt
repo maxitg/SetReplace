@@ -234,7 +234,11 @@
          {{Except[1] | PatternSequence[_, _]} :> {}, MaxGeneration -> 1, {1, 2}, 1, 4},
          {{Except[1] | Repeated[_, 1], _} :> {}, MaxGeneration -> 1, {1, 2}, 1, 4},
          {{Except[1] | Repeated[_, {1}]} :> {}, MaxGeneration -> 1, {1, 2}, 1, 5},
-         {{RepeatedNull[f[__ : 1], 0], u_.} :> {}, MaxGeneration -> 1, {f[1], f[2]}, 1, 2}},
+         {{RepeatedNull[f[__ : 1], 0], u_.} :> {}, MaxGeneration -> 1, {f[1], f[2]}, 1, 2},
+         {{RepeatedNull[f[__], 0], u_.} :> {}, MaxGeneration -> 1, {f[1], f[2]}, 1, 2},
+         {{Except[1, IgnoringInactive[___]] | Repeated[_, {1}]} :> {}, MaxGeneration -> 1, {1, 2}, 1, 5},
+         {{Repeated[f[_ : 1], {2}] | PatternSequence[_, _]} :> {}, MaxGeneration -> 1, {f[1]}, 1, 1},
+         {{RepeatedNull[f[_ : 1], {2}] | PatternSequence[_, _]} :> {}, MaxGeneration -> 1, {f[1]}, 1, 1}},
 
       (* Lists, literals and non-System` heads take one element each. Otherwise, the last search for matches would try
          every ordered subset of tokens and time out. *)
