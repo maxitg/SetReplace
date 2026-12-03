@@ -496,17 +496,20 @@
           Nothing
         ]
       ];
-      systemPatternRangeViolations[] := Flatten[
-        Table[
-          patternRangeViolation @
-            Replace[{heldSymbol, arguments}, {Hold[s_], Hold[args___]} :> context[[1]][s, s[args]]],
-          {heldSymbol, Cases[ToExpression["System`" <> #, InputForm, Hold] & /@ Names["System`*"], Hold[_Symbol]]},
-          {context, $patternContexts},
-          {arguments, context[[2]]}],
-        2];
+      symbolPatternRangeViolations[name_String] := With[{heldSymbol = ToExpression["System`" <> name, InputForm, Hold]},
+        Flatten[
+          Table[
+            patternRangeViolation @
+              Replace[{heldSymbol, arguments}, {Hold[s_], Hold[args___]} :> context[[1]][s, s[args]]],
+            {context, $patternContexts},
+            {arguments, context[[2]]}],
+          1]
+      ];
     ),
     "tests" -> {
-      VerificationTest[systemPatternRangeViolations[], {}, TimeConstraint -> 600]
+      (* One test per System` symbol, so that a failure names the construct. *)
+      With[{name = #}, VerificationTest[symbolPatternRangeViolations[name], {}]] & /@
+        Select[Names["System`*"], MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
     }
   |>
 |>
