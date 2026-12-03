@@ -136,8 +136,8 @@
             cloneHeadSHA
           ],
 
-          (* RunProcess would take a directory named git in the current directory, such as ~/git in a notebook started
-          in the home directory, for the program *)
+          (* a git directory in the current directory, such as ~/git in a notebook started in the home directory: a
+          RunProcess weed would take it for the program *)
           VerificationTest[
             Internal`WithLocalSettings[
               SetDirectory[home]

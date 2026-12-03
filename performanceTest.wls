@@ -85,6 +85,7 @@ Check[
   meanAroundTiming[expr_, resultsFunction_] :=
     MeanAround @ Table[First @ AbsoluteTiming[resultsFunction @ expr], $measurementsCount];
 
+  (* run git by its absolute path, to work around the RunProcess weed described in GitExecutable *)
   $git = GitExecutable[];
   If[!StringQ[$git],
     Print["Could not find git on the PATH, which is ", Environment["PATH"], "."];
