@@ -262,14 +262,15 @@ inputCountRange[_] := {0, Infinity};
 
 Attributes[sequencePatternLengthRange] := {HoldAllComplete};
 
-(* A held Sequence never matches, because tokens are elements of evaluated lists. *)
+(* A held Sequence is valid, but never matches, because tokens are elements of evaluated lists. *)
 sequencePatternLengthRange[_Sequence] := {Infinity, 0};
 
-(* Here we enumerate all possible WL pattern constructs from https://reference.wolfram.com/language/guide/Patterns.html.
-   If a pattern construct has incorrect syntax, we return {Infinity, 0}, which means nothing can be matched. *)
+(* Enumerate the pattern constructs from https://reference.wolfram.com/language/guide/Patterns.html. Constructs with
+   invalid syntax get {0, Infinity}: a future WL version could make them valid, and this way the matcher sees them and
+   its message reaches the user. *)
 
 sequencePatternLengthRange[Verbatim[Pattern][_, obj_]] := sequencePatternLengthRange[obj];
-sequencePatternLengthRange[Verbatim[Pattern][___]] := {Infinity, 0};
+sequencePatternLengthRange[Verbatim[Pattern][___]] := {0, Infinity};
 
 sequencePatternLengthRange[_Blank] := {1, 1};
 sequencePatternLengthRange[_BlankSequence] := {1, Infinity};
@@ -281,7 +282,7 @@ sequencePatternLengthRange[Verbatim[Alternatives][p__]] := If[Or @@ (sequenceExc
 ,
   MinMax[ReleaseHold @ Map[sequencePatternLengthRange, Hold[{p}], {2}]]
 ];
-sequencePatternLengthRange[Verbatim[Alternatives][]] := {Infinity, 0}; (* this does not match to anything *)
+sequencePatternLengthRange[Verbatim[Alternatives][]] := {Infinity, 0}; (* valid, but matches nothing *)
 
 (* Find Except through pattern constructs, but not inside ordinary expressions like f[...], which are one element. *)
 Attributes[sequenceExceptQ] = {HoldAllComplete};
@@ -315,11 +316,13 @@ repetitionLengthRange[Verbatim[RepeatedNull][_]] := {0, Infinity};
    f[...], so {RepeatedNull[f[__], 0], x_.} matches {f[1], 2}. *)
 repetitionLengthRange[Verbatim[Repeated][p_, {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
 repetitionLengthRange[Verbatim[RepeatedNull][p_, 0 | {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
-(* Plain heads, so that the kernel tries these before the max_ definitions. Invalid counts match nothing and fall
-   through to the {Infinity, 0} definitions. *)
-repetitionLengthRange[Verbatim[Repeated][p_, {min_, max_}]] /; repeatCountQ[min] && maxRepeatCountQ[max] :=
+(* Only valid counts, so that a list never reaches the max_ definitions, whatever the order. Invalid counts fall
+   through to the last definitions. *)
+repetitionLengthRange[Verbatim[Repeated][p_, {min_, max_}]] /;
+    repeatCountQ[min] && maxRepeatCountQ[max] && min <= max :=
   zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
-repetitionLengthRange[Verbatim[RepeatedNull][p_, {min_, max_}]] /; repeatCountQ[min] && maxRepeatCountQ[max] :=
+repetitionLengthRange[Verbatim[RepeatedNull][p_, {min_, max_}]] /;
+    repeatCountQ[min] && maxRepeatCountQ[max] && min <= max :=
   zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
 repetitionLengthRange[Verbatim[Repeated][p_, {n_}]] /; repeatCountQ[n] :=
   zeroPreferenceProduct[{n, n}, sequencePatternLengthRange[p]];
@@ -329,8 +332,8 @@ repetitionLengthRange[Verbatim[Repeated][p_, max_]] /; maxRepeatCountQ[max] :=
   zeroPreferenceProduct[{1, max}, sequencePatternLengthRange[p]];
 repetitionLengthRange[Verbatim[RepeatedNull][p_, max_]] /; maxRepeatCountQ[max] :=
   {0, zeroPreferenceProduct[max, Max @ sequencePatternLengthRange[p]]};
-repetitionLengthRange[Verbatim[Repeated][___]] := {Infinity, 0};
-repetitionLengthRange[Verbatim[RepeatedNull][___]] := {Infinity, 0};
+repetitionLengthRange[Verbatim[Repeated][___]] := {0, Infinity};
+repetitionLengthRange[Verbatim[RepeatedNull][___]] := {0, Infinity};
 
 (* Variable-length sequences are not allowed as a second argument to Except. *)
 sequencePatternLengthRange[_Except] := {1, 1};
@@ -338,10 +341,10 @@ sequencePatternLengthRange[_Except] := {1, 1};
 (* The second argument is a priority, which the kernel does not validate. *)
 sequencePatternLengthRange[Verbatim[Longest][p_]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Longest][p_, _]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[Longest][___]] := {Infinity, 0};
+sequencePatternLengthRange[Verbatim[Longest][___]] := {0, Infinity};
 sequencePatternLengthRange[Verbatim[Shortest][p_]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Shortest][p_, _]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[Shortest][___]] := {Infinity, 0};
+sequencePatternLengthRange[Verbatim[Shortest][___]] := {0, Infinity};
 
 sequencePatternLengthRange[_OptionsPattern] := {0, Infinity};
 
@@ -351,30 +354,30 @@ sequencePatternLengthRange[(Verbatim[PatternSequence] | Verbatim[OrderlessPatter
 sequencePatternLengthRange[_Verbatim] := {1, 1};
 
 sequencePatternLengthRange[Verbatim[HoldPattern][p_]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[HoldPattern][___]] := {Infinity, 0};
+sequencePatternLengthRange[Verbatim[HoldPattern][___]] := {0, Infinity};
 
 (* Literal is an obsolete HoldPattern that still works. *)
 sequencePatternLengthRange[Verbatim[Literal][p_]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[Literal][___]] := {Infinity, 0};
+sequencePatternLengthRange[Verbatim[Literal][___]] := {0, Infinity};
 
 (* Widen IgnoringInactive[p] to include 1, to work around a matcher weed: alone it takes one element, but after another
    IgnoringInactive or in Alternatives it takes what p takes. *)
 sequencePatternLengthRange[Verbatim[IgnoringInactive][p_]] := MinMax[{{1, 1}, sequencePatternLengthRange[p]}];
-sequencePatternLengthRange[Verbatim[IgnoringInactive][___]] := {Infinity, 0};
+sequencePatternLengthRange[Verbatim[IgnoringInactive][___]] := {0, Infinity};
 
 sequencePatternLengthRange[_KeyValuePattern] := {1, 1};
 
 sequencePatternLengthRange[Verbatim[Condition][p_, _]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[Condition][___]] := {Infinity, 0};
+sequencePatternLengthRange[Verbatim[Condition][___]] := {0, Infinity};
 
 sequencePatternLengthRange[Verbatim[PatternTest][p_, _]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[PatternTest][___]] := {Infinity, 0};
+sequencePatternLengthRange[Verbatim[PatternTest][___]] := {0, Infinity};
 
 sequencePatternLengthRange[Verbatim[Optional][p_, _]] := {0, Max @ sequencePatternLengthRange[p]};
 (* Widen x_., to work around a matcher weed: directly in a rule input it takes one element, since List has no Default,
    but inside Alternatives or Repeated it can take none, or what p takes. *)
 sequencePatternLengthRange[Verbatim[Optional][p_]] := {0, Max[1, Max @ sequencePatternLengthRange[p]]};
-sequencePatternLengthRange[Verbatim[Optional][___]] := {Infinity, 0};
+sequencePatternLengthRange[Verbatim[Optional][___]] := {0, Infinity};
 
 (* Lists, atoms and non-System` expressions are never pattern constructs, so they take one element on any WL version.
    This keeps most rules fast on versions newer than the gate below. *)

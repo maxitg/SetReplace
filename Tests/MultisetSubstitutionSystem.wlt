@@ -189,8 +189,8 @@
       VerificationTest[multisetRuleInputCountRange[#1], #2] & @@@ {
         {HoldPattern[{Sequence[a_, b_], c_}] :> {}, {Infinity, 1}},
         {Literal[{a_, b_}] :> {}, {2, 2}},
-        {{Repeated[_, k]} :> {}, {Infinity, 0}},
-        {{Repeated[Repeated[_, -1], {0, 2}], a_, b_} :> {}, {2, 2}},
+        {{Repeated[_, k]} :> {}, {0, Infinity}},
+        {{Repeated[Repeated[_, -1], {0, 2}], a_, b_} :> {}, {2, Infinity}},
         {{f[Except[0]] | PatternSequence[0, 0]} :> {}, {1, 2}},
         {{a_, Repeated[b_, {0, 1}]} :> {}, {1, 2}},
         {{Repeated[x_, {2, 3}], RepeatedNull[y_, {2}]} :> {}, {4, 5}}},
@@ -447,6 +447,38 @@
           #2,
           SameTest -> MatchQ] & @@@
        {{2, {2, 2, 2, 2, 1, 1, 0..}}, {3, {2, 2, 3, 1, 1, 1, 0..}}}
+    }
+  |>,
+  "Multiset System Invalid Patterns" -> <|
+    "init" -> (
+      (* Rule inputs with invalid syntax, at least one per construct. *)
+      $invalidPatterns = {
+        HoldPattern[{Pattern[x]}], HoldPattern[{Pattern[x, _, _]}], HoldPattern[{Repeated[]}],
+        HoldPattern[{Repeated[_, 2, 3]}], HoldPattern[{Repeated[_, -1]}], HoldPattern[{Repeated[_, 2.5]}],
+        HoldPattern[{Repeated[_, k]}], HoldPattern[{Repeated[_, {2, 1}]}], HoldPattern[{RepeatedNull[]}],
+        HoldPattern[{RepeatedNull[_, -1]}], HoldPattern[{RepeatedNull[_, {2, 1}]}], HoldPattern[{Longest[]}],
+        HoldPattern[{Longest[_, 1, 2]}], HoldPattern[{Shortest[]}], HoldPattern[{Shortest[_, 1, 2]}],
+        HoldPattern[{HoldPattern[_, _]}], HoldPattern[{Literal[_, _]}], HoldPattern[{IgnoringInactive[]}],
+        HoldPattern[{IgnoringInactive[_, _]}], HoldPattern[{Condition[_]}], HoldPattern[{PatternTest[_]}],
+        HoldPattern[{PatternTest[_, IntegerQ, 1]}], HoldPattern[{Optional[]}], HoldPattern[{Optional[_, 1, 2]}]};
+    ),
+    "tests" -> {
+      (* The matcher matches nothing with these. If one starts matching, a WL version made its syntax valid: give it a
+         range in sequencePatternLengthRange, and remove it here. *)
+      VerificationTest[
+          Quiet @ Select[{{}, {1}, {1, 2}, {1, 2, 3}, {f[1], f[2]}}, Function[tokens, MatchQ[tokens, #]]], {}] & /@
+        $invalidPatterns,
+
+      (* Invalid inputs get {0, Infinity}, so that the matcher sees them and the user gets its message. The kernel's
+         message names differ by construct and could change between versions, so check the stable
+         GenerateMultihistory::ruleInstantiationMessage that follows them. *)
+      VerificationTest[
+          Quiet @ Check[
+            GenerateMultihistory[MultisetSubstitutionSystem[# :> {}], MaxGeneration -> 1] @ {1, 2}; False,
+            True,
+            {GenerateMultihistory::ruleInstantiationMessage}],
+          True] & /@
+        $invalidPatterns
     }
   |>,
   "Multiset System Pattern Constructs" -> <|
