@@ -226,7 +226,7 @@
          {{{_}} :> {}, {}, {{1}, {2}, {3}, {4}, {5}}, 1, 5},
          {{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
          {{{{_}} :> {}, {{x_, _}} :> {{x}}}, MaxGeneration -> 2, {{1, 2}, {2}, {3}, {4}, {5}}, 2, 6},
-         (* constructs that match differently inside Alternatives, Repeated or after another element *)
+         (* matcher weed workarounds: these match differently in Alternatives or Repeated, or next to other elements *)
          {{Optional[___] | 0} :> {}, MaxGeneration -> 1, {1, 2}, 1, 5},
          {{Optional[x__] | y_} :> {}, MaxGeneration -> 1, {1, 2}, 1, 6},
          {{PatternSequence[_., _.] ..} :> {}, MaxGeneration -> 1, {1, 2}, 1, 3},

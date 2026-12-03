@@ -274,7 +274,8 @@ sequencePatternLengthRange[Verbatim[Pattern][___]] := {Infinity, 0};
 sequencePatternLengthRange[_Blank] := {1, 1};
 sequencePatternLengthRange[_BlankSequence] := {1, Infinity};
 sequencePatternLengthRange[_BlankNullSequence] := {0, Infinity};
-(* Except in Alternatives can match any number of elements, depending on the other branches. *)
+(* Treat any Except in Alternatives as unknown, to work around a matcher weed: there, Except can match any number of
+   tokens. *)
 sequencePatternLengthRange[Verbatim[Alternatives][p__]] := If[Or @@ (sequenceExceptQ /@ HoldComplete[p]),
   {0, Infinity}
 ,
@@ -302,7 +303,8 @@ Attributes[repeatCountQ] = Attributes[maxRepeatCountQ] = {HoldAllComplete};
 repeatCountQ[n_] := MatchQ[Unevaluated[n], _Integer ? NonNegative];
 maxRepeatCountQ[n_] := repeatCountQ[n] || MatchQ[Unevaluated[n], HoldPattern[Infinity] | DirectedInfinity[1]];
 
-(* Treat repeated defaults as unknown, because the matcher can then use fewer or more repetitions than the count. *)
+(* Treat repeated defaults as unknown, to work around a matcher weed: it can then use fewer or more repetitions than
+   the count. *)
 sequencePatternLengthRange[r : (_Repeated | _RepeatedNull)] :=
   If[FreeQ[HoldComplete[r], _Optional], repetitionLengthRange[r], {0, Infinity}];
 
@@ -355,7 +357,8 @@ sequencePatternLengthRange[Verbatim[HoldPattern][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[Literal][p_]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Literal][___]] := {Infinity, 0};
 
-(* IgnoringInactive[p] takes one element alone in a list, but can take what p takes elsewhere. *)
+(* Widen IgnoringInactive[p] to include 1, to work around a matcher weed: alone it takes one element, but after another
+   IgnoringInactive or in Alternatives it takes what p takes. *)
 sequencePatternLengthRange[Verbatim[IgnoringInactive][p_]] := MinMax[{{1, 1}, sequencePatternLengthRange[p]}];
 sequencePatternLengthRange[Verbatim[IgnoringInactive][___]] := {Infinity, 0};
 
@@ -368,8 +371,8 @@ sequencePatternLengthRange[Verbatim[PatternTest][p_, _]] := sequencePatternLengt
 sequencePatternLengthRange[Verbatim[PatternTest][___]] := {Infinity, 0};
 
 sequencePatternLengthRange[Verbatim[Optional][p_, _]] := {0, Max @ sequencePatternLengthRange[p]};
-(* x_. takes one element directly in a rule input, since List has no Default, but inside constructs like Repeated it
-   can take none, or what p takes. *)
+(* Widen x_., to work around a matcher weed: directly in a rule input it takes one element, since List has no Default,
+   but inside Alternatives or Repeated it can take none, or what p takes. *)
 sequencePatternLengthRange[Verbatim[Optional][p_]] := {0, Max[1, Max @ sequencePatternLengthRange[p]]};
 sequencePatternLengthRange[Verbatim[Optional][___]] := {Infinity, 0};
 
