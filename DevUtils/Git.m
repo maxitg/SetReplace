@@ -12,14 +12,14 @@ SyntaxInformation[GitExecutable] = {"ArgumentsPattern" -> {}};
 SetUsage @ "
 GitExecutable[] gives the absolute path of the first executable git program on the PATH, or Missing['NotFound'] \
 if there is none.
-* RunProcess also looks for a program in the current directory, and takes a directory with the same name for it, \
-such as ~/git in a notebook started in the home directory. So git is run by its absolute path.
+* git is run by this path to work around a RunProcess weed: RunProcess looks in the current directory before the PATH \
+and takes a directory, such as ~/git in a notebook started in the home directory, for the program.
 ";
 
 GitExecutable[] := Replace[
   SelectFirst[
     FileNameJoin[{#, If[$OperatingSystem === "Windows", "git.exe", "git"]}] & /@
-      (* an empty entry means the current directory to a shell, which is what this function avoids, so it is dropped *)
+      (* drop empty entries: a shell reads them as the current directory, which the workaround avoids *)
       DeleteCases[
         StringSplit[Replace[Environment["PATH"], Except[_String] -> ""], If[$OperatingSystem === "Windows", ";", ":"]],
         ""],
@@ -56,6 +56,7 @@ General::gitnotrun = "Could not run `3` `1` in `2`.";
 
 (* gives the output of git, or a Failure for gitMessage *)
 runGit[repositoryDirectory_, args___String] := ModuleScope[
+  (* run git by its absolute path, to work around the RunProcess weed described in GitExecutable *)
   git = GitExecutable[];
   (* a launch failure is reported by gitMessage *)
   result = If[StringQ[git],
