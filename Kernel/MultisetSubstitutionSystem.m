@@ -309,8 +309,8 @@ sequencePatternLengthRange[r : (_Repeated | _RepeatedNull)] :=
 Attributes[repetitionLengthRange] = {HoldAllComplete};
 repetitionLengthRange[Verbatim[Repeated][p_]] := {Min @ sequencePatternLengthRange[p], Infinity};
 repetitionLengthRange[Verbatim[RepeatedNull][_]] := {0, Infinity};
-(* Treat a maximum count of 0 as 1, because one repetition can still match next to x_., as in
-   {RepeatedNull[f[__], 0], x_.}. *)
+(* Treat a maximum count of 0 as 1, to work around a matcher weed: next to x_., RepeatedNull[f[__], 0] matches one
+   f[...], so {RepeatedNull[f[__], 0], x_.} matches {f[1], 2}. *)
 repetitionLengthRange[Verbatim[Repeated][p_, {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
 repetitionLengthRange[Verbatim[RepeatedNull][p_, 0 | {0} | {0, 0}]] := {0, Max @ sequencePatternLengthRange[p]};
 (* Plain heads, so that the kernel tries these before the max_ definitions. Invalid counts match nothing and fall
