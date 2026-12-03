@@ -454,9 +454,9 @@
       Global`multisetRuleInputCountRange = SetReplace`PackageScope`multisetRuleInputCountRange;
 
       (* Compare the computed ranges with the pattern matcher for every System` symbol s, in {s[args]} and in contexts
-         where some constructs match differently. A violation lists the pattern, its matched lengths and its range. On
-         WL versions newer than the version gate, unknown heads are not limited, so this only checks a version once
-         the gate is raised. *)
+         where some constructs match differently. A violation shows the pattern, the list lengths the matcher matched
+         and the range computed for it. On WL versions newer than the version gate, unknown heads are not limited, so
+         this only checks a version once the gate is raised. *)
       trueQ[___] := True;
       $patternArgumentForms = {
         Hold[], Hold[_], Hold[__], Hold[___], Hold[x__], Hold[x___], Hold[_.], Hold[x_.], Hold[_Integer],
@@ -491,7 +491,7 @@
       patternRangeViolation[pattern_] := With[{
           lengths = matchedListLengths[pattern], range = multisetRuleInputCountRange[pattern :> {}]},
         If[lengths === $Aborted || lengths =!= {} && (Min[lengths] < First[range] || Max[lengths] > Last[range]),
-          {Extract[pattern, {1}, HoldForm], lengths, range}
+          <|"Pattern" -> Extract[pattern, {1}, HoldForm], "MatchedLengths" -> lengths, "ComputedRange" -> range|>
         ,
           Nothing
         ]
