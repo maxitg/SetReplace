@@ -1462,8 +1462,78 @@
         VerificationTest[
           WolframModel[timeConstraintRule, timeConstraintInit, 100, "FinalState", Method -> #, TimeConstraint -> 0.1],
           $Aborted
+        ] & /@ $SetReplaceMethods,
+
+        (*** The timeout should not turn into a user abort that escapes TimeConstrained (CheckAbort in WL 13.2+). ***)
+        VerificationTest[
+          TimeConstrained[
+            WolframModel[timeConstraintRule, timeConstraintInit, 100, "FinalState", Method -> #], 0.1, "timedOut"],
+          "timedOut"
         ] & /@ $SetReplaceMethods
       }],
+
+      (** MemoryConstrained **)
+
+      (*** Same as above, the abort should reach MemoryConstrained. The evolution itself needs less than 8 MiB. ***)
+      VerificationTest[
+        Module[{count = 0, buffer},
+          MemoryConstrained[
+            WolframModel[
+              <|"PatternRules" -> {{a_, b_}} /; (If[++count == 5, buffer = Range[2^22]]; True) :> {{a, b}, {b, a}}|>,
+              {{1, 2}},
+              12,
+              "FinalState"],
+            2^23,
+            "outOfMemory"]],
+        "outOfMemory"
+      ],
+
+      (** User aborts **)
+
+      (*** A user abort gives a partial evolution object, and aborts the evaluation if a property is requested. ***)
+      VerificationTest[
+        Module[{count = 0},
+          WolframModel[
+              <|"PatternRules" -> {{a_, b_}} /; (If[++count == 5, Abort[]]; True) :> {{a, b}, {b, a}}|>, {{1, 2}}, 10][
+            "TerminationReason"]],
+        "Aborted"
+      ],
+
+      VerificationTest[
+        Module[{count = 0},
+          CheckAbort[
+            WolframModel[
+              <|"PatternRules" -> {{a_, b_}} /; (If[++count == 5, Abort[]]; True) :> {{a, b}, {b, a}}|>,
+              {{1, 2}},
+              10,
+              "FinalState"],
+            "abortPropagated"]],
+        "abortPropagated"
+      ],
+
+      (*** An abort that is already pending, here inside the caller's AbortProtect, should stop the LowLevel evolution
+           right away, not after it completes (256 edges), and should still propagate. ***)
+      VerificationTest[
+        Module[{finalState},
+          {CheckAbort[
+            AbortProtect[
+              Abort[];
+              finalState =
+                WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, "FinalState", Method -> "LowLevel"]],
+            "abortPropagated"],
+          Length[finalState]}],
+        {"abortPropagated", 1}
+      ],
+
+      (*** If the evolution object is requested, the same abort should give a partial result instead. ***)
+      VerificationTest[
+        CheckAbort[
+          AbortProtect[
+            Abort[];
+            WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, Method -> "LowLevel"]["EventsCount"]],
+          "abortPropagated"],
+        0
+      ],
 
       (** MaxCompleteGeneration **)
 
