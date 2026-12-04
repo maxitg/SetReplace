@@ -177,7 +177,10 @@ setSubstitutionSystem$cpp[
     IntegerDigits[RandomInteger[{0, $maxUInt32}], 2^16, 2]
   ];
 
-  checkAbort[
+  (* Pass user aborts on to the caller unless returnOnAbortQ, with PropagateAborts rather than Abort[] in the handler:
+     CheckAbort also runs the handler for TimeConstrained and MemoryConstrained aborts, and a new Abort[] would replace
+     them with a user abort, which TimeConstrained and MemoryConstrained do not catch. *)
+  CheckAbort[
     cpp$setReplace[
       setID,
       stepSpec /@ {
@@ -196,7 +199,7 @@ setSubstitutionSystem$cpp[
 
   numericAtomLists = decodeAtomLists[cpp$setExpressions[setID]];
   events = decodeEvents[cpp$setEvents[setID]];
-  maxCompleteGeneration = checkAbort[
+  maxCompleteGeneration = CheckAbort[
     Replace[cpp$maxCompleteGeneration[setID], LibraryFunctionError[___] -> Missing["Unknown", $Aborted]]
   ,
     Missing["Unknown", $Aborted]
