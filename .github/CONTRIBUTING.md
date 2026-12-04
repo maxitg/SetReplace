@@ -83,7 +83,7 @@ First, _component_:
 - `analysis`: adds or changes evolution analysis tools, e.g., `WolframModelEvolutionObject` properties.
 - `exploration`: enumeration, generation, or search for particular rules.
 - `visualization`: has to do with visualization code, such as `HypergraphPlot`.
-- `physics`: explores a connection with known physics. Would typically only be used with some `Research` notes.
+- `physics`: explores a connection with known physics. Would typically only be used with some `Research` proposals.
 - `utilities`: has to do with utility functions such as `WolframModelRuleValue`, `HypergraphUnifications`, etc.
 - `infrastructure`: has to do with changes to the development process, e.g., build scripts, CI, testing utilities.
 
