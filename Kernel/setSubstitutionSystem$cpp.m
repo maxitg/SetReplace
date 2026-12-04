@@ -180,7 +180,10 @@ setSubstitutionSystem$cpp[
   (* Record aborts. One that the caller holds in AbortProtect runs the handler without stopping this function, so
      without the record, the evolution would look complete although it didn't finish. *)
   abortedQ = False;
-  checkAbort[
+  (* Pass user aborts on to the caller unless returnOnAbortQ, with PropagateAborts rather than Abort[] in the handler:
+     CheckAbort also runs the handler for TimeConstrained and MemoryConstrained aborts, and a new Abort[] would replace
+     them with a user abort, which TimeConstrained and MemoryConstrained do not catch. *)
+  CheckAbort[
     cpp$setReplace[
       setID,
       stepSpec /@ {
@@ -201,7 +204,7 @@ setSubstitutionSystem$cpp[
   events = decodeEvents[cpp$setEvents[setID]];
   (* Assign in the handler and return after CheckAbort, as CheckAbort gives $Aborted instead of the handler's value when
      it passes on an abort that the caller holds in AbortProtect. *)
-  checkAbort[
+  CheckAbort[
     maxCompleteGeneration =
       Replace[cpp$maxCompleteGeneration[setID], LibraryFunctionError[___] -> Missing["Unknown", $Aborted]]
   ,
