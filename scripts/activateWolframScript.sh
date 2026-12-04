@@ -5,9 +5,10 @@ set -o pipefail
 # waits, and after each failure print whether the Wolfram servers are reachable, to tell what went wrong.
 # Don't trace this script with set -x, as it would print the credentials.
 
-# Cap the total wait at a few minutes, as every parallel node waits and keeps its machine busy.
-attempts=5
-firstDelay=15 # seconds, doubled after each failed attempt: 15 + 30 + 60 + 120 s in total
+# Keep the worst case to about 6 minutes, as every parallel node waits and keeps its machine busy. When the Wolfram
+# servers are unreachable, an attempt itself takes about a minute, hence only a few attempts.
+attempts=3
+firstDelay=40 # seconds, doubled after each failed attempt: 40 + 80 s in total
 nodeStagger=5 # seconds per parallel CI node
 
 hostsToCheck=(
@@ -31,7 +32,7 @@ printNetworkDiagnostics() {
     addresses=$(timeout 10 getent ahosts "${host}" | awk '{print $1}' | sort -u | paste -sd ' ' -)
     echo "  ${host} resolves to: ${addresses:-nothing}"
     if command -v curl >/dev/null; then
-      curl -sS -o /dev/null --max-time 10 -w 'HTTP status %{http_code} after %{time_total} s\n' \
+      curl -sS -o /dev/null --max-time 5 -w 'HTTP status %{http_code} after %{time_total} s\n' \
         "https://${host}/" 2>&1 | sed "s|^|  https://${host}/: |"
     fi
   done
