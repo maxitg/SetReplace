@@ -8,7 +8,7 @@
 
 - Reference resolved issues.
 - Add bullet points for each independent thing the PR changes.
-- It's not necessary to explain the entire diff, only the sources in the dependency graph.
+- No need to explain the entire diff, only the sources in the dependency graph (e.g., tests and docs are implied).
 
 ## Implementation
 
