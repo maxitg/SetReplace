@@ -232,18 +232,50 @@ parseRules[rawRules_] := throw[Failure["invalidMultisetRules", <|"rules" -> rawR
 parseRules[rawRules___] /; !CheckArguments[MultisetSubstitutionSystem[rawRules], 1] := throw[Failure[None, <||>]];
 
 declareMessage[
+  General::ruleInputLongestShortest,
+  "The input of the rule `rule` contains `pattern`. Longest and Shortest are not supported in rule inputs, because " <>
+  "MultisetSubstitutionSystem chooses its own event order."];
+
+declareMessage[
   General::ruleInputCountUnknown,
   "Could not determine how many tokens the rule `rule` takes, so it will be tried with any number of tokens. " <>
   "This is a weed in SetReplace; please report it."];
 
-(* Handle invalid ranges, so that evolution still works before the weed is fixed. *)
-multisetRuleInputCountRange[rule_] := With[{range = inputCountRange[rule]},
+multisetRuleInputCountRange[rule_] := ModuleScope[
+  (* Reject Longest and Shortest: they promise which matches come first, but the system chooses its own event order.
+     It takes the smallest token tuples first, and creates the events of one tuple in ReplaceList order. A parameter to
+     control the order is planned. Inside ordinary expressions, such as f[Longest[x__], y__], they only affect how one
+     token matches, so they are allowed there. *)
+  orderPatterns = Cases[inputSubpatterns[rule], HoldComplete[p : (_Longest | _Shortest)] :> HoldForm[p]];
+  If[orderPatterns =!= {},
+    throw[Failure["ruleInputLongestShortest", <|"rule" -> rule, "pattern" -> First[orderPatterns]|>]]
+  ];
+  range = inputCountRange[rule];
+  (* Handle invalid ranges, so that evolution still works before the weed is fixed. *)
   If[MatchQ[range, {Repeated[_Integer ? NonNegative | Infinity, {2}]}],
     range
   ,
     message[MultisetSubstitutionSystem::ruleInputCountUnknown, <|"rule" -> rule|>];
     {0, Infinity}
   ]
+];
+
+(* Subpatterns that match the token list or sequences of tokens: found through pattern constructs and the lists of the
+   rule input, but not inside ordinary expressions like f[...], which match one token. *)
+Attributes[inputSubpatterns] = Attributes[sequenceSubpatterns] = {HoldAllComplete};
+With[{construct = Verbatim[Pattern] | Verbatim[Alternatives] | Verbatim[Repeated] | Verbatim[RepeatedNull] |
+      Verbatim[Longest] | Verbatim[Shortest] | Verbatim[PatternSequence] | Verbatim[OrderlessPatternSequence] |
+      Verbatim[HoldPattern] | Verbatim[Literal] | Verbatim[Condition] | Verbatim[PatternTest] | Verbatim[Optional] |
+      Verbatim[IgnoringInactive]},
+  inputSubpatterns[(input_ :> _) | (input_ -> _)] := inputSubpatterns[input];
+  inputSubpatterns[input_List] := Join @@ ReleaseHold @ Map[sequenceSubpatterns, Hold[input], {2}];
+  inputSubpatterns[Verbatim[Except][_, input_]] := inputSubpatterns[input];
+  inputSubpatterns[p : construct[args___]] :=
+    Prepend[Join @@ (inputSubpatterns /@ HoldComplete[args]), HoldComplete[p]];
+  inputSubpatterns[_] := {};
+  sequenceSubpatterns[p : construct[args___]] :=
+    Prepend[Join @@ (sequenceSubpatterns /@ HoldComplete[args]), HoldComplete[p]];
+  sequenceSubpatterns[p_] := {HoldComplete[p]};
 ];
 
 inputCountRange[(input_ :> _) | (input_ -> _)] := inputCountRange[input];
@@ -265,9 +297,9 @@ Attributes[sequencePatternLengthRange] := {HoldAllComplete};
 (* A held Sequence is valid, but never matches, because tokens are elements of evaluated lists. *)
 sequencePatternLengthRange[_Sequence] := {Infinity, 0};
 
-(* Enumerate the pattern constructs from https://reference.wolfram.com/language/guide/Patterns.html. Constructs with
-   invalid syntax get {0, Infinity}: a future WL version could make them valid, and this way the matcher sees them and
-   its message reaches the user. *)
+(* Enumerate the pattern constructs from https://reference.wolfram.com/language/guide/Patterns.html, except Longest and
+   Shortest, which multisetRuleInputCountRange rejects. Constructs with invalid syntax get {0, Infinity}: a future WL
+   version could make them valid, and this way the matcher sees them and its message reaches the user. *)
 
 sequencePatternLengthRange[Verbatim[Pattern][_, obj_]] := sequencePatternLengthRange[obj];
 sequencePatternLengthRange[Verbatim[Pattern][___]] := {0, Infinity};
@@ -277,22 +309,13 @@ sequencePatternLengthRange[_BlankSequence] := {1, Infinity};
 sequencePatternLengthRange[_BlankNullSequence] := {0, Infinity};
 (* Treat any Except in Alternatives as unknown, to work around a matcher weed: there, Except can match any number of
    tokens. *)
-sequencePatternLengthRange[Verbatim[Alternatives][p__]] := If[Or @@ (sequenceExceptQ /@ HoldComplete[p]),
-  {0, Infinity}
-,
-  MinMax[ReleaseHold @ Map[sequencePatternLengthRange, Hold[{p}], {2}]]
-];
+sequencePatternLengthRange[a : Verbatim[Alternatives][p__]] :=
+  If[MemberQ[sequenceSubpatterns[a], HoldComplete[_Except]],
+    {0, Infinity}
+  ,
+    MinMax[ReleaseHold @ Map[sequencePatternLengthRange, Hold[{p}], {2}]]
+  ];
 sequencePatternLengthRange[Verbatim[Alternatives][]] := {Infinity, 0}; (* valid, but matches nothing *)
-
-(* Find Except through pattern constructs, but not inside ordinary expressions like f[...], which are one element. *)
-Attributes[sequenceExceptQ] = {HoldAllComplete};
-sequenceExceptQ[_Except] := True;
-sequenceExceptQ[(Verbatim[Pattern] | Verbatim[Alternatives] | Verbatim[Repeated] | Verbatim[RepeatedNull] |
-    Verbatim[Longest] | Verbatim[Shortest] | Verbatim[PatternSequence] |
-    Verbatim[OrderlessPatternSequence] | Verbatim[HoldPattern] | Verbatim[Literal] | Verbatim[Condition] |
-    Verbatim[PatternTest] | Verbatim[Optional] | Verbatim[IgnoringInactive])[args___]] :=
-  Or @@ (sequenceExceptQ /@ HoldComplete[args]);
-sequenceExceptQ[_] := False;
 
 zeroPreferenceProduct[0, _] := 0;
 zeroPreferenceProduct[_, 0] := 0;
@@ -337,14 +360,6 @@ repetitionLengthRange[Verbatim[RepeatedNull][___]] := {0, Infinity};
 
 (* Variable-length sequences are not allowed as a second argument to Except. *)
 sequencePatternLengthRange[_Except] := {1, 1};
-
-(* The second argument is a priority, which the kernel does not validate. *)
-sequencePatternLengthRange[Verbatim[Longest][p_]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[Longest][p_, _]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[Longest][___]] := {0, Infinity};
-sequencePatternLengthRange[Verbatim[Shortest][p_]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[Shortest][p_, _]] := sequencePatternLengthRange[p];
-sequencePatternLengthRange[Verbatim[Shortest][___]] := {0, Infinity};
 
 sequencePatternLengthRange[_OptionsPattern] := {0, Infinity};
 

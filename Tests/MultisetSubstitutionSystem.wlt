@@ -130,10 +130,6 @@
           {MaxGeneration -> 1, MinEventInputs -> 3, MaxEventInputs -> 3},
           {1, 2, 3},
           {{1}, {2, 3}, {1, 2}, {3}}},
-         {{Longest[a__], b__} /; OrderedQ[{a, b}] :> {{a}, {b}},
-          {MaxGeneration -> 1, MinEventInputs -> 3, MaxEventInputs -> 3},
-          {1, 2, 3},
-          {{1, 2}, {3}, {1}, {2, 3}}},
          {{a_Integer, b_Integer} :> {a + b}, MaxGeneration -> 1, {1, 2, 3, "x"}, {3, 3, 4, 4, 5, 5}},
          {{PatternSequence[a_, b_], c_} :> {a + b + c}, MaxGeneration -> 1, {1, 2, 3}, ConstantArray[6, 6]},
          {{x_ | Repeated[x_, {2}]} :> {2 x}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 9]},
@@ -150,10 +146,6 @@
          {{RepeatedNull[x_, {2}]} :> {x + 1}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 6]},
          {{x : Except[1]} :> {x + 1}, MaxGeneration -> 1, Range[10], Range[3, 11]},
          {{x : Except[1, _Integer]} :> {x + 1}, MaxGeneration -> 1, {0, 1, "x"}, {1}},
-         {{Longest[Repeated[x_, {2}]]} :> {x + 1}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 6]},
-         {{Shortest[Repeated[x_, {2}]]} :> {x + 1}, MaxGeneration -> 1, {1, 1, 1}, ConstantArray[2, 6]},
-         {{Longest[x_, 1]} :> {x + 1}, MaxGeneration -> 1, {1, 2}, {2, 3}},
-         {{Shortest[x_, 1]} :> {x + 1}, MaxGeneration -> 1, {1, 2}, {2, 3}},
          {{OptionsPattern[]} :> {3}, MaxGeneration -> 1, {1, {"test" -> 2}}, {3, 3}},
          {{OptionsPattern[], OptionsPattern[]} :> {3}, MaxGeneration -> 1, {1, {"test" -> 2}}, {3, 3, 3}},
          {{PatternSequence[x_, y_]} :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {3, 3, 4, 4, 5, 5}},
@@ -175,12 +167,13 @@
          (* a rule that matches nothing does not block the other rules *)
          {{HoldPattern[{Sequence[a_, b_]}] :> {0}, {x_} :> {x + 1}}, MaxGeneration -> 1, {1}, {2}},
          {{Literal[x__]} :> {Length[{x}]}, MaxGeneration -> 1, {1, 2}, {1, 1, 2, 2}},
-         {{Literal[Longest[x__, 1]]} :> {Length[{x}]}, MaxGeneration -> 1, {1, 2}, {1, 1, 2, 2}},
          {{x_} | HoldPattern[{x_, y_}] :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {1, 2, 3, 3, 3, 4, 4, 5, 5}},
          {{a_, b_} /; OddQ[a] && EvenQ[b] :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
          {x : {_, _} :> {Total[x]}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7}},
          {Except[{1, 2}, {a_, b_}] /; a < b :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {4, 5, 5, 6, 7}},
-         {Verbatim[{_, __}] :> {0}, MaxGeneration -> 1, {_, __, 1}, {0}}},
+         {Verbatim[{_, __}] :> {0}, MaxGeneration -> 1, {_, __, 1}, {0}},
+         (* inside an ordinary expression, Longest only orders the matches of one token *)
+         {{f[Longest[x__], y__]} :> {{x}}, MaxGeneration -> 1, {f[1, 2, 3]}, {{1, 2}, {1}}}},
 
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{{1}} :> {}], MaxGeneration -> 1] @ {{1}}, 1],
@@ -226,6 +219,7 @@
          {{{_}} :> {}, {}, {{1}, {2}, {3}, {4}, {5}}, 1, 5},
          {{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
          {{{{_}} :> {}, {{x_, _}} :> {{x}}}, MaxGeneration -> 2, {{1, 2}, {2}, {3}, {4}, {5}}, 2, 6},
+         {{_Longest, Verbatim[Shortest[1]]} :> {}, MaxGeneration -> 1, {Longest[1], Shortest[1]}, 1, 1},
          (* matcher weed workarounds: these match differently in Alternatives or Repeated, or next to other elements *)
          {{Optional[___] | 0} :> {}, MaxGeneration -> 1, {1, 2}, 1, 5},
          {{Optional[x__] | y_} :> {}, MaxGeneration -> 1, {1, 2}, 1, 6},
@@ -268,6 +262,42 @@
           Table[DirectedEdge[i, i + 1], {i, 10}],
           9},
          {{a_ -> b_, b_ -> c_} :> {a -> c}, MaxDestroyerEvents -> 1, Table[i -> i + 1, {i, 10}], 9}},
+
+      (* Longest and Shortest give an error wherever they apply to tokens, because the system chooses its own event
+         order. *)
+      testUnevaluated[
+          GenerateMultihistory[MultisetSubstitutionSystem[#], MaxGeneration -> 1] @ {1, 2, 3},
+          {GenerateMultihistory::ruleInputLongestShortest}] & /@
+        {{Longest[x__]} :> {},
+         {Shortest[x__]} :> {},
+         {Longest[a__], b__} /; OrderedQ[{a, b}] :> {{a}, {b}},
+         {PatternSequence[Longest[_], _]} :> {},
+         {Longest[__, 1]} :> {},
+         {Longest[x_, 1]} :> {x + 1},
+         {Shortest[x_, 1]} :> {x + 1},
+         {Longest[Repeated[x_, {2}]]} :> {x + 1},
+         {Shortest[Repeated[x_, {2}]]} :> {x + 1},
+         {Longest[]} :> {},
+         (* inside pattern constructs *)
+         {x_ | Longest[x__]} :> {},
+         {Shortest[_] ..} :> {},
+         {OrderlessPatternSequence[Longest[_], _]} :> {},
+         {x : Longest[__]} :> {},
+         {Longest[x__] /; Length[{x}] > 1} :> {},
+         {Longest[_] ? IntegerQ} :> {},
+         {Optional[Longest[x_], 0]} :> {},
+         {IgnoringInactive[Longest[__]]} :> {},
+         {Literal[Longest[x__, 1]]} :> {Length[{x}]},
+         HoldPattern[{Shortest[x__]}] :> {},
+         (* inside constructs whose ranges do not depend on their contents *)
+         {Except[1] | Longest[__]} :> {},
+         {Repeated[Longest[f[_ : 1]], 2]} :> {},
+         (* around the list of the rule input *)
+         Longest[{a__, b__}] :> {{a}, {b}},
+         {x_} | {Shortest[x__]} :> {},
+         Except[{1}, {Longest[x__]}] :> {},
+         (* in one of several rules *)
+         {{x_} :> {x}, {Longest[x__]} :> {}}},
 
       (* Test invalid patterns *)
       testUnevaluated[
@@ -451,16 +481,16 @@
   |>,
   "Multiset System Invalid Patterns" -> <|
     "init" -> (
-      (* Rule inputs with invalid syntax, at least one per construct. *)
+      (* Rule inputs with invalid syntax, at least one per construct. Longest and Shortest give an error in any form,
+         which the "Multiset System Rules" group tests. *)
       $invalidPatterns = {
         HoldPattern[{Pattern[x]}], HoldPattern[{Pattern[x, _, _]}], HoldPattern[{Repeated[]}],
         HoldPattern[{Repeated[_, 2, 3]}], HoldPattern[{Repeated[_, -1]}], HoldPattern[{Repeated[_, 2.5]}],
         HoldPattern[{Repeated[_, k]}], HoldPattern[{Repeated[_, {2, 1}]}], HoldPattern[{RepeatedNull[]}],
-        HoldPattern[{RepeatedNull[_, -1]}], HoldPattern[{RepeatedNull[_, {2, 1}]}], HoldPattern[{Longest[]}],
-        HoldPattern[{Longest[_, 1, 2]}], HoldPattern[{Shortest[]}], HoldPattern[{Shortest[_, 1, 2]}],
-        HoldPattern[{HoldPattern[_, _]}], HoldPattern[{Literal[_, _]}], HoldPattern[{IgnoringInactive[]}],
-        HoldPattern[{IgnoringInactive[_, _]}], HoldPattern[{Condition[_]}], HoldPattern[{PatternTest[_]}],
-        HoldPattern[{PatternTest[_, IntegerQ, 1]}], HoldPattern[{Optional[]}], HoldPattern[{Optional[_, 1, 2]}]};
+        HoldPattern[{RepeatedNull[_, -1]}], HoldPattern[{RepeatedNull[_, {2, 1}]}], HoldPattern[{HoldPattern[_, _]}],
+        HoldPattern[{Literal[_, _]}], HoldPattern[{IgnoringInactive[]}], HoldPattern[{IgnoringInactive[_, _]}],
+        HoldPattern[{Condition[_]}], HoldPattern[{PatternTest[_]}], HoldPattern[{PatternTest[_, IntegerQ, 1]}],
+        HoldPattern[{Optional[]}], HoldPattern[{Optional[_, 1, 2]}]};
     ),
     "tests" -> {
       (* The matcher matches nothing with these. If one starts matching, a WL version made its syntax valid: give it a
@@ -528,20 +558,32 @@
           Nothing
         ]
       ];
-      symbolPatternRangeViolations[name_String] := With[{heldSymbol = ToExpression["System`" <> name, InputForm, Hold]},
+      symbolPatterns[name_String] := With[{heldSymbol = ToExpression["System`" <> name, InputForm, Hold]},
         Flatten[
           Table[
-            patternRangeViolation @
-              Replace[{heldSymbol, arguments}, {Hold[s_], Hold[args___]} :> context[[1]][s, s[args]]],
+            Replace[{heldSymbol, arguments}, {Hold[s_], Hold[args___]} :> context[[1]][s, s[args]]],
             {context, $patternContexts},
             {arguments, context[[2]]}],
           1]
       ];
+      symbolPatternRangeViolations[name_String] := patternRangeViolation /@ symbolPatterns[name];
+      (* The name of the failure the range computation throws, if any. *)
+      ruleInputCountRangeFailure[pattern_] :=
+        Catch[multisetRuleInputCountRange[pattern :> {}]; None, _Failure, First[#1] &];
     ),
     "tests" -> {
       (* One test per System` symbol, so that a failure names the construct. *)
       With[{name = #}, VerificationTest[symbolPatternRangeViolations[name], {}]] & /@
-        Select[Names["System`*"], MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
+        DeleteCases[
+          Select[Names["System`*"], MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &],
+          "Longest" | "Shortest"],
+
+      (* Longest and Shortest give an error instead of a range, in every form here. The "Multiset System Rules" group
+         tests more forms. *)
+      With[{name = #},
+          VerificationTest[
+            Union[ruleInputCountRangeFailure /@ symbolPatterns[name]], {"ruleInputLongestShortest"}]] & /@
+        {"Longest", "Shortest"}
     }
   |>
 |>
