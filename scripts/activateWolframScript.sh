@@ -2,7 +2,7 @@
 set -o pipefail
 
 # Activates the Wolfram Engine with the CI account. Activation sometimes fails for a while, so retry with increasing
-# waits, and after each failure print whether the Wolfram servers are reachable, to tell what went wrong.
+# waits, and after each failure print whether the Wolfram services respond, to tell what went wrong.
 # Don't trace this script with set -x, as it would print the credentials.
 
 # Keep the worst case to about 6 minutes, as every parallel node waits and keeps its machine busy. When the Wolfram
@@ -11,10 +11,14 @@ attempts=3
 firstDelay=40 # seconds, doubled after each failed attempt: 40 + 80 s in total
 nodeStagger=5 # seconds per parallel CI node
 
-hostsToCheck=(
-  user.wolfram.com     # authentication
-  www.wolframcloud.com # activation keys
-  github.com           # the internet in general
+# The URLs that wolframscript uses, rather than the home pages, which answered normally while sign-in failed on
+# December 3-4, 2026. wolframscript reports an error answer from sign-in as "Could not connect to
+# https://www.wolframcloud.com/", which names the wrong server (a weed in wolframscript). The checks send no
+# credentials, so a working service answers at once with a redirect or an error status (302 for activation keys).
+urlsToCheck=(
+  https://user.wolfram.com/oauth/access_token                    # sign-in (-authenticate)
+  https://www.wolframcloud.com/users/user-current/activationkeys # activation keys (-activate)
+  https://github.com/                                            # the internet in general
 )
 
 # Fail at once without credentials, which retries can't fix.
@@ -24,16 +28,18 @@ if [[ -z ${WOLFRAM_ID} || -z ${WOLFRAM_PASSWORD} ]]; then
 fi
 
 printNetworkDiagnostics() {
-  local host addresses
+  local url host addresses
   if ! command -v curl >/dev/null; then
     echo "  curl is not installed, so HTTPS is not checked."
   fi
-  for host in "${hostsToCheck[@]}"; do
+  for url in "${urlsToCheck[@]}"; do
+    host=${url#https://}
+    host=${host%%/*}
     addresses=$(timeout 10 getent ahosts "${host}" | awk '{print $1}' | sort -u | paste -sd ' ' -)
     echo "  ${host} resolves to: ${addresses:-nothing}"
     if command -v curl >/dev/null; then
       curl -sS -o /dev/null --max-time 5 -w 'HTTP status %{http_code} after %{time_total} s\n' \
-        "https://${host}/" 2>&1 | sed "s|^|  https://${host}/: |"
+        "${url}" 2>&1 | sed "s|^|  ${url}: |"
     fi
   done
 }
@@ -54,7 +60,7 @@ for ((attempt = 1; attempt <= attempts; attempt++)); do
     exit 0
   fi
 
-  echo "Attempt ${attempt} failed. Network diagnostics:"
+  echo "Attempt ${attempt} failed. Network diagnostics, without credentials:"
   printNetworkDiagnostics
   if [[ ${attempt} -lt ${attempts} ]]; then
     echo "Waiting ${delay} s before the next attempt..."
