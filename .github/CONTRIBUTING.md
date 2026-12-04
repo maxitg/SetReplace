@@ -57,45 +57,46 @@ the models implemented in _SetReplace_.
 The process is similar to weed reports, just use the "Feature request" option instead. Don't include any version
 information in feature requests.
 
-## Labels
+## Types and Labels
 
-It is helpful to add [labels](https://github.com/maxitg/SetReplace/labels) to your issue. This makes it easier for
-developers to find something they are interested in and comfortable working with. We have several categories of labels
-corresponding to different colors.
+It is helpful to add the type and [labels](https://github.com/maxitg/SetReplace/labels) to your issue.
+This makes it easier for developers to find something they are interested in and comfortable working with.
 
-First, assign one of the _type_ labels to your pull request:
+First, assign the _type_ to your issue (PRs don't support types as of Dec 2026):
 
-- `feature`: new functionality, or change in existing functionality.
-- `weed`: fixes something that was not working.
-- `test`: adds new tests for existing functionality.
-- `documentation`: adds or changes documentation for existing functionality.
-- `optimization`: does not change functionality but makes code faster.
-- `convenience`: makes the syntax more convenient without significantly changing functionality.
-- `design`: changes the visual design (styles, colors, icons, etc.) without affecting functionality.
-- `refactor`: does not change functionality, but makes the code better organized or more readable.
-- `research`: introduces new ideas about the structure of the models themselves ([research notes](#research) will
-  typically have this label).
+- `Feature`: new functionality, or change in existing functionality.
+- `Weed`: something isn't working.
+- `Test`: new tests for existing functionality.
+- `Documentation`: adds or changes documentation for existing functionality.
+- `Optimization`: does not change functionality but makes code faster.
+- `Convenience`: syntax improvements that don't significantly change functionality.
+- `Design`: has to do with the visual style only.
+- `Refactor`: does not change functionality, but makes the code better organized or more readable.
+- `Research`: introduces new ideas about the structure of the models themselves ([research note](#research) proposals
+  will typically have this type).
 
-Then, assign one of the _component_ labels:
+For labels, we have several categories corresponding to different colors.
+These should be attached to both issues and PRs.
+First, _component_:
 
 - `evolution`: modifies code for running the evolution of the model.
 - `analysis`: adds or changes evolution analysis tools, e.g., `WolframModelEvolutionObject` properties.
+- `exploration`: enumeration, generation, or search for particular rules.
 - `visualization`: has to do with visualization code, such as `HypergraphPlot`.
-- `physics`: explores a connection with known physics. Would typically only be used with some `research` notes.
-- `utilities`: implements a tool that does not fit in the above categories (
-  e.g., [`Subhypergraph`](https://github.com/maxitg/SetReplace/pull/431)).
-- `infrastructure`: implements changes to the development process, e.g., build scripts, CI, testing utilities, etc.
+- `physics`: explores a connection with known physics. Would typically only be used with some `Research` proposals.
+- `utilities`: has to do with utility functions such as `WolframModelRuleValue`, `HypergraphUnifications`, etc.
+- `infrastructure`: has to do with changes to the development process, e.g., build scripts, CI, testing utilities.
 
 It is also helpful to specify the language one expects to use to solve the issue. This helps developers to find issues
-they are comfortable working with. The current choices are `c++`, `wolfram language`, and `english` (e.g., for research
-documents).
+they are comfortable working with.
+The current choices include `c++`, `wolfram language`, and `english` (e.g., for research documents).
 
 Also, one of the following may be used:
 
-- `critical`: fixes something that severely breaks the package (usually used for weeds).
-- `breaking`: introduces API changes that would break existing code, better to avoid if possible.
-- `blocked`: another issue needs to be closed before this one can be started. If using this label, you need to mention
-  the blocking issue in the description.
+- `critical`: a weed that severely breaks functionality.
+- `breaking`: introduces changes that could break existing code.
+
+In addition, please specify other metadata available on GitHub, such as issue dependencies (blocked by and blocking).
 
 # Code
 
@@ -195,21 +196,26 @@ replacing `VerificationTest[large1[], large2[]]` with `VerificationTest[large1[]
 You should also modify the [README](/README.md) or the corresponding files in the Documentation directory if you are
 implementing new functionality, or causing any outputs there to change.
 
+If you are working with agents, please make sure commits have the 'Co-authored-by' footers, including the exact model
+and version.
+PRs that don't include all co-authors (humans or AI alike) will not be accepted for academic integrity reasons.
+
 **Never put notebooks (.nb files) in the repository**, as they, even though text files, are not human readable, cannot
 be reviewed line-by-line, and are guaranteed to cause conflicts, which would be almost impossible to resolve. In
 fact, `.nb` files are listed in the `.gitignore` file precisely so that you cannot accidentally add them.
 
 ### Opening a pull request
 
-Each pull request message should include detailed information on what was changed, optional comments for the reviewer,
-and **examples**, including screenshots if the output is
+Each pull request message should include motivation, information on what was changed, optional comments for the reviewer
+about the implementation, and **examples**, including screenshots if the output is
 a [`Graphics`](https://reference.wolfram.com/language/ref/Graphics.html) object. If your pull request closes an existing
 issue (as it generally should, as it's best to discuss your changes before implementing them), reference that issue in
 your pull request message. For an example of a good pull request message,
 see [#268](https://github.com/maxitg/SetReplace/pull/268).
 
-Next, assign the labels. The convention for labels is the same as for [issues](#labels), and usually, labels will be the
-same as in the issue the pull request is closing or working toward.
+Next, assign the labels.
+The convention for labels is the same as for [issues](#types-and-labels), and usually, labels will be the same as in the
+issue the pull request is closing or working toward.
 
 Next, assign a reviewer to your pull request. Ideally, it should be someone who has recently edited the same files. If
 in doubt, assign to [@maxitg](https://github.com/maxitg).
