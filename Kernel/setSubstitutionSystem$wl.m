@@ -106,7 +106,8 @@ setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstr
   previousResult = set;
   Catch[
     TimeConstrained[
-      checkAbort[
+      (* PropagateAborts rather than Abort[] in the handler, as in setSubstitutionSystem$cpp. *)
+      CheckAbort[
         {FixedPoint[
           AbortProtect[Module[{newResult, deletedExpressions, events},
             If[eventsCount++ == Lookup[stepSpec, $maxEvents, Infinity],
