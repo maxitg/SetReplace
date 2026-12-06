@@ -4,7 +4,7 @@ PackageImport["GeneralUtilities`"]
 
 PackageExport["MultisetSubstitutionSystem"]
 
-PackageScope["multisetRuleInputCountRange"]
+PackageScope["patternLengthBounds"]
 
 SetUsage @ "
 MultisetSubstitutionSystem[{pattern$1, pattern$2, $$} :> output$] is a rewriting system that replaces subsets with \
@@ -27,7 +27,7 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
   Module[{rules, ruleInputCountRanges, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents,
           terminationReason},
     rules = parseRules[rawRules];
-    ruleInputCountRanges = inputCountRange /@ rules;
+    ruleInputCountRanges = patternLengthBounds /@ rules[[All, 1]];
     {maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents} = Values @ parameters;
     minEventInputs = Max[minEventInputs, Min[ruleInputCountRanges[[All, 1]]]];
     maxEventInputs = Min[maxEventInputs, Max[ruleInputCountRanges[[All, 2]]]];
@@ -230,19 +230,15 @@ declareMessage[General::invalidMultisetRules, "Rules `rules` must be a Rule, a R
 parseRules[rawRules_] := throw[Failure["invalidMultisetRules", <|"rules" -> rawRules|>]];
 parseRules[rawRules___] /; !CheckArguments[MultisetSubstitutionSystem[rawRules], 1] := throw[Failure[None, <||>]];
 
-inputCountRange[(input_ :> _) | (input_ -> _)] := inputCountRange[input];
-inputCountRange[Verbatim[HoldPattern][input_List]] :=
-  Total[Append[ReleaseHold @ Map[sequencePatternLengthRange, Hold[input], {2}], {0, 0}]];
-inputCountRange[input_List] := inputCountRange[HoldPattern[input]];
-inputCountRange[Verbatim[Alternatives][patterns__]] := MinMax[inputCountRange /@ {patterns}];
-inputCountRange[(Verbatim[Condition] | Verbatim[PatternTest])[input_, _]] := inputCountRange[input];
-inputCountRange[Verbatim[Pattern][_, obj_]] := inputCountRange[obj];
-inputCountRange[Verbatim[Except][_, p_]] := inputCountRange[p];
-inputCountRange[Verbatim[Verbatim][p_List]] := ConstantArray[Length[p], 2];
-inputCountRange[_] := {0, Infinity};
-
-(* For tests. *)
-multisetRuleInputCountRange[rule_] := inputCountRange[rule];
+patternLengthBounds[Verbatim[HoldPattern][p_List]] :=
+  Total[Append[ReleaseHold @ Map[sequencePatternLengthRange, Hold[p], {2}], {0, 0}]];
+patternLengthBounds[p_List] := patternLengthBounds[HoldPattern[p]];
+patternLengthBounds[Verbatim[Alternatives][patterns__]] := MinMax[patternLengthBounds /@ {patterns}];
+patternLengthBounds[(Verbatim[Condition] | Verbatim[PatternTest])[p_, _]] := patternLengthBounds[p];
+patternLengthBounds[Verbatim[Pattern][_, obj_]] := patternLengthBounds[obj];
+patternLengthBounds[Verbatim[Except][_, p_]] := patternLengthBounds[p];
+patternLengthBounds[Verbatim[Verbatim][p_List]] := ConstantArray[Length[p], 2];
+patternLengthBounds[_] := {0, Infinity};
 
 (* We need to hold the pattern from now on because sequencePatternLengthRange may be called from inside HoldPattern.
    HoldAllComplete also keeps Evaluate in a held pattern unevaluated, and a held Sequence as one argument. *)
