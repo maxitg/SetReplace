@@ -36,7 +36,7 @@
       allExpressions[Multihistory[_, data_]] := Normal @ data["Expressions"];
       eventCount[Multihistory[_, data_]] := data["EventRuleIndices"]["Length"] - 1;
       lastEventGeneration[Multihistory[_, data_]] := data["EventGenerations"]["Part", -1];
-      Global`multisetRuleInputCountRange = SetReplace`PackageScope`multisetRuleInputCountRange;
+      Global`patternLengthBounds = SetReplace`PackageScope`patternLengthBounds;
     ),
     "tests" -> {
       Function[{rules, parameters, init, expectedCreatedExpressions},
@@ -187,27 +187,27 @@
          {{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
          {{{{_}} :> {}, {{x_, _}} :> {{x}}}, MaxGeneration -> 2, {{1, 2}, {2}, {3}, {4}, {5}}, 2, 6}},
 
-      VerificationTest[multisetRuleInputCountRange[#1 :> {}], #2] & @@@ {
+      VerificationTest[patternLengthBounds[#1], #2] & @@@ {
         {{x_, y_.}, {1, 2}},
         {{Longest[x__, 1], Shortest[y_, 2]}, {2, Infinity}},
         {{Repeated[_, {0, 2}], RepeatedNull[_, {3}]}, {3, 5}},
         {{IgnoringInactive[_], IgnoringInactive[__]}, {2, Infinity}},
         {{Literal[x__]}, {1, Infinity}}},
 
-      (* The range is inferred without evaluating the rule input. *)
+      (* The bounds are inferred without evaluating the pattern. *)
       VerificationTest[
         Block[{evaluationCount = 0},
-          multisetRuleInputCountRange[HoldPattern[{
+          patternLengthBounds[HoldPattern[{
               Longest[Evaluate[++evaluationCount], 1],
               Optional[Evaluate[++evaluationCount]],
               IgnoringInactive[Evaluate[++evaluationCount]],
-              Literal[Evaluate[++evaluationCount]]}] :> {}];
+              Literal[Evaluate[++evaluationCount]]}]];
           evaluationCount],
         0],
 
       (* Fails on WL versions newer than the version gate in sequencePatternLengthRange, as a reminder to raise it and
          to check the "Multiset System Pattern Constructs" tests there. *)
-      VerificationTest[multisetRuleInputCountRange[{v[a_], v[b_]} :> {}], {2, 2}],
+      VerificationTest[patternLengthBounds[{v[a_], v[b_]}], {2, 2}],
 
       (* Test invalid patterns *)
       testUnevaluated[
@@ -391,12 +391,12 @@
   |>,
   "Multiset System Pattern Constructs" -> <|
     "init" -> (
-      Global`multisetRuleInputCountRange = SetReplace`PackageScope`multisetRuleInputCountRange;
+      Global`patternLengthBounds = SetReplace`PackageScope`patternLengthBounds;
 
-      (* Compare the computed ranges with the pattern matcher for every System` symbol s, in {s[args]} and
-         {s[_], s[args]}. A violation shows the pattern, the list lengths the matcher matched and the range computed for
-         it. On WL versions newer than the version gate, symbols that are not handled as patterns get {0, Infinity}, so
-         this only checks a version once the gate is raised. *)
+      (* Compare the computed bounds with the pattern matcher for every System` symbol s, in {s[args]} and
+         {s[_], s[args]}. A violation shows the pattern, the list lengths the matcher matched and the bounds computed
+         for it. On WL versions newer than the version gate, symbols that are not handled as patterns get
+         {0, Infinity}, so this only checks a version once the gate is raised. *)
       trueQ[___] := True;
       $patternArgumentForms = {
         Hold[], Hold[_], Hold[__], Hold[___], Hold[x__], Hold[x___], Hold[_.], Hold[x_.], Hold[_Integer],
@@ -426,17 +426,17 @@
           10^8,
           $Aborted],
         5];
-      patternRangeViolation[pattern_] := With[{
-          lengths = matchedListLengths[pattern], range = Quiet @ multisetRuleInputCountRange[pattern :> {}]},
-        If[lengths === $Aborted || lengths =!= {} && (Min[lengths] < First[range] || Max[lengths] > Last[range]),
-          <|"Pattern" -> Extract[pattern, {1}, HoldForm], "MatchedLengths" -> lengths, "ComputedRange" -> range|>
+      patternBoundsViolation[pattern_] := With[{
+          lengths = matchedListLengths[pattern], bounds = Quiet @ patternLengthBounds[pattern]},
+        If[lengths === $Aborted || lengths =!= {} && (Min[lengths] < First[bounds] || Max[lengths] > Last[bounds]),
+          <|"Pattern" -> Extract[pattern, {1}, HoldForm], "MatchedLengths" -> lengths, "ComputedBounds" -> bounds|>
         ,
           Nothing
         ]
       ];
-      symbolPatternRangeViolations[name_String] := With[{
+      symbolPatternBoundsViolations[name_String] := With[{
           heldSymbol = ToExpression["System`" <> name, InputForm, Hold]},
-        patternRangeViolation /@ Flatten[
+        patternBoundsViolation /@ Flatten[
           Table[
             Replace[{heldSymbol, arguments}, {Hold[s_], Hold[args___]} :> context[[1]][s, s[args]]],
             {context, $patternContexts},
@@ -446,7 +446,7 @@
     ),
     "tests" -> {
       (* One test per System` symbol, so that a failure names the construct. *)
-      With[{name = #}, VerificationTest[symbolPatternRangeViolations[name], {}]] & /@
+      With[{name = #}, VerificationTest[symbolPatternBoundsViolations[name], {}]] & /@
         Select[Names["System`*"], MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
     }
   |>
