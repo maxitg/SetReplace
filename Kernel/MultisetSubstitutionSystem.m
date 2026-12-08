@@ -5,6 +5,8 @@ PackageImport["GeneralUtilities`"]
 PackageExport["MultisetSubstitutionSystem"]
 
 PackageScope["patternLengthBounds"]
+PackageScope["multisetHistory"]
+PackageScope["unfoldedMultisetHistoryQ"]
 
 SetUsage @ "
 MultisetSubstitutionSystem[{pattern$1, pattern$2, $$} :> output$] is a rewriting system that replaces subsets with \
@@ -61,6 +63,8 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
       $$terminationReason
     ];
 
+    (* The keys up to "EventGenerations" are the history, see multisetHistory below. The rest is the state of the
+       matching, which DeduplicateTokens and Unfold do not preserve, so properties should not rely on it. *)
     Multihistory[
       SetReplaceType[MultisetSubstitutionSystem, 0],
       <|"Rules" -> rules,
@@ -76,6 +80,34 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
         "InstantiationCounts" -> instantiationCounts,
         "Instantiations" -> instantiations|>]
 ]];
+
+(* History *)
+
+(* The history is a Petri net with tokens as places and events as transitions. The first event is the initial one: it
+   has rule index 0 and no inputs, and its outputs are the initial state.
+
+   The net may be folded, i.e., have its tokens deduplicated. A token can then be an output of multiple events, a
+   descendant of itself, and can appear multiple times in the inputs or the outputs of an event, including the initial
+   one. Events with the same rule and the same sequence of inputs are different instantiations of the rule, ordered as
+   the instantiations. The generation of a folded event is the smallest generation of the events merged into it.
+
+   Generators only produce unfolded histories, in which every token is created exactly once. *)
+
+multisetHistory[
+    rules_, terminationReason_, expressions_, eventRuleIndices_, eventInputs_, eventOutputs_, eventGenerations_] :=
+  Multihistory[
+    SetReplaceType[MultisetSubstitutionSystem, 0],
+    Join[
+      <|"Rules" -> rules, "TerminationReason" -> terminationReason|>,
+      CreateDataStructure["DynamicArray", #] & /@ <|
+        "Expressions" -> expressions,
+        "EventRuleIndices" -> eventRuleIndices,
+        "EventInputs" -> eventInputs,
+        "EventOutputs" -> eventOutputs,
+        "EventGenerations" -> eventGenerations|>]];
+
+unfoldedMultisetHistoryQ[data_] :=
+  Sort[Catenate[Normal @ data["EventOutputs"]]] === Range[data["Expressions"]["Length"]];
 
 (* Evaluation *)
 
