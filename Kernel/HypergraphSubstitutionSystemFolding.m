@@ -12,23 +12,36 @@ unfoldHypergraph[][object : Multihistory[_, data_]] := unfoldHypergraph[data["Ma
 
 declareMessage[
   General::notGeneratedGeneration,
-  "The multihistory in `expr` only describes the evolution up to generation `multihistoryGeneration`, so it cannot " <>
-  "be unfolded up to generation `generation`."];
+  "The multihistory in `expr` cannot be unfolded up to generation `generation`. It only describes the evolution up " <>
+  "to generation `multihistoryGeneration`, because `reason`."];
+
+declareMessage[
+  General::infiniteUnfolding,
+  "The unfolding of the multihistory in `expr` is infinite, so the generation should be specified."];
+
+(* The number of states allGenerationsCheck can use. *)
+$unfoldMaxStateCount = 10000;
 
 unfoldHypergraph[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
   checkGeneration[maxGeneration];
   (* A deduplication that is valid up to a generation can become not valid later, in which case the unfolding would
      have other events than the multihistory generated up to maxGeneration. *)
   If[maxGeneration > data["MaxGeneration"],
-    throw[Failure[
-      "notGeneratedGeneration",
-      <|"multihistoryGeneration" -> data["MaxGeneration"], "generation" -> maxGeneration|>]]
+    check = allGenerationsCheck[data, $unfoldMaxStateCount];
+    If[check["Valid"] =!= True,
+      throw[Failure[
+        "notGeneratedGeneration",
+        <|"multihistoryGeneration" -> data["MaxGeneration"],
+          "generation" -> maxGeneration,
+          "reason" -> check["Reason"]|>]]
+    ];
+    If[maxGeneration === Infinity && check["InfiniteQ"], throw[Failure["infiniteUnfolding", <||>]]];
   ];
   unfolding = hypergraphUnfolding[data, maxGeneration];
   hypergraphHistory[
     data["Rules"],
-    (* The same value as GenerateMultihistory stores for a fractional MaxGeneration. *)
-    Replace[maxGeneration, Except[Infinity] :> Floor[maxGeneration]],
+    (* The same value as GenerateMultihistory stores, unless the last events are exactly at maxGeneration. *)
+    Min[Replace[maxGeneration, Except[Infinity] :> Floor[maxGeneration]], Max[unfolding["EventGenerations"]] + 1],
     data["MaxDestroyerEvents"],
     data["TerminationReason"],
     unfolding["Expressions"],

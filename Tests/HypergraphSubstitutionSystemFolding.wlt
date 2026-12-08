@@ -51,10 +51,17 @@
         (* No matches are left. *)
         GenerateMultihistory[HypergraphSubstitutionSystem[{{1, 2}, {2, 3}} -> {{1, 3}}]] @ {{1, 2}, {2, 3}, {3, 4}}},
 
+      (* A multihistory with no matches left can be unfolded to any generation. *)
+      With[{
+          multihistory = GenerateMultihistory[HypergraphSubstitutionSystem[{{1, 2}, {2, 3}} -> {{1, 3}}]] @
+            {{1, 2}, {2, 3}, {3, 4}}},
+        VerificationTest[Unfold[multihistory, #], multihistory] & /@ {3, 10, Infinity}
+      ],
+
       With[{multihistory = generate[binaryTreeRule, {{1, 2}, {1, 3}}, 2]}, {
         testUnevaluated[Unfold[multihistory, #], {Unfold::invalidGeneration}] & /@ {-1, "x", {1}},
         testUnevaluated[Unfold[multihistory, 1, 2], {Unfold::unexpectedArguments}],
-        (* Deduplications are not checked after the generation of the multihistory. *)
+        (* The multihistory has matches left, so it does not describe the later generations. *)
         testUnevaluated[Unfold[multihistory, #], {Unfold::notGeneratedGeneration}] & /@ {2.5, 3, Infinity},
         With[{folded = DeduplicateTokens[multihistory, 4, 7]},
           testUnevaluated[Unfold[folded, 3], {Unfold::notGeneratedGeneration}]
@@ -149,6 +156,17 @@
             "MaxGeneration" -> 3,
             "MaxDestroyerEvents" -> Infinity|>],
         VerificationTest[Unfold[DeduplicateTokens[multihistory, {{1, 4, 7}, {2, 5, 8}, {3, 6, 9}}]], multihistory],
+        (* No matches are left in this multihistory, so it can be unfolded to any generation. *)
+        VerificationTest[
+          Unfold[DeduplicateTokens[multihistory, {{1, 4, 7}, {2, 5, 8}, {3, 6, 9}}], 4],
+          generate[cycleRule, {{1, 2}, {2, 3}, {3, 1}}, 4]],
+        With[{folded = DeduplicateTokens[multihistory, {{1, 4, 7}, {2, 5, 8}, {3, 6, 9}}], infinity = Infinity},
+          testUnevaluated[Unfold[folded, infinity], {Unfold::infiniteUnfolding}]
+        ],
+        (* It cannot if only some of the tokens are merged. *)
+        With[{folded = DeduplicateTokens[multihistory, 1, 4]},
+          testUnevaluated[Unfold[folded, 4], {Unfold::notGeneratedGeneration}]
+        ],
         VerificationTest[
           Unfold[DeduplicateTokens[multihistory, {{1, 4, 7}, {2, 5, 8}, {3, 6, 9}}], 2],
           generate[cycleRule, {{1, 2}, {2, 3}, {3, 1}}, 2]],

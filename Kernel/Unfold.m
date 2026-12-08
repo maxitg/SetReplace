@@ -17,7 +17,8 @@ Unfold[multihistory$, generation$] only creates tokens up to generation$.
 Unfold[multihistory$] does not terminate if multihistory$ has loops that can be traversed indefinitely.
 * For HypergraphSubstitutionSystem, the rules are evaluated again, so that the vertices created by different \
 instances of an event are different, and tokens are created up to the generation of multihistory$ by default. \
-generation$ cannot be larger, because deduplications are only checked up to the generation of multihistory$.
+generation$ can only be larger if AllGenerationsQ[multihistory$] is True, because deduplications are only checked up \
+to the generation of multihistory$.
 * Tokens and events are created in the same order as in GenerateMultihistory.
 ";
 
