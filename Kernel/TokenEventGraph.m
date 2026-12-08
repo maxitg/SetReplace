@@ -19,8 +19,9 @@ SyntaxInformation[TokenEventGraph] = {
 
 declareRawProperty[tokenEventGraph, SetReplaceType[MultisetSubstitutionSystem, 0], TokenEventGraph];
 
-tokenEventGraph[opts : OptionsPattern[]][Multihistory[_, data_]] := ModuleScope[
+tokenEventGraph[opts : OptionsPattern[]][Multihistory[_, history_]] := ModuleScope[
   checkIfKnownOptions[tokenEventGraph, {opts}];
+  data = Append[history, "ExpressionGenerations" -> expressionGenerations[history]];
   tokenCount = data["Expressions"]["Length"];
   eventCount = data["EventOutputs"]["Length"] - 1;
   inputsToEvents = Catenate[Thread /@ Thread[
@@ -74,8 +75,15 @@ tokenPropertyRules[data_, n_] := <|
   "Index" -> n,
   "Content" :> data["Expressions"]["Part", n],
   "RuleIndex" -> "",
-  "Generation" :> data["EventGenerations"]["Part", data["ExpressionCreatorEvents"]["Part", n]]
+  "Generation" :> data["ExpressionGenerations"][[n]]
 |>;
+
+(* A deduplicated token is assigned the generation of its earliest creator event. *)
+
+expressionGenerations[data_] := Lookup[
+  Merge[Catenate[Thread /@ Thread[Normal[data["EventOutputs"]] -> Normal[data["EventGenerations"]]]], Min],
+  Range @ data["Expressions"]["Length"],
+  0];
 
 eventPropertyRules[data_, n_] := <|
   "Index" -> n,

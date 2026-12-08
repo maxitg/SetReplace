@@ -10,8 +10,18 @@
       $largeHistory = GenerateSingleHistory[
         MultisetSubstitutionSystem[{{x_, y_}, {x_, z_}} :> Module[{w}, {{x, y}, {x, w}, {y, w}, {z, w}}]],
         MaxGeneration -> 6] @ {{0, 0}, {0, 0}, {0, 0}};
+
+      (* The tokens are {x, y} and the events are {} -> {x, x}, {x, x} -> {y} and {y} -> {x}. *)
+      $foldedMultihistory = DeduplicateTokens[
+        DeduplicateTokens[
+          GenerateMultihistory[MultisetSubstitutionSystem[{{x, x} -> {y}, {y} -> {x}}], MaxGeneration -> 2] @ {x, x},
+          1,
+          2],
+        1,
+        3];
     ),
-    "tests" -> With[{sumsMultihistory = $sumsMultihistory, largeHistory = $largeHistory}, {
+    "tests" -> With[{
+        sumsMultihistory = $sumsMultihistory, largeHistory = $largeHistory, foldedMultihistory = $foldedMultihistory}, {
       testUnevaluated[TokenEventGraph[##] @ sumsMultihistory, {TokenEventGraph::unexpectedArguments}] & @@@
         {{1}, {1, opt -> 2}},
 
@@ -19,6 +29,31 @@
 
       VerificationTest @ AcyclicGraphQ @ TokenEventGraph @ largeHistory,
       VerificationTest @ LoopFreeGraphQ @ TokenEventGraph @ largeHistory,
+
+      (* Deduplicated tokens *)
+
+      VerificationTest[
+        EdgeList @ TokenEventGraph @ foldedMultihistory,
+        {DirectedEdge[MultihistoryToken[1], MultihistoryEvent[1]],
+         DirectedEdge[MultihistoryToken[1], MultihistoryEvent[1]],
+         DirectedEdge[MultihistoryToken[2], MultihistoryEvent[2]],
+         DirectedEdge[MultihistoryEvent[1], MultihistoryToken[2]],
+         DirectedEdge[MultihistoryEvent[2], MultihistoryToken[1]]}],
+
+      VerificationTest[AcyclicGraphQ @ TokenEventGraph @ foldedMultihistory, False],
+
+      (* A deduplicated token has the generation of its earliest creator event. *)
+      VerificationTest[
+        AnnotationValue[
+            {TokenEventGraph[foldedMultihistory, VertexLabels -> "Generation"], #}, VertexLabels] & /@
+          {MultihistoryToken[1], MultihistoryEvent[1], MultihistoryToken[2], MultihistoryEvent[2]},
+        {0, 1, 1, 2}],
+
+      VerificationTest[
+        TokenEventGraph @ Unfold[foldedMultihistory, 2],
+        TokenEventGraph @
+          GenerateMultihistory[MultisetSubstitutionSystem[{{x, x} -> {y}, {y} -> {x}}], MaxGeneration -> 2] @ {x, x},
+        SameTest -> (VertexList[#1] === VertexList[#2] && EdgeList[#1] === EdgeList[#2] &)],
 
       (* TODO: compare TEGs for equivalent hypergraph and multiset systems once implemented. *)
 
