@@ -1,0 +1,121 @@
+Package["SetReplace`"]
+
+PackageImport["GeneralUtilities`"]
+
+PackageExport["Unfold"]
+
+SetUsage @ "
+Unfold[multihistory$] yields a multihistory in which every token is created by exactly one event by duplicating the \
+deduplicated tokens of multihistory$.
+Unfold[multihistory$, generation$] only creates tokens up to generation$.
+* Tokens of the result are instances of the tokens of multihistory$ and have the same contents.
+* An instance of an event is created for every sequence of spacelike-separated instances of its inputs.
+* Only the tokens and events of multihistory$ are used, not its rules.
+* Unfold[multihistory$] does not terminate if multihistory$ has loops that can be traversed indefinitely.
+* Tokens and events are created in the same order as in GenerateMultihistory.
+";
+
+SyntaxInformation[Unfold] = {"ArgumentsPattern" -> {multihistoryOrGeneration_., generation_.}};
+
+declareRawProperty[unfold, SetReplaceType[MultisetSubstitutionSystem, 0], Unfold];
+
+declareMessage[
+  General::invalidGeneration, "Generation `generation` in `expr` should be a non-negative number or Infinity."];
+
+unfold[][object_] := unfold[Infinity][object];
+
+unfold[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
+  If[!MatchQ[maxGeneration, _ ? (GreaterEqualThan[0])],
+    throw[Failure["invalidGeneration", <|"generation" -> maxGeneration|>]]
+  ];
+
+  foldedRuleIndices = Normal @ data["EventRuleIndices"];
+  foldedInputs = Normal @ data["EventInputs"];
+  foldedOutputs = Normal @ data["EventOutputs"];
+  (* foldedToken -> {{foldedEvent, inputPosition}, ...} *)
+  foldedDestroyers = Lookup[
+    GroupBy[Catenate[MapIndexed[#1 -> #2 &, foldedInputs, {2}]], First -> Last],
+    Range @ data["Expressions"]["Length"],
+    {}];
+
+  tokenFoldedTokens = CreateDataStructure["DynamicArray"];
+  tokenCreatorEvents = CreateDataStructure["DynamicArray"];
+  eventFoldedEvents = CreateDataStructure["DynamicArray"];
+  eventInputs = CreateDataStructure["DynamicArray"];
+  eventOutputs = CreateDataStructure["DynamicArray"];
+  eventGenerations = CreateDataStructure["DynamicArray"];
+  (* destroyerChoices[event][token] -> event, the same as in generateMultisetSubstitutionSystem. *)
+  destroyerChoices = CreateDataStructure["DynamicArray"];
+  (* foldedToken -> {token, ...}, only has the tokens that can be used as inputs. *)
+  instances = ConstantArray[{}, data["Expressions"]["Length"]];
+  possibleEvents = CreateDataStructure["PriorityQueue"];
+
+  (* Events are created in the same order as in generateMultisetSubstitutionSystem: by the sorted inputs with fewer
+     inputs first, then by the inputs, then by the rule, and then by the instantiation, which has the order of the
+     folded events. The values are negated because the queue yields the largest one first. *)
+  addPossibleEvent = Function[{foldedEvent, inputs},
+    possibleEvents["Push", -{Length[inputs], Sort[inputs], inputs, foldedRuleIndices[[foldedEvent]], foldedEvent}]];
+
+  spacelikeQ = Function[{token1, token2}, With[{
+      choices1 = destroyerChoices["Part", tokenCreatorEvents["Part", token1]],
+      choices2 = destroyerChoices["Part", tokenCreatorEvents["Part", token2]]},
+    token1 =!= token2 && !KeyExistsQ[choices1, token2] && !KeyExistsQ[choices2, token1] &&
+      With[{commonChoices = KeyTake[choices1, Keys[choices2]]},
+        commonChoices === KeyTake[choices2, Keys[commonChoices]]]
+  ]];
+
+  (* Only finds the events for which the token is the newest input, as the other inputs need to be in instances. *)
+  addInstance = Function[{token}, With[{foldedToken = tokenFoldedTokens["Part", token]},
+    instances[[foldedToken]] = Append[instances[[foldedToken]], token];
+    Function[{foldedEvent, inputPosition},
+      addPossibleEvent[foldedEvent, #] & /@ spacelikeSequences[spacelikeQ][
+        ReplacePart[instances[[foldedInputs[[foldedEvent]]]], inputPosition -> {token}]]
+    ] @@@ foldedDestroyers[[foldedToken]];
+  ]];
+
+  createEvent = Function[{foldedEvent, inputs}, Module[{event, generation, outputs},
+    event = eventFoldedEvents["Length"] + 1;
+    generation = Max[eventGenerations["Part", tokenCreatorEvents["Part", #]] & /@ inputs, -1] + 1;
+    outputs = tokenFoldedTokens["Length"] + Range[Length[foldedOutputs[[foldedEvent]]]];
+    eventFoldedEvents["Append", foldedEvent];
+    eventInputs["Append", inputs];
+    eventOutputs["Append", outputs];
+    eventGenerations["Append", generation];
+    (* Join shares the data of its first argument, so the choices of every event do not take separate memory. *)
+    destroyerChoices["Append", Join[
+      Sequence @@ ReverseSortBy[destroyerChoices["Part", tokenCreatorEvents["Part", #]] & /@ inputs, Length],
+      Association[Thread[inputs -> event]]]];
+    Scan[tokenFoldedTokens["Append", #] &, foldedOutputs[[foldedEvent]]];
+    Scan[tokenCreatorEvents["Append", event] &, outputs];
+    If[generation < maxGeneration, Scan[addInstance, outputs]];
+  ]];
+
+  createEvent[1, {}];
+  addPossibleEvent[#, {}] & /@ Select[Range[2, Length[foldedInputs]], foldedInputs[[#]] === {} &];
+  While[!possibleEvents["EmptyQ"],
+    Replace[-possibleEvents["Pop"], {_, _, inputs_, _, foldedEvent_} :> createEvent[foldedEvent, inputs]];
+  ];
+
+  multisetHistory[
+    data["Rules"],
+    data["TerminationReason"],
+    Normal[data["Expressions"]][[Normal @ tokenFoldedTokens]],
+    foldedRuleIndices[[Normal @ eventFoldedEvents]],
+    Normal @ eventInputs,
+    Normal @ eventOutputs,
+    Normal @ eventGenerations]
+];
+
+declareMessage[Unfold::unexpectedArguments,
+               "Only Multihistory and an optional generation are expected as Unfold arguments in `expr`."];
+unfold[___][_] := throw[Failure["unexpectedArguments", <||>]];
+
+(* Yields all sequences with one token from each list in which all tokens are spacelike separated from each other. *)
+
+spacelikeSequences[spacelikeQ_][tokenLists_] := Fold[
+  Function[{sequences, tokens},
+    Catenate[Function[{sequence},
+      Append[sequence, #] & /@ Select[tokens, Function[{token}, AllTrue[sequence, spacelikeQ[#, token] &]]]
+    ] /@ sequences]],
+  {{}},
+  tokenLists];
