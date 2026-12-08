@@ -69,6 +69,7 @@
       VerificationTest[Unfold[2] @ branchingMultihistory, Unfold[branchingMultihistory, 2]],
       VerificationTest[Unfold[] @ branchingMultihistory, Unfold[branchingMultihistory]],
       VerificationTest[Unfold[branchingMultihistory, Infinity], Unfold[branchingMultihistory]],
+      VerificationTest[Unfold[branchingMultihistory, 1.5], Unfold[branchingMultihistory, 1]],
       VerificationTest[Unfold[Unfold[branchingMultihistory]], Unfold[branchingMultihistory]],
 
       VerificationTest[

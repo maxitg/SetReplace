@@ -4,8 +4,11 @@ PackageImport["GeneralUtilities`"]
 
 PackageExport["DeduplicateTokens"]
 
+PackageScope["mergedHistoryLists"]
+
 SetUsage @ "
 DeduplicateTokens[multihistory$, token$1, token$2] merges token$1 and token$2 of multihistory$ into a single token.
+DeduplicateTokens[multihistory$, {{token$1, token$2, $$}, $$}] merges the tokens in each of the lists.
 * Tokens are specified by their indices or as MultihistoryToken[index$].
 * Events that have the same rule and the same sequence of inputs after merging are merged as well, together with their \
 outputs, and so on recursively.
@@ -15,11 +18,28 @@ renumbered preserving their order.
 Unfold yields the multihistory it corresponds to.
 ";
 
-SyntaxInformation[DeduplicateTokens] = {"ArgumentsPattern" -> {multihistoryOrToken_, token_, token_.}};
+SyntaxInformation[DeduplicateTokens] = {"ArgumentsPattern" -> {multihistoryOrTokens_, token_., token_.}};
 
 declareRawProperty[deduplicateTokens, SetReplaceType[MultisetSubstitutionSystem, 0], DeduplicateTokens];
 
-deduplicateTokens[rawToken1_, rawToken2_][Multihistory[_, data_]] := ModuleScope[
+deduplicateTokens[rawTokens___][Multihistory[_, data_]] := With[{merged = mergedHistoryLists[data, rawTokens]},
+  multisetHistory[
+    data["Rules"],
+    data["TerminationReason"],
+    Normal[data["Expressions"]][[merged["Tokens"]]],
+    merged["EventRuleIndices"],
+    merged["EventInputs"],
+    merged["EventOutputs"],
+    merged["EventGenerations"]]
+];
+
+(* Merges the tokens and events of a history, which is the same for all systems with the layout of multisetHistory.
+   "Tokens" are the tokens that are kept, and "TokenRepresentatives" are the kept tokens that all tokens are merged
+   into. *)
+
+mergedHistoryLists[data_, rawToken1_, rawToken2_] := mergedHistoryLists[data, {{rawToken1, rawToken2}}];
+
+mergedHistoryLists[data_, rawTokenLists : {___List}] := ModuleScope[
   tokenCount = data["Expressions"]["Length"];
   ruleIndices = Normal @ data["EventRuleIndices"];
   inputs = Normal @ data["EventInputs"];
@@ -28,13 +48,13 @@ deduplicateTokens[rawToken1_, rawToken2_][Multihistory[_, data_]] := ModuleScope
 
   (* Tokens and events are merged into the ones with the smallest indices, which keeps the initial event first. *)
   tokenRepresentatives = Range[tokenCount];
-  tokensToMerge = {parseToken[tokenCount] /@ {rawToken1, rawToken2}};
+  tokensToMerge = Map[parseToken[tokenCount], rawTokenLists, {2}];
 
   (* Events that share a rule and inputs are different instantiations of the rule, so they are never merged with each
      other. If such lists of events get the same inputs, the events at the same positions in them are merged instead. *)
   instantiationLists = GatherBy[Range[Length[ruleIndices]], {ruleIndices[[#]], inputs[[#]]} &];
 
-  While[tokensToMerge =!= {},
+  While[Catenate[tokensToMerge] =!= {},
     tokenRepresentatives = mergeRepresentatives[tokenRepresentatives, tokensToMerge];
     (* {{{event, ...}, ...}, ...}, where the first level corresponds to new instantiationLists. Events with different
        output counts stay separate, because their outputs cannot be merged. *)
@@ -52,17 +72,20 @@ deduplicateTokens[rawToken1_, rawToken2_][Multihistory[_, data_]] := ModuleScope
   newTokenIndices[[tokens]] = Range[Length[tokens]];
   newTokenIndices = newTokenIndices[[tokenRepresentatives]];
 
-  multisetHistory[
-    data["Rules"],
-    data["TerminationReason"],
-    Normal[data["Expressions"]][[tokens]],
-    ruleIndices[[events]],
-    newTokenIndices[[#]] & /@ inputs[[events]],
-    newTokenIndices[[#]] & /@ outputs[[events]],
-    generations[[events]]]
+  <|"Tokens" -> tokens,
+    "TokenRepresentatives" -> tokenRepresentatives,
+    "EventRuleIndices" -> ruleIndices[[events]],
+    "EventInputs" -> (newTokenIndices[[#]] & /@ inputs[[events]]),
+    "EventOutputs" -> (newTokenIndices[[#]] & /@ outputs[[events]]),
+    "EventGenerations" -> generations[[events]]|>
 ];
 
-deduplicateTokens[args___][_] := throwInvalidPropertyArgumentCount[2, Length[{args}]];
+declareMessage[
+  General::invalidTokenLists, "Tokens `tokens` in `expr` should be a list of lists of tokens to merge."];
+
+mergedHistoryLists[_, rawTokenLists_List] := throw[Failure["invalidTokenLists", <|"tokens" -> rawTokenLists|>]];
+
+mergedHistoryLists[_, args___] := throwInvalidPropertyArgumentCount[2, Length[{args}]];
 
 declareMessage[
   General::invalidToken,

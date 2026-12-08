@@ -59,6 +59,26 @@
       VerificationTest[
         DeduplicateTokens[branchingMultihistory, 4, 2], DeduplicateTokens[branchingMultihistory, 2, 4]],
 
+      (* Lists of tokens *)
+
+      VerificationTest[
+        DeduplicateTokens[branchingMultihistory, #], DeduplicateTokens[branchingMultihistory, 2, 4]] & /@
+          {{{2, 4}}, {{4, 2, 4}, {}, {3}}, {{MultihistoryToken[2], 4}}},
+      VerificationTest[
+        DeduplicateTokens[{{2, 4}}] @ branchingMultihistory, DeduplicateTokens[branchingMultihistory, 2, 4]],
+      VerificationTest[
+        DeduplicateTokens[branchingMultihistory, {{2, 4}, {3, 6}}],
+        DeduplicateTokens[DeduplicateTokens[branchingMultihistory, 2, 4], 3, 5]],
+      (* Tokens 7 and 9 are merged by the other two merges already. *)
+      VerificationTest[
+        DeduplicateTokens[branchingMultihistory, {{2, 4}, {3, 6}, {7, 9}}],
+        DeduplicateTokens[branchingMultihistory, {{2, 4}, {3, 6}}]],
+      VerificationTest[
+        historyLists @ DeduplicateTokens[branchingMultihistory, {}], historyLists @ branchingMultihistory],
+      testUnevaluated[DeduplicateTokens[branchingMultihistory, #], {DeduplicateTokens::invalidTokenLists}] & /@
+        {{2, 4}, {{2, 4}, 3}},
+      testUnevaluated[DeduplicateTokens[branchingMultihistory, {{2, 10}}], {DeduplicateTokens::invalidToken}],
+
       VerificationTest[
         DeduplicateTokens[branchingMultihistory, MultihistoryToken[2], 4],
         DeduplicateTokens[branchingMultihistory, 2, 4]],

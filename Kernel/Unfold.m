@@ -4,6 +4,9 @@ PackageImport["GeneralUtilities`"]
 
 PackageExport["Unfold"]
 
+PackageScope["unfoldingLists"]
+PackageScope["checkGeneration"]
+
 SetUsage @ "
 Unfold[multihistory$] yields a multihistory in which every token is created by exactly one event by duplicating the \
 deduplicated tokens of multihistory$.
@@ -25,10 +28,32 @@ declareMessage[
 unfold[][object_] := unfold[Infinity][object];
 
 unfold[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
-  If[!MatchQ[maxGeneration, _ ? (GreaterEqualThan[0])],
-    throw[Failure["invalidGeneration", <|"generation" -> maxGeneration|>]]
-  ];
+  checkGeneration[maxGeneration];
+  (* Events are created in the same order as in generateMultisetSubstitutionSystem: by the sorted inputs with fewer
+     inputs first, then by the inputs, then by the rule, and then by the instantiation, which has the order of the
+     folded events. *)
+  unfolding = unfoldingLists[data, maxGeneration, {Length[#1], Sort[#1], #1, #2} &];
+  multisetHistory[
+    data["Rules"],
+    data["TerminationReason"],
+    Normal[data["Expressions"]][[unfolding["TokenFoldedTokens"]]],
+    Normal[data["EventRuleIndices"]][[unfolding["EventFoldedEvents"]]],
+    unfolding["EventInputs"],
+    unfolding["EventOutputs"],
+    unfolding["EventGenerations"]]
+];
 
+declareMessage[Unfold::unexpectedArguments,
+               "Only Multihistory and an optional generation are expected as Unfold arguments in `expr`."];
+unfold[___][_] := throw[Failure["unexpectedArguments", <||>]];
+
+checkGeneration[_ ? (GreaterEqualThan[0])] := Null;
+checkGeneration[generation_] := throw[Failure["invalidGeneration", <|"generation" -> generation|>]];
+
+(* Unfolds the tokens and events of a history, which is the same for all systems with the layout of multisetHistory.
+   eventOrder[inputs, ruleIndex] is the value by which the generator of the system orders its events. *)
+
+unfoldingLists[data_, maxGeneration_, eventOrder_] := ModuleScope[
   foldedRuleIndices = Normal @ data["EventRuleIndices"];
   foldedInputs = Normal @ data["EventInputs"];
   foldedOutputs = Normal @ data["EventOutputs"];
@@ -50,11 +75,10 @@ unfold[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
   instances = ConstantArray[{}, data["Expressions"]["Length"]];
   possibleEvents = CreateDataStructure["PriorityQueue"];
 
-  (* Events are created in the same order as in generateMultisetSubstitutionSystem: by the sorted inputs with fewer
-     inputs first, then by the inputs, then by the rule, and then by the instantiation, which has the order of the
-     folded events. The values are negated because the queue yields the largest one first. *)
+  (* Events with the same order are instantiations of the same match, which have the order of the folded events. The
+     values are negated because the queue yields the largest one first. *)
   addPossibleEvent = Function[{foldedEvent, inputs},
-    possibleEvents["Push", -{Length[inputs], Sort[inputs], inputs, foldedRuleIndices[[foldedEvent]], foldedEvent}]];
+    possibleEvents["Push", -{eventOrder[inputs, foldedRuleIndices[[foldedEvent]]], inputs, foldedEvent}]];
 
   spacelikeQ = Function[{token1, token2}, With[{
       choices1 = destroyerChoices["Part", tokenCreatorEvents["Part", token1]],
@@ -87,28 +111,24 @@ unfold[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
       Association[Thread[inputs -> event]]]];
     Scan[tokenFoldedTokens["Append", #] &, foldedOutputs[[foldedEvent]]];
     Scan[tokenCreatorEvents["Append", event] &, outputs];
-    If[generation < maxGeneration, Scan[addInstance, outputs]];
+    (* The events that use the outputs are of the next generation, and maxGeneration can be fractional. *)
+    If[generation + 1 <= maxGeneration, Scan[addInstance, outputs]];
   ]];
 
   createEvent[1, {}];
   addPossibleEvent[#, {}] & /@ Select[Range[2, Length[foldedInputs]], foldedInputs[[#]] === {} &];
   While[!possibleEvents["EmptyQ"],
-    Replace[-possibleEvents["Pop"], {_, _, inputs_, _, foldedEvent_} :> createEvent[foldedEvent, inputs]];
+    Replace[-possibleEvents["Pop"], {_, inputs_, foldedEvent_} :> createEvent[foldedEvent, inputs]];
   ];
 
-  multisetHistory[
-    data["Rules"],
-    data["TerminationReason"],
-    Normal[data["Expressions"]][[Normal @ tokenFoldedTokens]],
-    foldedRuleIndices[[Normal @ eventFoldedEvents]],
-    Normal @ eventInputs,
-    Normal @ eventOutputs,
-    Normal @ eventGenerations]
+  <|"TokenFoldedTokens" -> Normal @ tokenFoldedTokens,
+    "EventFoldedEvents" -> Normal @ eventFoldedEvents,
+    "EventInputs" -> Normal @ eventInputs,
+    "EventOutputs" -> Normal @ eventOutputs,
+    "EventGenerations" -> Normal @ eventGenerations,
+    (* The data structures it uses are no longer modified. *)
+    "SpacelikeQ" -> spacelikeQ|>
 ];
-
-declareMessage[Unfold::unexpectedArguments,
-               "Only Multihistory and an optional generation are expected as Unfold arguments in `expr`."];
-unfold[___][_] := throw[Failure["unexpectedArguments", <||>]];
 
 (* Yields all sequences with one token from each list in which all tokens are spacelike separated from each other. *)
 
