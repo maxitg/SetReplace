@@ -3,6 +3,7 @@ Package["SetReplace`"]
 PackageImport["GeneralUtilities`"]
 
 PackageScope["hypergraphUnfolding"]
+PackageScope["foldedHypergraphHistory"]
 
 (* Unfold *)
 
@@ -108,6 +109,16 @@ declareMessage[
   "The deduplication in `expr` is not valid, because it merges different vertices of the initial state."];
 
 deduplicateHypergraphTokens[rawTokens___][Multihistory[_, data_]] := ModuleScope[
+  result = foldedHypergraphHistory[data, rawTokens];
+  (* The unfolding is checked for the initial state of the result, so that state should not change. *)
+  If[!SameQ @@ (initialVertexCount /@ {data, Last[result]}), throw[Failure["mergedInitialVertices", <||>]]];
+  checkHypergraphHistory[Last[result]];
+  result
+];
+
+(* Merges the tokens and the vertices at the same positions of their hyperedges without checking the result. *)
+
+foldedHypergraphHistory[data_, rawTokens___] := ModuleScope[
   merged = mergedHistoryLists[data, rawTokens];
   expressions = Normal @ data["Expressions"];
   mergedTokens = Select[Range[Length[expressions]], merged["TokenRepresentatives"][[#]] =!= # &];
@@ -121,7 +132,7 @@ deduplicateHypergraphTokens[rawTokens___][Multihistory[_, data_]] := ModuleScope
   vertexRepresentatives = Dispatch @ Catenate[
     Thread[# -> First[MinimalBy[#, vertexOrder]]] & /@
       ConnectedComponents[Graph[UndirectedEdge @@@ Catenate[Transpose /@ mergedExpressions]]]];
-  result = hypergraphHistory[
+  hypergraphHistory[
     data["Rules"],
     data["MaxGeneration"],
     data["MaxDestroyerEvents"],
@@ -130,11 +141,7 @@ deduplicateHypergraphTokens[rawTokens___][Multihistory[_, data_]] := ModuleScope
     merged["EventRuleIndices"],
     merged["EventInputs"],
     merged["EventOutputs"],
-    merged["EventGenerations"]];
-  (* The unfolding is checked for the initial state of the result, so that state should not change. *)
-  If[!SameQ @@ (initialVertexCount /@ {data, Last[result]}), throw[Failure["mergedInitialVertices", <||>]]];
-  checkHypergraphHistory[Last[result]];
-  result
+    merged["EventGenerations"]]
 ];
 
 initialVertexCount[data_] :=

@@ -130,8 +130,11 @@ unfoldingLists[data_, maxGeneration_, eventOrder_] := ModuleScope[
     "EventInputs" -> Normal @ eventInputs,
     "EventOutputs" -> Normal @ eventOutputs,
     "EventGenerations" -> Normal @ eventGenerations,
-    (* The data structures it uses are no longer modified. *)
-    "SpacelikeQ" -> spacelikeQ|>
+    (* The data structures they use are no longer modified. *)
+    "SpacelikeQ" -> spacelikeQ,
+    (* Whether an event that uses token1 happens before token2 is created. *)
+    "CausalQ" -> Function[{token1, token2},
+      KeyExistsQ[destroyerChoices["Part", tokenCreatorEvents["Part", token2]], token1]]|>
 ];
 
 (* Yields all sequences with one token from each list in which all tokens are spacelike separated from each other. *)
