@@ -13,8 +13,11 @@ deduplicated tokens of multihistory$.
 Unfold[multihistory$, generation$] only creates tokens up to generation$.
 * Tokens of the result are instances of the tokens of multihistory$ and have the same contents.
 * An instance of an event is created for every sequence of spacelike-separated instances of its inputs.
-* Only the tokens and events of multihistory$ are used, not its rules.
-* Unfold[multihistory$] does not terminate if multihistory$ has loops that can be traversed indefinitely.
+* For MultisetSubstitutionSystem, only the tokens and events of multihistory$ are used, not its rules, and \
+Unfold[multihistory$] does not terminate if multihistory$ has loops that can be traversed indefinitely.
+* For HypergraphSubstitutionSystem, the rules are evaluated again, so that the vertices created by different \
+instances of an event are different, and tokens are created up to the generation of multihistory$ by default. \
+generation$ cannot be larger, because deduplications are only checked up to the generation of multihistory$.
 * Tokens and events are created in the same order as in GenerateMultihistory.
 ";
 

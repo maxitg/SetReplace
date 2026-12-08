@@ -1,0 +1,165 @@
+Package["SetReplace`"]
+
+PackageImport["GeneralUtilities`"]
+
+PackageScope["hypergraphUnfolding"]
+
+(* Unfold *)
+
+declareRawProperty[unfoldHypergraph, SetReplaceType[HypergraphSubstitutionSystem, 0], Unfold];
+
+unfoldHypergraph[][object : Multihistory[_, data_]] := unfoldHypergraph[data["MaxGeneration"]][object];
+
+declareMessage[
+  General::notGeneratedGeneration,
+  "The multihistory in `expr` only describes the evolution up to generation `multihistoryGeneration`, so it cannot " <>
+  "be unfolded up to generation `generation`."];
+
+unfoldHypergraph[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
+  checkGeneration[maxGeneration];
+  (* A deduplication that is valid up to a generation can become not valid later, in which case the unfolding would
+     have other events than the multihistory generated up to maxGeneration. *)
+  If[maxGeneration > data["MaxGeneration"],
+    throw[Failure[
+      "notGeneratedGeneration",
+      <|"multihistoryGeneration" -> data["MaxGeneration"], "generation" -> maxGeneration|>]]
+  ];
+  unfolding = hypergraphUnfolding[data, maxGeneration];
+  hypergraphHistory[
+    data["Rules"],
+    (* The same value as GenerateMultihistory stores for a fractional MaxGeneration. *)
+    Replace[maxGeneration, Except[Infinity] :> Floor[maxGeneration]],
+    data["MaxDestroyerEvents"],
+    data["TerminationReason"],
+    unfolding["Expressions"],
+    Normal[data["EventRuleIndices"]][[unfolding["EventFoldedEvents"]]],
+    unfolding["EventInputs"],
+    unfolding["EventOutputs"],
+    unfolding["EventGenerations"]]
+];
+
+unfoldHypergraph[___][_] := throw[Failure["unexpectedArguments", <||>]];
+
+(* Unfolds the tokens and events and evaluates the rules again to get the hyperedges, because vertices that have the
+   same name in a folded history are different vertices in different instances of their creator events. *)
+
+declareMessage[
+  General::unmatchedUnfoldedEvent,
+  "The unfolding in `expr` has an event of generation `generation` in which hyperedges `inputs` do not match the " <>
+  "inputs of the rule `rule`, so the deduplication is not valid."];
+
+hypergraphUnfolding[data_, maxGeneration_] := ModuleScope[
+  rules = data["Rules"];
+  maxInputCount = Max[Length /@ rules[[All, 1]], 0];
+  (* The same order as libSetReplace uses in generateHypergraphSubstitutionSystem: lists of tokens are compared by
+     elements first, and by lengths if one starts with the other. *)
+  unfolding = unfoldingLists[
+    data, maxGeneration, {PadRight[Sort[#1], maxInputCount], PadRight[#1, maxInputCount], #2} &];
+  ruleIndices = Normal[data["EventRuleIndices"]][[unfolding["EventFoldedEvents"]]];
+  expressions = Normal[data["Expressions"]][[unfolding["TokenFoldedTokens"]]];
+  nextVertex = Max[0, Cases[Catenate[expressions[[First @ unfolding["EventOutputs"]]]], _Integer]];
+  MapThread[
+    Function[{ruleIndex, inputs, outputs, generation}, Module[{ruleInputs, ruleOutputs, vertices, createdVertices},
+      {ruleInputs, ruleOutputs} = List @@ rules[[ruleIndex]];
+      vertices = If[Length /@ ruleInputs === Length /@ expressions[[inputs]],
+        Merge[Thread[Catenate[ruleInputs] -> Catenate[expressions[[inputs]]]], DeleteDuplicates]
+      ,
+        <|None -> {}|>
+      ];
+      If[!AllTrue[vertices, Length[#] === 1 &],
+        throw[Failure[
+          "unmatchedUnfoldedEvent",
+          <|"generation" -> generation, "inputs" -> expressions[[inputs]], "rule" -> rules[[ruleIndex]]|>]]
+      ];
+      createdVertices = DeleteDuplicates @ Select[Catenate[ruleOutputs], !KeyExistsQ[vertices, #] &];
+      vertices = Join[
+        First /@ vertices, AssociationThread[createdVertices -> nextVertex + Range[Length[createdVertices]]]];
+      nextVertex += Length[createdVertices];
+      expressions[[outputs]] = Map[vertices, ruleOutputs, {2}];
+    ]],
+    Rest /@ {ruleIndices, unfolding["EventInputs"], unfolding["EventOutputs"], unfolding["EventGenerations"]}];
+  Append[unfolding, "Expressions" -> expressions]
+];
+
+(* DeduplicateTokens *)
+
+declareRawProperty[
+  deduplicateHypergraphTokens, SetReplaceType[HypergraphSubstitutionSystem, 0], DeduplicateTokens];
+
+declareMessage[
+  General::differentHyperedgeLengths,
+  "Hyperedges `hyperedges` in `expr` have different lengths, so they cannot be deduplicated."];
+
+declareMessage[
+  General::mergedInitialVertices,
+  "The deduplication in `expr` is not valid, because it merges different vertices of the initial state."];
+
+deduplicateHypergraphTokens[rawTokens___][Multihistory[_, data_]] := ModuleScope[
+  merged = mergedHistoryLists[data, rawTokens];
+  expressions = Normal @ data["Expressions"];
+  mergedTokens = Select[Range[Length[expressions]], merged["TokenRepresentatives"][[#]] =!= # &];
+  mergedExpressions =
+    Transpose[{expressions[[mergedTokens]], expressions[[merged["TokenRepresentatives"][[mergedTokens]]]]}];
+  Scan[
+    If[!SameQ @@ (Length /@ #), throw[Failure["differentHyperedgeLengths", <|"hyperedges" -> #|>]]] &,
+    mergedExpressions];
+  (* Vertices at the same positions of merged hyperedges are merged into the vertex that appears first. *)
+  vertexOrder = First /@ PositionIndex[Catenate[expressions]];
+  vertexRepresentatives = Dispatch @ Catenate[
+    Thread[# -> First[MinimalBy[#, vertexOrder]]] & /@
+      ConnectedComponents[Graph[UndirectedEdge @@@ Catenate[Transpose /@ mergedExpressions]]]];
+  result = hypergraphHistory[
+    data["Rules"],
+    data["MaxGeneration"],
+    data["MaxDestroyerEvents"],
+    data["TerminationReason"],
+    Replace[expressions[[merged["Tokens"]]], vertexRepresentatives, {2}],
+    merged["EventRuleIndices"],
+    merged["EventInputs"],
+    merged["EventOutputs"],
+    merged["EventGenerations"]];
+  (* The unfolding is checked for the initial state of the result, so that state should not change. *)
+  If[!SameQ @@ (initialVertexCount /@ {data, Last[result]}), throw[Failure["mergedInitialVertices", <||>]]];
+  checkHypergraphHistory[Last[result]];
+  result
+];
+
+initialVertexCount[data_] :=
+  CountDistinct[Catenate[Normal[data["Expressions"]][[data["EventOutputs"]["Part", 1]]]]];
+
+(* Checks that the unfolding is made by the rules up to "MaxGeneration" (hypergraphUnfolding throws otherwise), and
+   that the hyperedges of the history are the hyperedges of every state of the unfolding with vertices renamed. *)
+
+declareMessage[
+  General::inconsistentVertexNames,
+  "The deduplication in `expr` is not valid, because the same vertex of the unfolding has multiple names `names`."];
+
+declareMessage[
+  General::coexistingMergedVertices,
+  "The deduplication in `expr` is not valid, because it merges different vertices that exist at the same time. " <>
+  "Hyperedges `hyperedge1` and `hyperedge2` of the unfolding become `foldedHyperedge1` and `foldedHyperedge2`."];
+
+checkHypergraphHistory[data_] := ModuleScope[
+  unfolding = hypergraphUnfolding[data, data["MaxGeneration"]];
+  foldedExpressions = Normal[data["Expressions"]][[unfolding["TokenFoldedTokens"]]];
+  (* {{vertex, foldedVertex, token}, ...} *)
+  vertices = DeleteDuplicates @ Catenate @ MapThread[
+    Thread[{#1, #2, #3}] &, {unfolding["Expressions"], foldedExpressions, Range[Length[foldedExpressions]]}];
+  KeyValueMap[
+    If[Length[#2] > 1, throw[Failure["inconsistentVertexNames", <|"names" -> #2|>]]] &,
+    GroupBy[vertices, First -> (#[[2]] &), DeleteDuplicates]];
+  throwCoexisting = Function[{token1, token2}, throw[Failure[
+    "coexistingMergedVertices",
+    <|"hyperedge1" -> unfolding["Expressions"][[token1]],
+      "hyperedge2" -> unfolding["Expressions"][[token2]],
+      "foldedHyperedge1" -> foldedExpressions[[token1]],
+      "foldedHyperedge2" -> foldedExpressions[[token2]]|>]]];
+  (* foldedVertex -> <|vertex -> {token, ...}, ...|> *)
+  Scan[
+    Function[{vertexTokens},
+      Outer[
+        Function[{token1, token2},
+          If[token1 === token2 || unfolding["SpacelikeQ"][token1, token2], throwCoexisting[token1, token2]]],
+        ##] & @@@ Subsets[Values[vertexTokens], {2}]],
+    Select[GroupBy[vertices, {#[[2]] &, First -> Last}], Length[#] > 1 &]];
+];
