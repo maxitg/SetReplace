@@ -17,4 +17,5 @@ You will be able to use [`properties`](/Documentation/Properties/README.md) to e
 but we have not implemented any properties yet.
 
 - [`AtomicStateSystem`](AtomicStateSystem0.md)
+- [`HypergraphSubstitutionSystem`](HypergraphSubstitutionSystem0.md)
 - [`MultisetSubstitutionSystem`](MultisetSubstitutionSystem0.md)

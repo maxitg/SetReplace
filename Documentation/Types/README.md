@@ -9,4 +9,5 @@ Multihistory types are named after systems that produce them, e.g., `SetReplaceT
 
 - [`Multihistory`](Multihistory/README.md) &mdash; a generic kind of types for computational systems:
   - [`AtomicStateSystem`](Multihistory/AtomicStateSystem0.md)
+  - [`HypergraphSubstitutionSystem`](Multihistory/HypergraphSubstitutionSystem0.md)
   - [`MultisetSubstitutionSystem`](Multihistory/MultisetSubstitutionSystem0.md)
