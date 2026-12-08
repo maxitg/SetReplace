@@ -17,7 +17,7 @@ jobs:
           name: Install Required Tools
           command: |
             apt-get update
-            apt-get install -y g++ git
+            apt-get install -y g++ git curl # curl checks the network if activation fails
 
       - run:
           name: Activate Wolfram Engine
