@@ -19,9 +19,8 @@ Unfold yields the multihistory it corresponds to.
 * For HypergraphSubstitutionSystem, vertices of the merged hyperedges are merged as well, and only valid merges are \
 made: every event of the unfolding should be made by the rules, and different vertices that exist at the same time \
 should stay different.
-* A merge is only made if it is shown that it stays valid however far multihistory$ is continued, which is checked \
-the same way as in TokenDeduplicationGraph. That usually requires multihistory$ to have more generations than the \
-merged tokens.
+* A merge is only made if it stays valid however far multihistory$ is continued, which is checked without generating \
+more generations. That requires multihistory$ to be generated without MaxEvents and MaxDestroyerEvents.
 * With \"AllGenerations\" -> False, merges that are valid up to the generation of multihistory$ are made.
 * For MultisetSubstitutionSystem, the merge is not checked, and there are no options.
 ";

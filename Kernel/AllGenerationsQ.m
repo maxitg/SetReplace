@@ -5,6 +5,7 @@ PackageImport["GeneralUtilities`"]
 PackageExport["AllGenerationsQ"]
 
 PackageScope["allGenerationsCheck"]
+PackageScope["eventNewVertices"]
 
 SetUsage @ "
 AllGenerationsQ[multihistory$] yields True if the unfolding of multihistory$ is the multihistory of its system for \

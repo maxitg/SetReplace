@@ -110,8 +110,13 @@ declareMessage[
   "The deduplication in `expr` is not valid, because it merges different vertices of the initial state."];
 
 declareMessage[
-  General::notShownForAllGenerations,
-  "The deduplication in `expr` is valid up to generation `generation`, but it is not shown to be valid for all " <>
+  General::notValidForAllGenerations,
+  "The deduplication in `expr` is valid up to generation `generation`, but not for all generations, because " <>
+  "`reason`. \"AllGenerations\" -> False allows such deduplications."];
+
+declareMessage[
+  General::notCheckedForAllGenerations,
+  "The deduplication in `expr` is valid up to generation `generation`, but it cannot be checked for all " <>
   "generations, because `reason`. \"AllGenerations\" -> False allows such deduplications."];
 
 Options[deduplicateHypergraphTokens] = Options[DeduplicateTokens];
@@ -126,29 +131,25 @@ deduplicateHypergraphTokens[
     result = foldedHypergraphHistory[data, rawTokens];
     (* The unfolding is checked for the initial state of the result, so that state should not change. *)
     If[!SameQ @@ (initialVertexCount /@ {data, Last[result]}), throw[Failure["mergedInitialVertices", <||>]]];
-    unfolding = checkHypergraphHistory[Last[result]];
-    If[allGenerationsQ,
-      Replace[allGenerationsFailure[Last[result], unfolding], reason : Except[None] :> throw[Failure[
-        "notShownForAllGenerations", <|"generation" -> Last[result]["MaxGeneration"], "reason" -> reason|>]]]
-    ];
+    checkHypergraphHistory[Last[result]];
+    If[allGenerationsQ, checkAllGenerations[Last[result]]];
     result
   ];
 
-(* data is a multihistory with deduplicated tokens that is valid up to its generation, and unfolding is its unfolding
-   up to that generation. The deduplication is valid for all generations if no matches are left in data, see
-   allGenerationsCheck. Otherwise, the tokens and events of the unfolding should be enough to show that it is, see
-   deduplicationFunctions. Yields None if it is shown to be valid, and the reason for messages otherwise. *)
+(* data is a multihistory with deduplicated tokens that is valid up to its generation. Without some of the events up
+   to that generation, it is not known which events of the later generations the deduplication merges. *)
 
-allGenerationsFailure[data_, unfolding_] := Which[
-  allGenerationsCheck[data, $unfoldMaxStateCount]["Valid"] === True,
-    None,
-  data["TerminationReason"] =!= "Complete" || data["MaxDestroyerEvents"] =!= Infinity,
-    "the multihistory is generated with MaxEvents or MaxDestroyerEvents",
-  True,
-    deduplicationAllGenerationsFailure[
-      Last @ unfoldedHypergraphHistory[data, unfolding, data["MaxGeneration"]],
-      (* Tokens are merged into the first tokens of the unfolding that are folded to the same token. *)
-      Lookup[First /@ PositionIndex[unfolding["TokenFoldedTokens"]], unfolding["TokenFoldedTokens"]]]
+checkAllGenerations[data_] := With[{
+    check = If[data["TerminationReason"] =!= "Complete" || data["MaxDestroyerEvents"] =!= Infinity,
+      <|"Valid" -> Indeterminate, "Reason" -> "the multihistory is generated with MaxEvents or MaxDestroyerEvents"|>
+    ,
+      deduplicationAllGenerationsCheck[data, $deduplicationMaxStateCount]
+    ]},
+  If[check["Valid"] =!= True,
+    throw[Failure[
+      If[check["Valid"] === False, "notValidForAllGenerations", "notCheckedForAllGenerations"],
+      <|"generation" -> data["MaxGeneration"], "reason" -> check["Reason"]|>]]
+  ]
 ];
 
 (* Merges the tokens and the vertices at the same positions of their hyperedges without checking the result. *)

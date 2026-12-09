@@ -109,47 +109,67 @@
 
       (* All generations *)
 
-      (* Two of these deduplications are not valid if the multihistory is continued, which the two later generations
-         show. The others are valid for all generations, but that is not known from the first three generations for
-         most of them. *)
+      (* Two of the maximal deduplications are not valid if the multihistory is continued, which the two later
+         generations show. The same deduplications are found from the first three generations. *)
       With[{
           multihistory = generate[alternativesRules, {{1, 2}}, 3],
           laterMultihistory = generate[alternativesRules, {{1, 2}}, 5]}, {
-        VerificationTest[Length @ MaximalTokenDeduplications[multihistory], 7],
-        VerificationTest[
-          SubsetQ[
-            VertexList @ TokenDeduplicationGraph[multihistory, "AllGenerations" -> False],
-            VertexList @ TokenDeduplicationGraph[multihistory]]],
+        VerificationTest[Length @ MaximalTokenDeduplications[multihistory], 17],
         VerificationTest[
           VertexCount /@ {
             TokenDeduplicationGraph[multihistory, "AllGenerations" -> False], TokenDeduplicationGraph[multihistory]},
-          {393, 307}],
+          {393, 385}],
         VerificationTest[
           MaximalTokenDeduplications[laterMultihistory, 3],
           MaximalTokenDeduplications[laterMultihistory, 3, "AllGenerations" -> False]],
         VerificationTest[
-          Length /@ {
-            MaximalTokenDeduplications[laterMultihistory, 3],
-            Complement[
-              MaximalTokenDeduplications[multihistory, "AllGenerations" -> False],
-              MaximalTokenDeduplications[laterMultihistory, 3]]},
-          {17, 2}],
+          Length @ Complement[
+            MaximalTokenDeduplications[multihistory, "AllGenerations" -> False],
+            MaximalTokenDeduplications[laterMultihistory, 3]],
+          2],
         VerificationTest[
           TokenDeduplicationGraph[laterMultihistory, 3],
-          TokenDeduplicationGraph[laterMultihistory, 3, "AllGenerations" -> False]]
+          TokenDeduplicationGraph[laterMultihistory, 3, "AllGenerations" -> False]],
+        VerificationTest[MaximalTokenDeduplications[multihistory], MaximalTokenDeduplications[laterMultihistory, 3]],
+        VerificationTest[
+          Sort @ # @ TokenDeduplicationGraph[multihistory],
+          Sort @ # @ TokenDeduplicationGraph[laterMultihistory, 3]] & /@ {VertexList, EdgeList}
       }],
 
-      (* The hyperedges that the rule keeps are merged with the last generation of the multihistory, so the next
-         generation is needed to show that these merges stay valid. *)
-      With[{multihistory = generate[binaryTreeRule, {{1, 2}, {1, 3}}, 1]}, {
-        VerificationTest[VertexList @ TokenDeduplicationGraph[multihistory], {{}, {{4, 7}}}],
-        VerificationTest[MaximalTokenDeduplications[multihistory], {{{4, 7}}}],
+      (* The hyperedges that the rule keeps are merged with the last generation of the multihistory, and the events
+         that use them are not needed to find that these merges stay valid. *)
+      With[{
+          multihistory = generate[binaryTreeRule, {{1, 2}, {1, 3}}, 1],
+          laterMultihistory = generate[binaryTreeRule, {{1, 2}, {1, 3}}, 2]}, {
         VerificationTest[
-          Sort @ VertexList @ TokenDeduplicationGraph[multihistory, "AllGenerations" -> False],
-          Sort[Sort /@ Subsets[{{1, 3}, {2, 6}, {4, 7}}]]],
+          Sort @ VertexList @ TokenDeduplicationGraph[multihistory, "AllGenerations" -> #],
+          Sort[Sort /@ Subsets[{{1, 3}, {2, 6}, {4, 7}}]]] & /@ {True, False},
         VerificationTest[
-          MaximalTokenDeduplications[multihistory, "AllGenerations" -> False], {{{1, 3}, {2, 6}, {4, 7}}}]
+          MaximalTokenDeduplications[multihistory, "AllGenerations" -> #], {{{1, 3}, {2, 6}, {4, 7}}}] & /@
+            {True, False},
+        VerificationTest[
+          EdgeList @ TokenDeduplicationGraph[multihistory], EdgeList @ TokenDeduplicationGraph[laterMultihistory, 1]]
       }],
+
+      (* Three of these deduplications stop being valid at generations 4 and 5, where the multihistory has 1,691 and
+         90,611 tokens. *)
+      With[{multihistory = generate[{{3, 1}, {2, 3}} -> {{2, 3}, {3, 2}, {3, 4}}, {{1, 1}, {1, 2}}, 1]}, {
+        VerificationTest[
+          Complement[
+            VertexList @ TokenDeduplicationGraph[multihistory, "AllGenerations" -> False],
+            VertexList @ TokenDeduplicationGraph[multihistory]],
+          {{{1, 3}, {2, 5}}, {{1, 4}, {2, 5}}, {{2, 5}, {1, 3, 4}}}],
+        VerificationTest[MaximalTokenDeduplications[multihistory], {{{1, 3, 4}}, {{2, 5}, {3, 4}}}],
+        VerificationTest[MaximalTokenDeduplications[multihistory, "AllGenerations" -> False], {{{2, 5}, {1, 3, 4}}}]
+      }],
+
+      (* The check for all generations is a search, which is limited by the number of its states. *)
+      With[{multihistory = generate[{{{1, 1}} -> {{1, 1}}, {{1}} -> {{1}, {2, 2}}}, {{1, 1}, {2}}, 2]},
+        Block[{SetReplace`PackageScope`$deduplicationMaxStateCount = 0}, {
+          testUnevaluated[#[multihistory], {#::notCheckedDeduplication}],
+          VerificationTest[Head[#[multihistory, "AllGenerations" -> False]] =!= #]
+        }] & /@ {TokenDeduplicationGraph, MaximalTokenDeduplications}
+      ],
 
       (* Merging the hyperedge {1} with its copies of the last generation is not valid in the next generation. *)
       With[{multihistory = generate[{{1}} -> {{1}, {2, 2}}, {{1}}, 4]}, {
@@ -159,8 +179,8 @@
           MaximalTokenDeduplications[multihistory, "AllGenerations" -> False], {{{1, 8}}, {{2, 8}}, {{4, 8}}, {{6, 8}}}]
       }],
 
-      (* All deduplications are valid for all generations if they merge less than one that leaves no matches (the
-         cycle), or if the multihistory has no matches left (the shortcuts). *)
+      (* All deduplications of the cycle are valid for all generations, and the multihistory of the shortcuts has no
+         matches left. *)
       Function[{rules, init, generation, mergedGeneration},
         With[{multihistory = generate[rules, init, generation]}, {
           VerificationTest[
