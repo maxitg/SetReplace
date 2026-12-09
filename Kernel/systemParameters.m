@@ -7,6 +7,7 @@ PackageExport["MaxDestroyerEvents"]
 PackageExport["MinEventInputs"]
 PackageExport["MaxEventInputs"]
 PackageExport["MaxEvents"]
+PackageExport["TokenDeduplication"]
 
 declareSystemParameter[#, #2, _ ? (GreaterEqualThan[0]), #3] & @@@ {
   {MaxGeneration,
@@ -29,3 +30,14 @@ declareSystemParameter[
   Infinity,
   _ ? (GreaterEqualThan[0]),
   "is a stopping-condition parameter that stops evaluation after a specified number of events."];
+
+(* Token-deduplication parameters *)
+
+declareSystemParameter[
+  TokenDeduplication,
+  None,
+  None | "SameContext",
+  "is a token-deduplication parameter specifying which events get tokens that already exist as their outputs " <>
+  "instead of new tokens.\n" <>
+  "* With \"SameContext\", these are the events that make the same state as the one that has the existing tokens, " <>
+  "up to the names of the vertices they create, without changing the other tokens of that state."];

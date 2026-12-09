@@ -3,6 +3,7 @@ Package["SetReplace`"]
 PackageImport["GeneralUtilities`"]
 
 PackageScope["setSubstitutionSystem$cpp"]
+PackageScope["$sameContext"]
 
 importLibSetReplaceFunction[
   "hypergraphSubstitutionSystemInitialize" -> cpp$setInitialize,
@@ -14,7 +15,8 @@ importLibSetReplaceFunction[
    {Integer, 1, "Constant"}, (* ordering function index, forward / reverse, function, forward / reverse, ... *)
    Integer,                  (* event deduplication *)
    (* random seed, passed as two numbers because LibraryLink does not support unsigned ints *)
-   {Integer, 1, "Constant"}},
+   {Integer, 1, "Constant"},
+   Integer},                 (* token deduplication *)
   "Void"];
 
 importLibSetReplaceFunction[
@@ -146,9 +148,17 @@ $eventDeduplicationCodes = <|
   $sameInputSetIsomorphicOutputs -> 1
 |>;
 
+$tokenDeduplicationCodes = <|
+  None -> 0,
+  $sameContext -> 1
+|>;
+
+(* With $sameContext as tokenDeduplication, events can have tokens that already exist as their outputs, see
+   TokenDeduplication in HypergraphSubstitutionSystem.hpp. *)
+
 setSubstitutionSystem$cpp[
         rules_, set_, stepSpec_, returnOnAbortQ_, timeConstraint_, eventOrderingFunction_, eventSelectionFunction_,
-        eventDeduplication_] /;
+        eventDeduplication_, tokenDeduplication_ : None] /;
       $libSetReplaceAvailable := ModuleScope[
   canonicalRules = toCanonicalRules[rules];
   setAtoms = Hold /@ Union[Catenate[set]];
@@ -174,7 +184,8 @@ setSubstitutionSystem$cpp[
     maxDestroyerEvents[stepSpec[$maxDestroyerEvents], eventSelectionFunction],
     Catenate[Replace[eventOrderingFunction, $orderingFunctionCodes, {2}]],
     Replace[eventDeduplication, $eventDeduplicationCodes],
-    IntegerDigits[RandomInteger[{0, $maxUInt32}], 2^16, 2]
+    IntegerDigits[RandomInteger[{0, $maxUInt32}], 2^16, 2],
+    Replace[tokenDeduplication, $tokenDeduplicationCodes]
   ];
 
   CheckAbort[

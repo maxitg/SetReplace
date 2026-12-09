@@ -26,8 +26,8 @@ The left-hand side of a rule should not be empty, and its hyperedges should be c
 a message is issued for them.
 
 `HypergraphSubstitutionSystem` supports [`MaxGeneration`](/Documentation/Generators/MaxGeneration.md),
-[`MaxDestroyerEvents`](/Documentation/Generators/MaxDestroyerEvents.md) and
-[`MaxEvents`](/Documentation/Generators/MaxEvents.md). Only spacelike-separated hyperedges can be matched together. The
+[`MaxDestroyerEvents`](/Documentation/Generators/MaxDestroyerEvents.md),
+[`MaxEvents`](/Documentation/Generators/MaxEvents.md) and `TokenDeduplication` (see below). Only spacelike-separated hyperedges can be matched together. The
 match with the oldest hyperedges is always instantiated first.
 
 The evaluation is done by [libSetReplace](/libSetReplace), the same C++ library that
@@ -36,3 +36,27 @@ uses, so `GenerateMultihistory` creates the same events as `WolframModel` with
 `"EventSelectionFunction" -> "MultiwaySpacelike"` and
 `"EventOrderingFunction" -> {"OldestEdge", "RuleOrdering", "RuleIndex"}`. It is much faster than the equivalent
 [`MultisetSubstitutionSystem`](MultisetSubstitutionSystem.md).
+
+## Token deduplication
+
+With `TokenDeduplication -> "SameContext"`, `GenerateMultihistory` returns a multihistory in which some events have
+hyperedges that already exist as their outputs instead of new ones. An event gets existing hyperedges if they make the
+same state as its outputs would: they are the outputs with the created vertices named as vertices that no other
+hyperedge of the state has, and the other hyperedges of the state are the same. The existing hyperedges can be the
+inputs of the event (the state is the same again), or the inputs or the outputs of another event that has the same other
+hyperedges next to it. Everything that follows the event is then the same as what follows the existing hyperedges, so it
+is not generated again.
+
+For example, the following rule replaces the vertex between two hyperedges with a new one. In a triangle, no other
+hyperedge has that vertex, so the outputs of every event are its inputs, and the multihistory, which has 243 hyperedges
+after 4 generations without deduplication, only has the 3 initial ones:
+
+```wl
+In[] := Normal /@ Last[GenerateMultihistory[
+    HypergraphSubstitutionSystem[{{1, 2}, {2, 3}} -> {{1, 4}, {4, 3}}], TokenDeduplication -> "SameContext"] @
+  {{1, 2}, {2, 3}, {3, 1}}][[{"Expressions", "EventInputs", "EventOutputs"}]]
+Out[] = <|"Expressions" -> {{1, 2}, {2, 3}, {3, 1}}, "EventInputs" -> {{}, {1, 2}, {3, 1}, {2, 3}},
+  "EventOutputs" -> {{1, 2, 3}, {1, 2}, {3, 1}, {2, 3}}|>
+```
+
+Events are instantiated generation by generation in this case, and `MaxDestroyerEvents` cannot be used.

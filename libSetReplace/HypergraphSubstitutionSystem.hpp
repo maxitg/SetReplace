@@ -67,6 +67,16 @@ class HypergraphSubstitutionSystem {
     TimeConstrained = 8,
   };
 
+  /** @brief Which events get tokens that already exist as their outputs instead of new tokens.
+   * @details The context of an event is the tokens that exist next to its inputs right after the smallest history
+   * that creates the inputs. With SameContext, an event gets existing tokens as outputs if these tokens were the
+   * inputs or the outputs of an event with the same context (the event itself included), and they are the outputs
+   * of the event with its new atoms named as atoms that no context token has. The states with these tokens and with
+   * new tokens are then the same up to the names of the new atoms, and so is everything that follows them. Only used
+   * if no limit is set for destroyer events and all rules are spacelike.
+   */
+  enum class TokenDeduplication { None = 0, SameContext = 1 };
+
   /** @brief Creates a new hypergraph system with given evaluation rules, and initial condition.
    * @param rules substitution rules used for evaluation. Note, these rules cannot be changed.
    * @param initialTokens initial state. It will be lazily indexed before the first replacement.
@@ -74,13 +84,15 @@ class HypergraphSubstitutionSystem {
    * @param orderingSpec in which order to apply events.
    * @param eventIdentification defines which events should be treated as identical.
    * @param randomSeed the seed to use for selecting matches in random evaluation case.
+   * @param tokenDeduplication defines which events get existing tokens as their outputs.
    */
   HypergraphSubstitutionSystem(const std::vector<Rule>& rules,
                                const std::vector<AtomsVector>& initialTokens,
                                uint64_t maxDestroyerEvents,
                                const HypergraphMatcher::OrderingSpec& orderingSpec,
                                const HypergraphMatcher::EventDeduplication& eventIdentification,
-                               unsigned int randomSeed = 0);
+                               unsigned int randomSeed = 0,
+                               TokenDeduplication tokenDeduplication = TokenDeduplication::None);
 
   /** @brief Perform a single substitution, create the corresponding event, and output tokens.
    * @param shouldAbortOrTimeOut function that should return true if abort is requested or the evolution timed out.

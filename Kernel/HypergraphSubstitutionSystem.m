@@ -21,7 +21,7 @@ SyntaxInformation[HypergraphSubstitutionSystem] = {"ArgumentsPattern" -> {rules_
 declareSystem[HypergraphSubstitutionSystem,
               generateHypergraphSubstitutionSystem,
               _ ? hypergraphQ,
-              {MaxGeneration, MaxDestroyerEvents, MaxEvents},
+              {MaxGeneration, MaxDestroyerEvents, MaxEvents, TokenDeduplication},
               True];
 
 declareMessage[
@@ -30,28 +30,48 @@ declareMessage[
 
 declareMessage[General::lowLevelError, "libSetReplace stopped with an error while evaluating `expr`."];
 
+declareMessage[
+  General::tokenDeduplicationNotMultiway,
+  "TokenDeduplication in `expr` is only supported if MaxDestroyerEvents is Infinity."];
+
 generateHypergraphSubstitutionSystem[HypergraphSubstitutionSystem[rawRules___], init_, parameters_] := ModuleScope[
   rules = parseRules[rawRules];
   If[!$libSetReplaceAvailable, throw[Failure["noLowLevelImplementation", <||>]]];
   (* libSetReplace only takes integers, and fractional limits allow the same events as their integer parts. *)
   {maxGeneration, maxDestroyerEvents, maxEvents} = Replace[
     parameters /@ {MaxGeneration, MaxDestroyerEvents, MaxEvents}, limit : Except[Infinity] :> Floor[limit], {1}];
-  (* The match with the oldest tokens is instantiated first, as in MultisetSubstitutionSystem, so that Unfold can
-     recreate the events in the same order. *)
+  tokenDeduplication = parameters[TokenDeduplication];
+  If[tokenDeduplication =!= None && maxDestroyerEvents =!= Infinity,
+    throw[Failure["tokenDeduplicationNotMultiway", <||>]]];
   evolutionData = First @ setSubstitutionSystem$cpp[
     toPatternRules[integerVertexRule /@ rules, HypergraphSubstitutionSystem],
     init,
     <|$maxEvents -> maxEvents, $maxGenerationsLocal -> maxGeneration, $maxDestroyerEvents -> maxDestroyerEvents|>,
     False,
     Infinity,
-    $eventOrderingFunctions /@ {"OldestEdge", "RuleOrdering", "RuleIndex"},
+    $eventOrderingFunctions /@ If[tokenDeduplication === None,
+      (* The match with the oldest tokens is instantiated first, as in MultisetSubstitutionSystem, so that Unfold can
+         recreate the events in the same order. *)
+      {"OldestEdge", "RuleOrdering", "RuleIndex"}
+    ,
+      (* Events are instantiated generation by generation, so that the tokens that an event gets as its outputs
+         instead of new ones are not of a later generation than the event. Otherwise, the events that use the new
+         tokens could be missing because of MaxGeneration. *)
+      {"LeastRecentEdge", "RuleOrdering", "RuleIndex"}
+    ],
     $spacelike,
-    None];
+    None,
+    Replace[tokenDeduplication, "SameContext" -> $sameContext]];
   lastGeneration = Max[evolutionData["EventGenerations"]];
   hypergraphHistory[
     rules,
-    (* If no matches are left, the unfolding should not have events of the next generation either. *)
-    If[evolutionData["TerminationReason"] === $fixedPoint, lastGeneration + 1, Min[maxGeneration, lastGeneration + 1]],
+    Which[
+      (* Events with existing tokens as outputs can make loops, so the unfolding can have events of generations that
+         no event of the history has. *)
+      tokenDeduplication =!= None, If[maxGeneration === Infinity, lastGeneration + 1, maxGeneration],
+      (* If no matches are left, the unfolding should not have events of the next generation either. *)
+      evolutionData["TerminationReason"] === $fixedPoint, lastGeneration + 1,
+      True, Min[maxGeneration, lastGeneration + 1]],
     maxDestroyerEvents,
     Replace[
       evolutionData["TerminationReason"],

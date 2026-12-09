@@ -139,6 +139,134 @@ TEST(HypergraphSubstitutionSystem, maxDestroyerEventsMultiwaySpacelike) {
   EXPECT_EQ(aSystem3.events()[5].outputTokens, (std::vector<TokenID>{18, 19, 20, 21}));
 }
 
+// Events are made generation by generation, as GenerateMultihistory does it with token deduplication.
+HypergraphSubstitutionSystem tokenDeduplicationSystem(
+    const std::vector<Rule>& rules,
+    const std::vector<AtomsVector>& initialTokens,
+    const HypergraphSubstitutionSystem::TokenDeduplication tokenDeduplication,
+    const uint64_t maxDestroyerEvents = max64int) {
+  const HypergraphMatcher::OrderingSpec orderingSpec = {
+      {HypergraphMatcher::OrderingFunction::ReverseSortedInputTokenIndices,
+       HypergraphMatcher::OrderingDirection::Normal},
+      {HypergraphMatcher::OrderingFunction::InputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
+      {HypergraphMatcher::OrderingFunction::RuleIndex, HypergraphMatcher::OrderingDirection::Normal}};
+  return HypergraphSubstitutionSystem(rules,
+                                      initialTokens,
+                                      maxDestroyerEvents,
+                                      orderingSpec,
+                                      HypergraphMatcher::EventDeduplication::None,
+                                      0,
+                                      tokenDeduplication);
+}
+
+TEST(HypergraphSubstitutionSystem, tokenDeduplicationLoop) {
+  // The outputs are the inputs with the middle vertex replaced with a new one.
+  const std::vector<Rule> rules = {{{{-1, -2}, {-2, -3}}, {{-1, -4}, {-4, -3}}, EventSelectionFunction::Spacelike}};
+  HypergraphSubstitutionSystem::StepSpecification stepSpec;
+  stepSpec.maxGenerationsLocal = 2;
+
+  auto unfoldedSystem =
+      tokenDeduplicationSystem(rules, {{1, 2}, {2, 3}, {3, 1}}, HypergraphSubstitutionSystem::TokenDeduplication::None);
+  EXPECT_EQ(unfoldedSystem.replace(stepSpec, doNotAbort), 12);
+  EXPECT_EQ(unfoldedSystem.tokens().size(), 27);
+
+  auto system = tokenDeduplicationSystem(
+      rules, {{1, 2}, {2, 3}, {3, 1}}, HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  EXPECT_EQ(system.replace(stepSpec, doNotAbort), 3);
+  EXPECT_EQ(system.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Complete);
+  EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{1, 2}, {2, 3}, {3, 1}}));
+  for (EventID event = 1; event <= 3; ++event) {
+    EXPECT_EQ(system.events()[event].outputTokens, system.events()[event].inputTokens);
+    EXPECT_EQ(system.events()[event].generation, 1);
+  }
+
+  // Vertex 2 is still in {2, 5} after {1, 2} and {2, 3} are replaced, so the new vertex is a different one.
+  auto otherSystem = tokenDeduplicationSystem(
+      rules, {{1, 2}, {2, 3}, {2, 5}}, HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  stepSpec.maxGenerationsLocal = 1;
+  EXPECT_EQ(otherSystem.replace(stepSpec, doNotAbort), 2);
+  EXPECT_EQ(otherSystem.tokens(), (std::vector<AtomsVector>{{1, 2}, {2, 3}, {2, 5}, {1, 7}, {7, 3}, {1, 8}, {8, 5}}));
+  EXPECT_EQ(otherSystem.events()[1].outputTokens, (std::vector<TokenID>{3, 4}));
+  EXPECT_EQ(otherSystem.events()[2].outputTokens, (std::vector<TokenID>{5, 6}));
+}
+
+TEST(HypergraphSubstitutionSystem, tokenDeduplicationSameInputs) {
+  // Both matches to {1, 2} and {1, 3} make an edge from 1 to a new vertex.
+  const std::vector<Rule> rules = {{{{-1, -2}, {-1, -3}}, {{-1, -4}}, EventSelectionFunction::Spacelike}};
+  auto system =
+      tokenDeduplicationSystem(rules, {{1, 2}, {1, 3}}, HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 2);
+  EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{1, 2}, {1, 3}, {1, 5}}));
+  EXPECT_EQ(system.events()[1].inputTokens, (std::vector<TokenID>{0, 1}));
+  EXPECT_EQ(system.events()[2].inputTokens, (std::vector<TokenID>{1, 0}));
+  EXPECT_EQ(system.events()[1].outputTokens, (std::vector<TokenID>{2}));
+  EXPECT_EQ(system.events()[2].outputTokens, (std::vector<TokenID>{2}));
+
+  // Two new vertices are not one new vertex twice, in either order of the events. {1} and {2} keep the vertices of
+  // {1, 2}, so that the new vertices cannot be named as them.
+  HypergraphSubstitutionSystem::StepSpecification stepSpec;
+  stepSpec.maxGenerationsLocal = 1;
+  const Rule twoVerticesRule = {{{-1, -2}}, {{-3, -4}}, EventSelectionFunction::Spacelike};
+  const Rule oneVertexRule = {{{-1, -2}}, {{-3, -3}}, EventSelectionFunction::Spacelike};
+  auto differentOutputSystem = tokenDeduplicationSystem({twoVerticesRule, oneVertexRule},
+                                                        {{1, 2}, {1}, {2}},
+                                                        HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  EXPECT_EQ(differentOutputSystem.replace(stepSpec, doNotAbort), 2);
+  EXPECT_EQ(differentOutputSystem.tokens(), (std::vector<AtomsVector>{{1, 2}, {1}, {2}, {4, 5}, {6, 6}}));
+  auto reverseDifferentOutputSystem =
+      tokenDeduplicationSystem({oneVertexRule, twoVerticesRule},
+                               {{1, 2}, {1}, {2}},
+                               HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  EXPECT_EQ(reverseDifferentOutputSystem.replace(stepSpec, doNotAbort), 2);
+  EXPECT_EQ(reverseDifferentOutputSystem.tokens(), (std::vector<AtomsVector>{{1, 2}, {1}, {2}, {4, 4}, {5, 6}}));
+
+  // Without {1} and {2}, the outputs of the first rule are its input with both vertices replaced.
+  auto loopSystem = tokenDeduplicationSystem(
+      {twoVerticesRule}, {{1, 2}}, HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  EXPECT_EQ(loopSystem.replace(stepSpec, doNotAbort), 1);
+  EXPECT_EQ(loopSystem.tokens(), (std::vector<AtomsVector>{{1, 2}}));
+}
+
+TEST(HypergraphSubstitutionSystem, tokenDeduplicationSeveralEvents) {
+  // {1, 4} is made from {1, 3} and {3, 4}, and from {1, 2} and {2, 4}, and no other tokens are left in both cases.
+  const std::vector<Rule> rules = {{{{-1, -2}, {-2, -3}}, {{-1, -3}}, EventSelectionFunction::Spacelike}};
+  const std::vector<AtomsVector> initialTokens = {{1, 2}, {2, 3}, {3, 4}};
+
+  auto unfoldedSystem =
+      tokenDeduplicationSystem(rules, initialTokens, HypergraphSubstitutionSystem::TokenDeduplication::None);
+  EXPECT_EQ(unfoldedSystem.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 4);
+  EXPECT_EQ(unfoldedSystem.tokens(),
+            (std::vector<AtomsVector>{{1, 2}, {2, 3}, {3, 4}, {1, 3}, {2, 4}, {1, 4}, {1, 4}}));
+
+  auto system =
+      tokenDeduplicationSystem(rules, initialTokens, HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 4);
+  EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{1, 2}, {2, 3}, {3, 4}, {1, 3}, {2, 4}, {1, 4}}));
+  EXPECT_EQ(system.events()[3].outputTokens, (std::vector<TokenID>{5}));
+  EXPECT_EQ(system.events()[4].outputTokens, (std::vector<TokenID>{5}));
+}
+
+TEST(HypergraphSubstitutionSystem, tokenDeduplicationOnlyMultiwaySpacelike) {
+  const std::vector<AtomsVector> initialTokens = {{1, 2}, {2, 3}, {3, 1}};
+  HypergraphSubstitutionSystem::StepSpecification stepSpec;
+  stepSpec.maxGenerationsLocal = 1;
+
+  auto singleHistorySystem =
+      tokenDeduplicationSystem({{{{-1, -2}, {-2, -3}}, {{-1, -4}, {-4, -3}}, EventSelectionFunction::Spacelike}},
+                               initialTokens,
+                               HypergraphSubstitutionSystem::TokenDeduplication::SameContext,
+                               1);
+  EXPECT_EQ(singleHistorySystem.replace(stepSpec, doNotAbort), 1);
+  EXPECT_EQ(singleHistorySystem.tokens().size(), 5);
+
+  auto allEventsSystem =
+      tokenDeduplicationSystem({{{{-1, -2}, {-2, -3}}, {{-1, -4}, {-4, -3}}, EventSelectionFunction::All}},
+                               initialTokens,
+                               HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  EXPECT_EQ(allEventsSystem.replace(stepSpec, doNotAbort), 3);
+  EXPECT_EQ(allEventsSystem.tokens().size(), 9);
+}
+
 TEST(HypergraphSubstitutionSystem, replaceOnce) {
   HypergraphMatcher::OrderingSpec orderingSpec = {
       {HypergraphMatcher::OrderingFunction::SortedInputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},

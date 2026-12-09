@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace SetReplace {
@@ -42,6 +43,47 @@ class TokenEventGraph::Implementation {
     largestGeneration_ = std::max(largestGeneration_, generation);
     if (separationTrackingMethod_ == SeparationTrackingMethod::DestroyerChoices) addLastEventDestroyerChoices();
     return newTokens;
+  }
+
+  void addEventWithExistingOutputs(const RuleID ruleID,
+                                   const std::vector<TokenID>& inputTokens,
+                                   const std::vector<TokenID>& outputTokens) {
+    incrementDestroyerEventsCount(inputTokens);
+    const Generation generation = newEventGeneration(inputTokens);
+    events_.push_back({ruleID, inputTokens, outputTokens, generation});
+    largestGeneration_ = std::max(largestGeneration_, generation);
+    // No token is created by this event, so its choices are never used. They are only added because destroyerChoices_
+    // is addressed by event IDs.
+    if (separationTrackingMethod_ == SeparationTrackingMethod::DestroyerChoices && isSpacelikeEvolution_) {
+      destroyerChoices_.emplace_back();
+    }
+  }
+
+  std::vector<TokenID> contextTokens(const std::vector<TokenID>& tokens) const {
+    if (!isSpacelikeEvolution_ || separationTrackingMethod_ == SeparationTrackingMethod::None) return {};
+
+    // The smallest history that creates the tokens: its events are the destroyers chosen by the creators of the
+    // tokens, because every event other than the initial one destroys at least one token.
+    std::unordered_set<TokenID> destroyedTokens;
+    std::unordered_set<EventID> historyEvents = {0};
+    for (const auto& token : tokens) {
+      for (const auto& tokenAndChosenEvent : destroyerChoices_.at(tokenIDsToCreatorEvents_.at(token))) {
+        destroyedTokens.insert(tokenAndChosenEvent.first);
+        historyEvents.insert(tokenAndChosenEvent.second);
+      }
+    }
+
+    std::vector<TokenID> result;
+    for (const auto& event : historyEvents) {
+      for (const auto& outputToken : events_[event].outputTokens) {
+        if (!destroyedTokens.count(outputToken) &&
+            std::find(tokens.begin(), tokens.end(), outputToken) == tokens.end()) {
+          result.push_back(outputToken);
+        }
+      }
+    }
+    std::sort(result.begin(), result.end());
+    return result;
   }
 
   const std::vector<Event>& events() const { return events_; }
@@ -156,6 +198,16 @@ std::vector<TokenID> TokenEventGraph::addEvent(const RuleID ruleID,
                                                const std::vector<TokenID>& inputTokens,
                                                const int outputTokenCount) {
   return implementation_->addEvent(ruleID, inputTokens, outputTokenCount);
+}
+
+void TokenEventGraph::addEventWithExistingOutputs(const RuleID ruleID,
+                                                  const std::vector<TokenID>& inputTokens,
+                                                  const std::vector<TokenID>& outputTokens) {
+  implementation_->addEventWithExistingOutputs(ruleID, inputTokens, outputTokens);
+}
+
+std::vector<TokenID> TokenEventGraph::contextTokens(const std::vector<TokenID>& tokens) const {
+  return implementation_->contextTokens(tokens);
 }
 
 const std::vector<Event>& TokenEventGraph::events() const { return implementation_->events(); }

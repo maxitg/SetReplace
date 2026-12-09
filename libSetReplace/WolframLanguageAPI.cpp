@@ -241,7 +241,7 @@ int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
                                            mint argc,
                                            const MArgument* argv,
                                            [[maybe_unused]] MArgument result) {
-  if (argc != 8) {
+  if (argc != 9) {
     return LIBRARY_FUNCTION_ERROR;
   }
 
@@ -255,6 +255,7 @@ int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
   HypergraphMatcher::OrderingSpec orderingSpec;
   HypergraphMatcher::EventDeduplication eventDeduplication;
   unsigned int randomSeed;
+  HypergraphSubstitutionSystem::TokenDeduplication tokenDeduplication;
   try {
     thisSystemID = MArgument_getInteger(argv[0]);
     rules = getRules(libData, MArgument_getMTensor(argv[1]), MArgument_getMTensor(argv[2]));
@@ -265,13 +266,14 @@ int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
     orderingSpec = getOrderingSpec(libData, MArgument_getMTensor(argv[5]));
     eventDeduplication = static_cast<HypergraphMatcher::EventDeduplication>(MArgument_getInteger(argv[6]));
     randomSeed = getSeed(libData, MArgument_getMTensor(argv[7]));
+    tokenDeduplication = static_cast<HypergraphSubstitutionSystem::TokenDeduplication>(MArgument_getInteger(argv[8]));
   } catch (...) {
     return LIBRARY_FUNCTION_ERROR;
   }
 
   try {
     hypergraphSubstitutionSystems_[thisSystemID] = std::make_unique<HypergraphSubstitutionSystem>(
-        rules, initialTokens, maxDestroyerEvents, orderingSpec, eventDeduplication, randomSeed);
+        rules, initialTokens, maxDestroyerEvents, orderingSpec, eventDeduplication, randomSeed, tokenDeduplication);
   } catch (...) {
     return LIBRARY_FUNCTION_ERROR;
   }

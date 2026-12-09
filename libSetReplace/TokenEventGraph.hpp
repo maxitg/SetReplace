@@ -78,6 +78,18 @@ class TokenEventGraph {
    */
   std::vector<TokenID> addEvent(RuleID ruleID, const std::vector<TokenID>& inputTokens, int outputTokenCount);
 
+  /** @brief Adds a new event that creates no tokens, its outputs are tokens that already exist.
+   @details The creator events of the output tokens stay the same, so the separation of tokens does not change.
+   */
+  void addEventWithExistingOutputs(RuleID ruleID,
+                                   const std::vector<TokenID>& inputTokens,
+                                   const std::vector<TokenID>& outputTokens);
+
+  /** @brief Tokens that exist next to the specified ones right after the smallest history that creates them.
+   @details The specified tokens should be spacelike separated. Requires SeparationTrackingMethod::DestroyerChoices.
+   */
+  std::vector<TokenID> contextTokens(const std::vector<TokenID>& tokens) const;
+
   /** @brief Yields a vector of all events throughout history.
    @details This includes the initial event, so the size of the result is one larger than eventsCount().
    */

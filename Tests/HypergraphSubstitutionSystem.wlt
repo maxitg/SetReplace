@@ -53,7 +53,8 @@
         {MinEventInputs -> 1, GenerateMultihistory::unknownParameter}},
 
       VerificationTest[
-        SetReplaceSystemParameters[HypergraphSubstitutionSystem], {MaxGeneration, MaxDestroyerEvents, MaxEvents}],
+        SetReplaceSystemParameters[HypergraphSubstitutionSystem],
+        {MaxGeneration, MaxDestroyerEvents, MaxEvents, TokenDeduplication}],
 
       (* Evaluation *)
 
