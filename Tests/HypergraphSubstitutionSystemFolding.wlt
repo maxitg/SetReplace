@@ -83,6 +83,13 @@
         testUnevaluated[DeduplicateTokens[multihistory, #], {DeduplicateTokens::invalidTokenLists}] & /@
           {{4, 7}, {{4, 7}, 1}},
         testUnevaluated[DeduplicateTokens[multihistory, {{4, 21}}], {DeduplicateTokens::invalidToken}],
+        testUnevaluated[
+          DeduplicateTokens[multihistory, 4, 7, "AllGenerations" -> #], {DeduplicateTokens::invalidAllGenerations}] & /@
+            {1, "x", Automatic},
+        testUnevaluated[DeduplicateTokens[multihistory, 4, 7, "x" -> 1], {DeduplicateTokens::optx}],
+        testUnevaluated[
+          DeduplicateTokens[multihistory, 4, "AllGenerations" -> False],
+          {DeduplicateTokens::invalidPropertyArgumentCount}],
 
         (* Merging *)
 
@@ -108,6 +115,14 @@
         VerificationTest[DeduplicateTokens[4, 7] @ multihistory, DeduplicateTokens[multihistory, 4, 7]],
         VerificationTest[DeduplicateTokens[{{4, 7}}] @ multihistory, DeduplicateTokens[multihistory, 4, 7]],
         VerificationTest[DeduplicateTokens[multihistory, ##], multihistory] & @@@ {{4, 4}, {{}}, {{{4}, {7}}}},
+        VerificationTest[
+          DeduplicateTokens[multihistory, 4, 7, "AllGenerations" -> #], DeduplicateTokens[multihistory, 4, 7]] & /@
+            {True, False},
+        VerificationTest[
+          DeduplicateTokens[4, 7, "AllGenerations" -> False] @ multihistory, DeduplicateTokens[multihistory, 4, 7]],
+        VerificationTest[
+          DeduplicateTokens[multihistory, {{4, 7}}, "AllGenerations" -> False], DeduplicateTokens[multihistory, 4, 7]],
+        VerificationTest[DeduplicateTokens[multihistory, {}, "AllGenerations" -> False], multihistory],
 
         VerificationTest[
           DeduplicateTokens[multihistory, {{4, 7}, {1, 3}, {2, 6}}],
@@ -178,8 +193,10 @@
         testUnevaluated[
             DeduplicateTokens[multihistory, ##], {DeduplicateTokens::coexistingMergedVertices}] & @@@
           {{3, 5}, {1, 2}, {2, 4}, {5, 7}},
-        (* The last token {1} is not yet used, so it cannot be distinguished from the previous one. *)
-        VerificationTest[Unfold[DeduplicateTokens[multihistory, 6, 8]], multihistory]
+        (* The last token {1} is not yet used, so it cannot be distinguished from the previous one up to the generation
+           of the multihistory. *)
+        testUnevaluated[DeduplicateTokens[multihistory, 6, 8], {DeduplicateTokens::notShownForAllGenerations}],
+        VerificationTest[Unfold[DeduplicateTokens[multihistory, 6, 8, "AllGenerations" -> False]], multihistory]
       }],
       With[{multihistory = generate[newVertexRule, {{1}}, 5]},
         testUnevaluated[DeduplicateTokens[multihistory, 6, 8], {DeduplicateTokens::coexistingMergedVertices}]
@@ -203,12 +220,63 @@
         testUnevaluated[DeduplicateTokens[multihistory, 1, 1], {DeduplicateTokens::inconsistentVertexNames}]
       ],
 
+      (** Validity for all generations **)
+
+      (* The first event keeps the hyperedge {1, 2}, and its copy is merged with it. The events that use the copy are
+         needed to check that, and the first multihistory does not have them. *)
+      With[{multihistory = generate[binaryTreeRule, {{1, 2}, {1, 3}}, 1]}, {
+        testUnevaluated[DeduplicateTokens[multihistory, ##], {DeduplicateTokens::notShownForAllGenerations}] & @@@
+          {{1, 3}, {2, 6}, {{{4, 7}, {1, 3}}}},
+        VerificationTest[
+          Unfold[DeduplicateTokens[multihistory, ##, "AllGenerations" -> False]], multihistory] & @@@
+            {{1, 3}, {2, 6}, {{{4, 7}, {1, 3}}}},
+        (* Tokens {1, 4} and {1, 5} are made by events that cannot both happen, so no event uses both of them. *)
+        VerificationTest[Unfold[DeduplicateTokens[multihistory, 4, 7]], multihistory]
+      }],
+      With[{multihistory = generate[binaryTreeRule, {{1, 2}, {1, 3}}, 2]},
+        VerificationTest[Unfold[DeduplicateTokens[multihistory, ##]], multihistory] & @@@
+          {{1, 3}, {2, 6}, {{{4, 7}, {1, 3}}}}
+      ],
+
+      (* It is not known what the events that are not in the multihistory do. *)
+      Function[{multihistory}, {
+        testUnevaluated[DeduplicateTokens[multihistory, 1, 3], {DeduplicateTokens::notShownForAllGenerations}],
+        VerificationTest[Head[DeduplicateTokens[multihistory, 1, 3, "AllGenerations" -> False]], Multihistory]
+      }] /@ {
+        GenerateSingleHistory[HypergraphSubstitutionSystem[binaryTreeRule], MaxGeneration -> 2] @ {{1, 2}, {1, 3}},
+        GenerateMultihistory[HypergraphSubstitutionSystem[binaryTreeRule], MaxEvents -> 4] @ {{1, 2}, {1, 3}}},
+
+      (* This deduplication makes a loop and leaves matches that are not events. It is valid, because it merges less
+         than the deduplication of all tokens of the cycle, after which no matches are left. *)
+      With[{multihistory = generate[cycleRule, {{1, 2}, {2, 3}, {3, 1}}, 3]}, {
+        VerificationTest[AllGenerationsQ[DeduplicateTokens[multihistory, {{2, 5}, {1, 4, 7}}]], False],
+        VerificationTest[Unfold[DeduplicateTokens[multihistory, {{2, 5}, {1, 4, 7}}]], multihistory]
+      }],
+
+      (* {1, 1} is replaced with itself, and merging it with its copy merges all events that do that. Such a loop is
+         only shown to be valid if no matches are left, which requires {2, 2} to be merged with its copy as well. The
+         tokens to merge for that are found even though they are of the later generations. *)
+      With[{multihistory = generate[{{1, 3}} -> {{3, 3}}, {{1, 1}, {1, 2}}, 2]}, {
+        VerificationTest[AllGenerationsQ[DeduplicateTokens[multihistory, 1, 3]], False],
+        VerificationTest[AllGenerationsQ[DeduplicateTokens[multihistory, {{1, 3}, {4, 6}}]]],
+        VerificationTest[Unfold[DeduplicateTokens[multihistory, 1, 3]], multihistory]
+      }],
+
+      (* Here, {1, 1} is replaced with itself as well, and merging it with its copy is valid. But the other rule makes
+         new vertices that exist at the same time forever, so matches are always left, and it is not shown. *)
+      With[{multihistory = generate[{{{1, 1}} -> {{1, 1}}, {{1}} -> {{1}, {2, 2}}}, {{1, 1}, {2}}, 3]}, {
+        testUnevaluated[DeduplicateTokens[multihistory, 1, 3], {DeduplicateTokens::notShownForAllGenerations}],
+        VerificationTest[Unfold[DeduplicateTokens[multihistory, 1, 3, "AllGenerations" -> False]], multihistory]
+      }],
+
       (* Every valid merge of a pair of tokens yields a multihistory that unfolds to the original one. *)
       Function[{rules, init, generation},
         With[{multihistory = generate[rules, init, generation]},
           VerificationTest[
             Unfold /@ Select[
-              Quiet[DeduplicateTokens[multihistory, ##] & @@@ Subsets[Range[tokenCount[multihistory]], {2}]],
+              Quiet[
+                DeduplicateTokens[multihistory, ##, "AllGenerations" -> False] & @@@
+                  Subsets[Range[tokenCount[multihistory]], {2}]],
               Head[#] === Multihistory &],
             {multihistory..},
             SameTest -> MatchQ]

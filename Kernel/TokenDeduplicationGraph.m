@@ -5,8 +5,10 @@ PackageImport["GeneralUtilities`"]
 PackageExport["TokenDeduplicationGraph"]
 PackageExport["MaximalTokenDeduplications"]
 
+PackageScope["allGenerationsOption"]
 PackageScope["tokenDeduplications"]
 PackageScope["maximalTokenDeduplications"]
+PackageScope["deduplicationAllGenerationsFailure"]
 
 SetUsage @ "
 TokenDeduplicationGraph[multihistory$] yields the graph of the token deduplications of multihistory$ that are valid \
@@ -147,6 +149,10 @@ declareMessage[
 (* The number of states allGenerationsCheck can use for one deduplication. *)
 $deduplicationMaxStateCount = 1000;
 
+(* The number of deduplications for which closingQ can use allGenerationsCheck. Deduplications that leave fewer tokens
+   are tried first, with which 10 were enough for all deduplications of the small systems this was tried on. *)
+$closingMaxStepCount = 20;
+
 deduplicationFunctions[data_, maxGeneration_] := ModuleScope[
   If[data["TerminationReason"] =!= "Complete" || data["MaxDestroyerEvents"] =!= Infinity,
     throw[Failure["incompleteMultihistory", <||>]]
@@ -245,30 +251,90 @@ deduplicationFunctions[data_, maxGeneration_] := ModuleScope[
   ];
   conflictQ = Function[{tokens}, conflictMatrix[[tokens[[1]], tokens[[2]]]] === 1];
   lastGenerationTokens = Select[Range[tokenCount], tokenGenerations[[#]] >= historyGeneration &];
-  directlyMergedEventInputs =
-    Union @@ inputs[[Select[Range[Length[ruleIndices]], generations[[#]] <= maxGeneration &]]];
+  eventInputs = Function[{generation},
+    Union @@ inputs[[Select[Range[Length[ruleIndices]], generations[[#]] <= generation &]]]];
+  directlyMergedEventInputs = eventInputs[maxGeneration];
   (* Events are in conflict if and only if their outputs are. *)
   eventsWithOutputs = Select[Range[Length[ruleIndices]], outputs[[#]] =!= {} &];
 
-  stableQ = Function[{representatives},
-    !IntersectingQ[representatives[[lastGenerationTokens]], representatives[[directlyMergedEventInputs]]] &&
+  (* a. and b. for the events up to some generation, the inputs of which are usedTokens. *)
+  lastGenerationCheckedQ = Function[{representatives, usedTokens},
+    !IntersectingQ[representatives[[lastGenerationTokens]], representatives[[usedTokens]]] &&
       AllTrue[
         Catenate[Subsets[#, {2}] & /@ Select[GatherBy[Range[tokenCount], representatives[[#]] &], Length[#] > 1 &]],
-        conflictQ[#] || Max[tokenGenerations[[#]]] < historyGeneration &] &&
-      AllTrue[
-        Select[GatherBy[eventsWithOutputs, {ruleIndices[[#]], representatives[[inputs[[#]]]]} &], Length[#] > 1 &],
-        Function[{events}, AllTrue[Subsets[outputs[[events, 1]], {2}], conflictQ]]]
+        conflictQ[#] || Max[tokenGenerations[[#]]] < historyGeneration &]
+  ];
+  (* c. *)
+  conflictingMergedEventsQ = Function[{representatives},
+    AllTrue[
+      Select[GatherBy[eventsWithOutputs, {ruleIndices[[#]], representatives[[inputs[[#]]]]} &], Length[#] > 1 &],
+      Function[{events}, AllTrue[Subsets[outputs[[events, 1]], {2}], conflictQ]]]
+  ];
+  stableQ = Function[{representatives},
+    lastGenerationCheckedQ[representatives, directlyMergedEventInputs] && conflictingMergedEventsQ[representatives]];
+
+  (* The smallest generation such that the deduplication follows from the merges of the tokens up to it, which is the
+     least restrictive one in a. *)
+  mergeGeneration = Function[{representatives},
+    SelectFirst[
+      Union[tokenGenerations],
+      Function[{generation},
+        merge[
+          Range[tokenCount],
+          Catenate[
+            Partition[#, 2, 1] & /@ GatherBy[
+              Select[Range[tokenCount], tokenGenerations[[#]] <= generation &],
+              Function[{token}, representatives[[token]]]]]] === representatives],
+      Infinity]
   ];
 
   (* The other two ways:
      1. no matches are left in the multihistory, so it is the same for all generations;
      2. the folded multihistory has no matches left, see allGenerationsCheck. *)
   completeQ = Max[tokenGenerations] < historyGeneration;
-  closedQ = Function[{representatives},
+  foldedCheck = Function[{representatives},
     allGenerationsCheck[
       Last @ foldedHypergraphHistory[
         data, Select[GatherBy[Range[tokenCount], Function[{token}, representatives[[token]]]], Length[#] > 1 &]],
-      $deduplicationMaxStateCount]["Valid"] === True];
+      $deduplicationMaxStateCount]];
+  closedQ = Function[{representatives}, foldedCheck[representatives]["Valid"] === True];
+
+  (* A deduplication is also valid for all generations if one that merges more is, because merging less keeps
+     different vertices different. If hyperedges of the folded multihistory match a rule, and it has no such event,
+     a deduplication that merges more can only have no matches left if it merges these hyperedges with the inputs of
+     an event of the multihistory with that rule. So, such events are tried one by one until no matches are left. *)
+  closingQ = Function[{initialRepresentatives},
+    Module[{
+        stack = {initialRepresentatives}, triedQ = <|initialRepresentatives -> True|>, stepCount = 0, foundQ = False,
+        representatives, check, matchedTokens},
+      While[stack =!= {} && !foundQ && stepCount < $closingMaxStepCount,
+        ++stepCount;
+        {representatives, stack} = {First[stack], Rest[stack]};
+        check = foldedCheck[representatives];
+        Which[
+          check["Valid"] === True,
+            foundQ = True,
+          KeyExistsQ[check, "MissingMatch"],
+            (* Tokens of the folded multihistory are the tokens that the others are merged into. *)
+            matchedTokens = Union[representatives][[check["MissingMatch"][[2]]]];
+            (* The deduplications that leave fewer tokens are tried first, because they are closer to having no
+               matches left. *)
+            stack = Join[
+              SortBy[
+                Select[
+                  DeleteDuplicates[
+                    merge[representatives, Transpose[{matchedTokens, inputs[[#]]}]] & /@ Select[
+                      Range[Length[ruleIndices]],
+                      ruleIndices[[#]] === check["MissingMatch"][[1]] &&
+                        Length[inputs[[#]]] === Length[matchedTokens] &]],
+                  !KeyExistsQ[triedQ, #] && (triedQ[#] = True; validQ[#]) &],
+                CountDistinct],
+              stack];
+        ];
+      ];
+      foundQ
+    ]
+  ];
 
   <|"TokenCount" -> tokenCount,
     "DirectlyMergedTokens" -> directlyMergedTokens,
@@ -278,10 +344,36 @@ deduplicationFunctions[data_, maxGeneration_] := ModuleScope[
     (* Only for the deduplications that are valid up to the generation of the multihistory. Deduplications that merge
        less than the ones for which this is True are valid for all generations as well. *)
     "AllGenerationsQ" -> Function[{representatives}, completeQ || stableQ[representatives] || closedQ[representatives]],
-    (* Every pair of tokens that is merged in a valid deduplication is valid on its own, because merging less keeps
-       different vertices different. *)
-    "ValidPairs" -> Select[Subsets[directlyMergedTokens, {2}], validQ[merge[Range[tokenCount], {#}]] &]|>
+    (* The same for a deduplication that is not made from the merges of the tokens up to maxGeneration, and without
+       closedQ. Yields None if it is shown to be valid for all generations, and the reason for messages otherwise. *)
+    "AllGenerationsFailure" -> Function[{representatives},
+      Which[
+        completeQ ||
+            conflictingMergedEventsQ[representatives] &&
+              lastGenerationCheckedQ[representatives, eventInputs[mergeGeneration[representatives]]] ||
+            closingQ[representatives],
+          None,
+        (* Later generations do not change which events of the multihistory are merged. *)
+        !conflictingMergedEventsQ[representatives],
+          "it merges events that can happen in the same history, and merging more tokens does not yield a " <>
+            "multihistory for which AllGenerationsQ is True",
+        True,
+          "it merges tokens of generation " <> ToString[historyGeneration] <>
+            ", and the events that use them, which are needed to check it, are not in the multihistory"
+      ]]|>
 ];
+
+(* Every pair of tokens that is merged in a valid deduplication is valid on its own, because merging less keeps
+   different vertices different. *)
+
+validDeduplicationPairs[functions_] := Select[
+  Subsets[functions["DirectlyMergedTokens"], {2}],
+  functions["ValidQ"][functions["Merge"][Range[functions["TokenCount"]], {#}]] &];
+
+(* data is a complete unfolded multihistory, and tokens with the same representatives are merged. *)
+
+deduplicationAllGenerationsFailure[data_, representatives_] :=
+  deduplicationFunctions[data, Infinity]["AllGenerationsFailure"][representatives];
 
 deduplicationLists[functions_, deduplications_] := <|
   "Representatives" -> deduplications,
@@ -297,7 +389,8 @@ deduplicationLists[functions_, deduplications_] := <|
 
 tokenDeduplications[data_, maxGeneration_, maxCount_, allGenerationsQ_ : False] := ModuleScope[
   functions = deduplicationFunctions[data, maxGeneration];
-  {tokenCount, merge, validQ, validPairs} = functions /@ {"TokenCount", "Merge", "ValidQ", "ValidPairs"};
+  {tokenCount, merge, validQ} = functions /@ {"TokenCount", "Merge", "ValidQ"};
+  validPairs = validDeduplicationPairs[functions];
   deduplicationIndices = <|Range[tokenCount] -> 1|>;
   queue = CreateDataStructure["Queue", {Range[tokenCount]}];
   edges = CreateDataStructure["DynamicArray"];
@@ -357,8 +450,9 @@ tokenDeduplications[data_, maxGeneration_, maxCount_, allGenerationsQ_ : False] 
 maximalTokenDeduplications[
     data_, maxGeneration_, maxStepCount_, onlyFewestTokensQ_, allGenerationsQ_ : False] := ModuleScope[
   functions = deduplicationFunctions[data, maxGeneration];
-  {tokenCount, directlyMergedTokens, merge, validQ, stableQ, validPairs} =
-    functions /@ {"TokenCount", "DirectlyMergedTokens", "Merge", "ValidQ", "StableQ", "ValidPairs"};
+  {tokenCount, directlyMergedTokens, merge, validQ, stableQ} =
+    functions /@ {"TokenCount", "DirectlyMergedTokens", "Merge", "ValidQ", "StableQ"};
+  validPairs = validDeduplicationPairs[functions];
   directTokenCount = Function[{representatives}, CountDistinct[representatives[[directlyMergedTokens]]]];
   search = maximalDeduplicationSearch[functions, maxStepCount, onlyFewestTokensQ];
   maximalDeduplications = search[validQ, validPairs];

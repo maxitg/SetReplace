@@ -16,13 +16,21 @@ outputs, and so on recursively.
 renumbered preserving their order.
 * The result is a folded multihistory, in which a token can have multiple creator events and be its own descendant. \
 Unfold yields the multihistory it corresponds to.
-* For HypergraphSubstitutionSystem, vertices of the merged hyperedges are merged as well, and only the merges that \
-are valid up to the generation of multihistory$ are made: every event of the unfolding should be made by the rules, \
-and different vertices that exist at the same time should stay different.
-* For MultisetSubstitutionSystem, the merge is not checked.
+* For HypergraphSubstitutionSystem, vertices of the merged hyperedges are merged as well, and only valid merges are \
+made: every event of the unfolding should be made by the rules, and different vertices that exist at the same time \
+should stay different.
+* A merge is only made if it is shown that it stays valid however far multihistory$ is continued, which is checked \
+the same way as in TokenDeduplicationGraph. That usually requires multihistory$ to have more generations than the \
+merged tokens.
+* With \"AllGenerations\" -> False, merges that are valid up to the generation of multihistory$ are made.
+* For MultisetSubstitutionSystem, the merge is not checked, and there are no options.
 ";
 
-SyntaxInformation[DeduplicateTokens] = {"ArgumentsPattern" -> {multihistoryOrTokens_, token_., token_.}};
+Options[DeduplicateTokens] = {"AllGenerations" -> True};
+
+SyntaxInformation[DeduplicateTokens] = {
+  "ArgumentsPattern" -> {multihistoryOrTokens_, token_., token_., OptionsPattern[]},
+  "OptionNames" -> Options[DeduplicateTokens][[All, 1]]};
 
 declareRawProperty[deduplicateTokens, SetReplaceType[MultisetSubstitutionSystem, 0], DeduplicateTokens];
 

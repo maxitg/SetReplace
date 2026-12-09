@@ -50,7 +50,8 @@ allGenerationsQ[___][_] := throw[Failure["unexpectedArguments", <||>]];
    Infinity. That graph is finite.
 
    Yields <|"Valid" -> True | False | Indeterminate, "Reason" -> a string for messages, "InfiniteQ" -> whether the
-   unfolding is infinite, if it is valid|>. "Valid" is Indeterminate if more than maxStateCount markings are needed. *)
+   unfolding is infinite, if it is valid, "MissingMatch" -> {rule index, tokens}, if a match is not an event|>.
+   "Valid" is Indeterminate if more than maxStateCount markings are needed. *)
 
 allGenerationsCheck[data_, maxStateCount_] := ModuleScope[
   If[data["TerminationReason"] =!= "Complete" || data["MaxDestroyerEvents"] =!= Infinity,
@@ -112,7 +113,8 @@ allGenerationsCheck[data_, maxStateCount_] := ModuleScope[
             "Valid" -> False,
             "Reason" -> "hyperedges " <> ToString[expressions[[missingMatch[[2]]]]] <>
               " can exist at the same time and match rule " <> ToString[missingMatch[[1]]] <>
-              ", but it has no such event"|>]
+              ", but it has no such event",
+            "MissingMatch" -> missingMatch[[{1, 2}]]|>]
         ];
         Do[
           If[coveredQ[marking, eventInputCounts[[event]]],

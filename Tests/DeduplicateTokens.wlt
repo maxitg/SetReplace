@@ -25,6 +25,9 @@
                       {DeduplicateTokens::invalidPropertyArgumentCount}] & @@@ {{}, {1}, {1, 2, 3}},
       testUnevaluated[DeduplicateTokens[##] @ branchingMultihistory,
                       {DeduplicateTokens::invalidPropertyArgumentCount}] & @@@ {{}, {1}, {1, 2, 3}},
+      (* Merges are not checked for this system, so there are no options. *)
+      testUnevaluated[DeduplicateTokens[branchingMultihistory, 2, 4, "AllGenerations" -> False],
+                      {DeduplicateTokens::invalidPropertyArgumentCount}],
 
       testUnevaluated[DeduplicateTokens[branchingMultihistory, 1, #], {DeduplicateTokens::invalidToken}] & /@
         {0, 10, -1, 1.5, "x", MultihistoryToken[10], MultihistoryToken[], MultihistoryEvent[1]},

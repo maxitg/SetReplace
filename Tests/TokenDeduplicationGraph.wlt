@@ -102,7 +102,7 @@
       (* There can be multiple maximal deduplications with different numbers of tokens. *)
       VerificationTest[
         Tally[
-          tokenCount[DeduplicateTokens[#, #2]] & @@@
+          tokenCount[DeduplicateTokens[#, #2, "AllGenerations" -> False]] & @@@
             Thread[{#, MaximalTokenDeduplications[#, "AllGenerations" -> False]}] & @
               generate[alternativesRules, {{1, 2}}, 3]],
         {{15, 1}, {21, 18}}],
@@ -194,18 +194,35 @@
         }]
       ] @@@ systems,
 
-      (* The pairs of tokens that DeduplicateTokens accepts are the ones merged in some vertex of the graph. *)
-      Function[{rules, init, generation},
+      (* DeduplicateTokens accepts the deduplications that are valid up to the generation of the multihistory if and
+         only if they are vertices of the graph. *)
+      Function[{rules, init, generation, mergedGeneration},
         With[{multihistory = generate[rules, init, generation]},
           VerificationTest[
             Select[
-              Subsets[Range[tokenCount[multihistory]], {2}],
-              Head[Quiet @ DeduplicateTokens[multihistory, ##] & @@ #] === Multihistory &],
-            Union @ Catenate[
-              Catenate /@ Map[
-                Subsets[#, {2}] &,
-                VertexList @ TokenDeduplicationGraph[multihistory, "AllGenerations" -> False],
-                {2}]]]
+              VertexList @ TokenDeduplicationGraph[multihistory, mergedGeneration, "AllGenerations" -> False],
+              Head[Quiet @ DeduplicateTokens[multihistory, #]] === Multihistory &],
+            VertexList @ TokenDeduplicationGraph[multihistory, mergedGeneration]]
+        ]
+      ] @@@ Join[systems, {{binaryTreeRule, {{1, 2}, {1, 3}}, 1, 1}, {cycleRule, {{1, 2}, {2, 3}, {3, 1}}, 3, 1}}],
+
+      (* The pairs of tokens that DeduplicateTokens accepts are the ones merged in some vertex of the graph. *)
+      Function[{rules, init, generation},
+        With[{multihistory = generate[rules, init, generation]},
+          Function[{allGenerationsQ},
+            VerificationTest[
+              Select[
+                Subsets[Range[tokenCount[multihistory]], {2}],
+                Function[{tokens},
+                  Head[
+                    Quiet @ DeduplicateTokens[
+                      multihistory, tokens[[1]], tokens[[2]], "AllGenerations" -> allGenerationsQ]] === Multihistory]],
+              Union @ Catenate[
+                Catenate /@ Map[
+                  Subsets[#, {2}] &,
+                  VertexList @ TokenDeduplicationGraph[multihistory, "AllGenerations" -> allGenerationsQ],
+                  {2}]]]
+          ] /@ {True, False}
         ]
       ] @@@ {
         {binaryTreeRule, {{1, 2}, {1, 3}}, 1},

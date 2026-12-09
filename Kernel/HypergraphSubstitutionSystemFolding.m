@@ -38,19 +38,20 @@ unfoldHypergraph[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
     ];
     If[maxGeneration === Infinity && check["InfiniteQ"], throw[Failure["infiniteUnfolding", <||>]]];
   ];
-  unfolding = hypergraphUnfolding[data, maxGeneration];
-  hypergraphHistory[
-    data["Rules"],
-    (* The same value as GenerateMultihistory stores, unless the last events are exactly at maxGeneration. *)
-    Min[Replace[maxGeneration, Except[Infinity] :> Floor[maxGeneration]], Max[unfolding["EventGenerations"]] + 1],
-    data["MaxDestroyerEvents"],
-    data["TerminationReason"],
-    unfolding["Expressions"],
-    Normal[data["EventRuleIndices"]][[unfolding["EventFoldedEvents"]]],
-    unfolding["EventInputs"],
-    unfolding["EventOutputs"],
-    unfolding["EventGenerations"]]
+  unfoldedHypergraphHistory[data, hypergraphUnfolding[data, maxGeneration], maxGeneration]
 ];
+
+unfoldedHypergraphHistory[data_, unfolding_, maxGeneration_] := hypergraphHistory[
+  data["Rules"],
+  (* The same value as GenerateMultihistory stores, unless the last events are exactly at maxGeneration. *)
+  Min[Replace[maxGeneration, Except[Infinity] :> Floor[maxGeneration]], Max[unfolding["EventGenerations"]] + 1],
+  data["MaxDestroyerEvents"],
+  data["TerminationReason"],
+  unfolding["Expressions"],
+  Normal[data["EventRuleIndices"]][[unfolding["EventFoldedEvents"]]],
+  unfolding["EventInputs"],
+  unfolding["EventOutputs"],
+  unfolding["EventGenerations"]];
 
 unfoldHypergraph[___][_] := throw[Failure["unexpectedArguments", <||>]];
 
@@ -108,12 +109,46 @@ declareMessage[
   General::mergedInitialVertices,
   "The deduplication in `expr` is not valid, because it merges different vertices of the initial state."];
 
-deduplicateHypergraphTokens[rawTokens___][Multihistory[_, data_]] := ModuleScope[
-  result = foldedHypergraphHistory[data, rawTokens];
-  (* The unfolding is checked for the initial state of the result, so that state should not change. *)
-  If[!SameQ @@ (initialVertexCount /@ {data, Last[result]}), throw[Failure["mergedInitialVertices", <||>]]];
-  checkHypergraphHistory[Last[result]];
-  result
+declareMessage[
+  General::notShownForAllGenerations,
+  "The deduplication in `expr` is valid up to generation `generation`, but it is not shown to be valid for all " <>
+  "generations, because `reason`. \"AllGenerations\" -> False allows such deduplications."];
+
+Options[deduplicateHypergraphTokens] = Options[DeduplicateTokens];
+
+(* Options are only given as rules, because {} is a list of tokens. *)
+
+deduplicateHypergraphTokens[
+    rawTokens : Except[_Rule | _RuleDelayed] ..., opts : (_Rule | _RuleDelayed) ...][Multihistory[_, data_]] :=
+  ModuleScope[
+    checkIfKnownOptions[deduplicateHypergraphTokens, {opts}];
+    allGenerationsQ = allGenerationsOption[deduplicateHypergraphTokens, {opts}];
+    result = foldedHypergraphHistory[data, rawTokens];
+    (* The unfolding is checked for the initial state of the result, so that state should not change. *)
+    If[!SameQ @@ (initialVertexCount /@ {data, Last[result]}), throw[Failure["mergedInitialVertices", <||>]]];
+    unfolding = checkHypergraphHistory[Last[result]];
+    If[allGenerationsQ,
+      Replace[allGenerationsFailure[Last[result], unfolding], reason : Except[None] :> throw[Failure[
+        "notShownForAllGenerations", <|"generation" -> Last[result]["MaxGeneration"], "reason" -> reason|>]]]
+    ];
+    result
+  ];
+
+(* data is a multihistory with deduplicated tokens that is valid up to its generation, and unfolding is its unfolding
+   up to that generation. The deduplication is valid for all generations if no matches are left in data, see
+   allGenerationsCheck. Otherwise, the tokens and events of the unfolding should be enough to show that it is, see
+   deduplicationFunctions. Yields None if it is shown to be valid, and the reason for messages otherwise. *)
+
+allGenerationsFailure[data_, unfolding_] := Which[
+  allGenerationsCheck[data, $unfoldMaxStateCount]["Valid"] === True,
+    None,
+  data["TerminationReason"] =!= "Complete" || data["MaxDestroyerEvents"] =!= Infinity,
+    "the multihistory is generated with MaxEvents or MaxDestroyerEvents",
+  True,
+    deduplicationAllGenerationsFailure[
+      Last @ unfoldedHypergraphHistory[data, unfolding, data["MaxGeneration"]],
+      (* Tokens are merged into the first tokens of the unfolding that are folded to the same token. *)
+      Lookup[First /@ PositionIndex[unfolding["TokenFoldedTokens"]], unfolding["TokenFoldedTokens"]]]
 ];
 
 (* Merges the tokens and the vertices at the same positions of their hyperedges without checking the result. *)
@@ -148,7 +183,8 @@ initialVertexCount[data_] :=
   CountDistinct[Catenate[Normal[data["Expressions"]][[data["EventOutputs"]["Part", 1]]]]];
 
 (* Checks that the unfolding is made by the rules up to "MaxGeneration" (hypergraphUnfolding throws otherwise), and
-   that the hyperedges of the history are the hyperedges of every state of the unfolding with vertices renamed. *)
+   that the hyperedges of the history are the hyperedges of every state of the unfolding with vertices renamed.
+   Yields the unfolding. *)
 
 declareMessage[
   General::inconsistentVertexNames,
@@ -182,4 +218,5 @@ checkHypergraphHistory[data_] := ModuleScope[
           If[token1 === token2 || unfolding["SpacelikeQ"][token1, token2], throwCoexisting[token1, token2]]],
         ##] & @@@ Subsets[Values[vertexTokens], {2}]],
     Select[GroupBy[vertices, {#[[2]] &, First -> Last}], Length[#] > 1 &]];
+  unfolding
 ];
