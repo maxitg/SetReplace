@@ -9,6 +9,10 @@
         GenerateMultihistory[HypergraphSubstitutionSystem[rules], MaxGeneration -> generation] @ init;
 
       maximalVertices[graph_] := Sort @ Select[VertexList[graph], VertexOutDegree[graph, #] === 0 &];
+      (* One of the deduplications with the fewest tokens, which has no public function yet. *)
+      anyFewestTokensDeduplication[multihistory_, generation_, allGenerationsQ_] :=
+        SetReplace`PackageScope`maximalTokenDeduplications[
+          Last[multihistory], generation, 100000, First, allGenerationsQ]["MergedTokens"];
       tokenCount[multihistory_] := Last[multihistory]["Expressions"]["Length"];
 
       $binaryTreeRule = {{1, 2}, {1, 3}} -> {{1, 2}, {1, 4}, {3, 4}};
@@ -22,7 +26,9 @@
         {$cycleRule, {{1, 2}, {2, 3}, {3, 1}}, 2, 1},
         {$alternativesRules, {{1, 2}}, 3, 3},
         {{{1}} -> {{1}, {2, 2}}, {{1}}, 4, 4},
-        {{{1, 2}, {2, 3}} -> {{1, 3}}, {{1, 2}, {2, 3}, {3, 4}, {4, 5}}, 4, 4}};
+        {{{1, 2}, {2, 3}} -> {{1, 3}}, {{1, 2}, {2, 3}, {3, 4}, {4, 5}}, 4, 4},
+        (* Some of its deduplications are not valid for all generations, while all of their pairs of tokens are. *)
+        {{{3, 1}, {2, 3}} -> {{2, 3}, {3, 2}, {3, 4}}, {{1, 1}, {1, 1}}, 1, 1}};
     ),
     "tests" -> With[{
         binaryTreeRule = $binaryTreeRule, cycleRule = $cycleRule, alternativesRules = $alternativesRules,
@@ -47,6 +53,9 @@
         testUnevaluated[#[multihistory, 1, "$$$invalid$$$" -> 1], {#::optx}],
         testUnevaluated[#[multihistory, MaxItems -> 3], {#2}],
         testUnevaluated[#[multihistory, "AllGenerations" -> 1], {#::invalidAllGenerations}],
+        testUnevaluated[
+          MaximalTokenDeduplications[multihistory, "FewestTokens" -> 1],
+          {MaximalTokenDeduplications::invalidFewestTokens}],
         testUnevaluated[#[cookie], {}], (* might be an operator form *)
         testUnevaluated[#[1] @ cookie, {#::unknownObject}],
 
@@ -213,6 +222,57 @@
               VertexList @ TokenDeduplicationGraph[multihistory, mergedGeneration]]
         }]
       ] @@@ systems,
+
+      (* Fewest tokens *)
+
+      (* The deduplications with the fewest tokens are the first maximal ones. *)
+      Function[{rules, init, generation, mergedGeneration},
+        With[{multihistory = generate[rules, init, generation]}, {
+          VerificationTest[
+            MaximalTokenDeduplications[multihistory, mergedGeneration, "FewestTokens" -> True, "AllGenerations" -> #],
+            First @ SplitBy[
+              MaximalTokenDeduplications[multihistory, mergedGeneration, "AllGenerations" -> #],
+              Total[Length /@ # - 1] &]],
+          VerificationTest[
+            anyFewestTokensDeduplication[multihistory, mergedGeneration, #],
+            {Alternatives @@ MaximalTokenDeduplications[
+              multihistory, mergedGeneration, "FewestTokens" -> True, "AllGenerations" -> #]},
+            SameTest -> MatchQ]
+        } & /@ {True, False}]
+      ] @@@ systems,
+
+      (* They are found in multihistories that have too many maximal deduplications to list. *)
+      With[{multihistory = generate[cycleRule, {{1, 2}, {2, 3}, {3, 1}}, 3]}, {
+        VerificationTest[
+          Sort[Length /@ #] & /@ MaximalTokenDeduplications[multihistory, "FewestTokens" -> True], {{27, 27, 27}}],
+        testUnevaluated[
+          MaximalTokenDeduplications[multihistory, MaxItems -> 10000],
+          {MaximalTokenDeduplications::tooManySearchSteps}]
+      }],
+
+      VerificationTest[
+        Total[Length /@ # - 1] & /@ MaximalTokenDeduplications[
+          generate[binaryTreeRule, {{1, 2}, {1, 3}}, 3], "FewestTokens" -> True],
+        {33, 33}],
+
+      (* There can be many deduplications with the fewest tokens, and one of them is found without the others. *)
+      With[{multihistory = generate[{{3, 1}, {2, 3}} -> {{2, 3}, {3, 2}, {3, 4}}, {{1, 1}, {1, 2}}, 2]}, {
+        VerificationTest[
+          tokenCount[DeduplicateTokens[multihistory, #, "AllGenerations" -> False]] & /@
+            MaximalTokenDeduplications[multihistory, "FewestTokens" -> True, "AllGenerations" -> False],
+          {3, 3, 3}],
+        VerificationTest[
+          tokenCount[DeduplicateTokens[multihistory, #]] & /@
+            anyFewestTokensDeduplication[multihistory, Infinity, True],
+          {5}]
+      }],
+
+      With[{multihistory = generate[{{3, 1}, {2, 3}} -> {{2, 3}, {3, 2}, {3, 4}}, {{1, 2}, {2, 1}}, 2]},
+        VerificationTest[
+          tokenCount[DeduplicateTokens[multihistory, #, "AllGenerations" -> False]] & /@
+            anyFewestTokensDeduplication[multihistory, Infinity, False],
+          {7}]
+      ],
 
       (* DeduplicateTokens accepts the deduplications that are valid up to the generation of the multihistory if and
          only if they are vertices of the graph. *)

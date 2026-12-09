@@ -644,9 +644,12 @@ Most of the examples of this note are also tests of the package (`Tests/Hypergra
   When does a multihistory have a _finite_ folding that describes all generations, like the triangle? `AllGenerationsQ`
   checks a given folded multihistory. We expect that the existence of one is undecidable, but we have no proof.
 - Maximal deduplications are not unique: the random rule above has two, and the alternatives system has 17 at
-  generation 3. Is there a natural choice among them, and can it be found without a search? `MaximalTokenDeduplications`
-  already exceeds its limit of 10,000 search steps on the 27 tokens of the second generation of the triangle example if
-  the merged tokens are not restricted to an earlier generation.
+  generation 3. Their number grows fast, because the choices made in different parts of a multihistory are multiplied:
+  the 27 tokens of the second generation of the triangle example have more than 5,000 maximal deduplications that are
+  valid up to that generation, which `MaximalTokenDeduplications` does not list within its limit. The ones that leave
+  the fewest tokens are found without listing the others (`"FewestTokens" -> True`), and for the triangle it is only the
+  folding into three tokens from the [examples](#examples). Is there a natural choice among maximal deduplications other
+  than the fewest tokens, and can it be found without a search?
 - What is the exact complexity of the problem, between EXPSPACE-hardness and the bounds that follow from coverability?
 - Multihistories generated with `MaxEvents` or `MaxDestroyerEvents`, and merges of hyperedges of different lengths, are
   not covered.
