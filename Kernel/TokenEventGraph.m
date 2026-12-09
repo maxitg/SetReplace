@@ -60,7 +60,7 @@ parseVertexStyleRules[data_][arg_] :=
   parseElementRules[data, style[$lightTheme][$tokenVertexStyle], style[$lightTheme][$eventVertexStyle]][arg];
 
 parseLabelRules[data_][Automatic] := parseLabelRules[data] @ {
-  _MultihistoryToken -> Placed[{"Content", Row[{"Index: ", "Index"}]}, {After, Tooltip}],
+  _MultihistoryToken :> Placed[{"Content" /. {l___} :> ToString[{l}], Row[{"Index: ", "Index"}]}, {After, Tooltip}],
   _MultihistoryEvent ->
     Placed[{If[Length[data["Rules"]] > 1, "RuleIndex", ""], Row[{"Index: ", "Index"}]}, {After, Tooltip}]
 };
