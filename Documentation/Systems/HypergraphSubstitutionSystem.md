@@ -21,6 +21,10 @@ named with the integers that follow the largest integer vertex of the initial st
 
 A single rule or a list of rules can be specified. Both the rules and the states can use hyperedges of any lengths.
 
+The left-hand side of a rule should not be empty, and its hyperedges should be connected through shared vertices, as in
+`{{1, 2}, {2, 3}}`. [libSetReplace](/libSetReplace) cannot match other left-hand sides, such as `{{1, 2}, {3, 4}}`, so
+a message is issued for them.
+
 `HypergraphSubstitutionSystem` supports [`MaxGeneration`](/Documentation/Generators/MaxGeneration.md),
 [`MaxDestroyerEvents`](/Documentation/Generators/MaxDestroyerEvents.md) and
 [`MaxEvents`](/Documentation/Generators/MaxEvents.md). Only spacelike-separated hyperedges can be matched together. The

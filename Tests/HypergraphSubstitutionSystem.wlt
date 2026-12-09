@@ -28,6 +28,19 @@
         {GenerateMultihistory::invalidHypergraphRules, {{a_, b_}} :> {{b, a}}},
         {GenerateMultihistory::invalidHypergraphRules, {{{1, 2}} -> {{1, 2}}, 1}}},
 
+      (* libSetReplace cannot match inputs that are empty or not connected, and used to return a part of the events. *)
+      testUnevaluated[GenerateMultihistory[HypergraphSubstitutionSystem[#], MaxGeneration -> 2][{{1, 2}, {2, 3}}],
+                      {GenerateMultihistory::ruleInputNotConnected}] & /@ {
+        {} -> {{1}},
+        {{1}, {2}} -> {{1, 2}},
+        {{1, 2}, {}} -> {{1, 2}},
+        {{1, 2}, {2, 3}, {4, 5}} -> {{1, 5}},
+        {{{3, 2}} -> {{2, 2}, {3, 2}}, {{3, 3}, {1}} -> {{4, 3}}}},
+
+      testUnevaluated[
+        GenerateSingleHistory[HypergraphSubstitutionSystem[{{1}, {2}} -> {{1, 2}}], MaxGeneration -> 2][{{1}, {2}}],
+        {GenerateSingleHistory::ruleInputNotConnected}],
+
       (* Init *)
       testUnevaluated[GenerateMultihistory[HypergraphSubstitutionSystem[{{1, 2}} -> {{2, 1}}]][#],
                       {GenerateMultihistory::argNotInit}] & /@ {1, {1, 2}, {{1, 2}, 3}},
@@ -82,7 +95,29 @@
         {{{1, 2}, {2, 3}} -> {{1, 4}, {4, 3}}, {{1, 2}, {2, 3}, {3, 1}}, 3},
         {{{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}, {2, 3}} -> {{1, 3}}}, {{1, 1}, {1, 1}}, 3},
         {{{1, 2, 2}} -> {{1, 2}, {2, 3, 3}}, {{1, 1, 1}}, 4},
-        {{{1}} -> {{1}, {2, 2}}, {{1}}, 4}},
+        {{{1}} -> {{1}, {2, 2}}, {{1}}, 4},
+        (* The first two hyperedges of the input are only connected through the third one. *)
+        {{{1, 2}, {3, 4}, {2, 3}} -> {{1, 4}, {2, 5}, {5, 3}, {3, 2}}, {{1, 2}, {2, 3}, {3, 4}, {3, 2}}, 3}},
+
+      (* A single hyperedge is a connected input even if it has no vertices. *)
+      VerificationTest[
+        KeyTake[
+          historyLists[
+            GenerateMultihistory[HypergraphSubstitutionSystem[{{}} -> {{}, {1}}], MaxGeneration -> 2] @ {{}}],
+          {"TerminationReason", "Expressions", "EventInputs", "EventOutputs"}],
+        <|"TerminationReason" -> "Complete",
+          "Expressions" -> {{}, {}, {1}, {}, {2}},
+          "EventInputs" -> {{}, {1}, {2}},
+          "EventOutputs" -> {{1}, {2, 3}, {4, 5}}|>],
+
+      (* Any expressions can be the vertices of a rule, including patterns and lists. *)
+      VerificationTest[
+        historyLists[
+          GenerateMultihistory[HypergraphSubstitutionSystem[{{x_, {y}}, {{y}, _}} -> {{x_, z}, {z, _}}],
+                               MaxGeneration -> 3] @ {{1, 2}, {2, 3}, {3, 4}}],
+        historyLists[
+          GenerateMultihistory[HypergraphSubstitutionSystem[{{1, 2}, {2, 3}} -> {{1, 4}, {4, 3}}],
+                               MaxGeneration -> 3] @ {{1, 2}, {2, 3}, {3, 4}}]],
 
       (* Created vertices are named with the integers after the largest integer of the initial state. *)
       VerificationTest[

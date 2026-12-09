@@ -12,6 +12,7 @@ hyperedges matching input$i with the hyperedges output$i.
 * input$i and output$i are lists of hyperedges, and a hyperedge is a list of vertices.
 * Vertices in the rules are placeholders: the same vertex of input$i always matches the same vertex of the state, and \
 the vertices that only appear in output$i are created by every event.
+* input$i should not be empty, and its hyperedges should be connected through shared vertices.
 HypergraphSubstitutionSystem should be used as the first argument in functions such as GenerateMultihistory.
 ";
 
@@ -27,6 +28,8 @@ declareMessage[
   General::noLowLevelImplementation,
   "HypergraphSubstitutionSystem in `expr` requires libSetReplace, which is not available."];
 
+declareMessage[General::lowLevelError, "libSetReplace stopped with an error while evaluating `expr`."];
+
 generateHypergraphSubstitutionSystem[HypergraphSubstitutionSystem[rawRules___], init_, parameters_] := ModuleScope[
   rules = parseRules[rawRules];
   If[!$libSetReplaceAvailable, throw[Failure["noLowLevelImplementation", <||>]]];
@@ -36,7 +39,7 @@ generateHypergraphSubstitutionSystem[HypergraphSubstitutionSystem[rawRules___], 
   (* The match with the oldest tokens is instantiated first, as in MultisetSubstitutionSystem, so that Unfold can
      recreate the events in the same order. *)
   evolutionData = First @ setSubstitutionSystem$cpp[
-    toPatternRules[rules, HypergraphSubstitutionSystem],
+    toPatternRules[integerVertexRule /@ rules, HypergraphSubstitutionSystem],
     init,
     <|$maxEvents -> maxEvents, $maxGenerationsLocal -> maxGeneration, $maxDestroyerEvents -> maxDestroyerEvents|>,
     False,
@@ -50,7 +53,12 @@ generateHypergraphSubstitutionSystem[HypergraphSubstitutionSystem[rawRules___], 
     (* If no matches are left, the unfolding should not have events of the next generation either. *)
     If[evolutionData["TerminationReason"] === $fixedPoint, lastGeneration + 1, Min[maxGeneration, lastGeneration + 1]],
     maxDestroyerEvents,
-    Replace[evolutionData["TerminationReason"], {$maxEvents -> "MaxEvents", _ -> "Complete"}],
+    Replace[
+      evolutionData["TerminationReason"],
+      {$maxEvents -> "MaxEvents",
+       $fixedPoint | $maxGenerationsLocal -> "Complete",
+       (* Any other reason means that libSetReplace did not create all the events, so the history is not returned. *)
+       _ :> throw[Failure["lowLevelError", <||>]]}],
     (* setSubstitutionSystem$cpp names the created vertices with temporary symbols, which cannot be stored. They are
        replaced with the integers that follow the largest integer vertex of the initial state, in the order of
        creation. *)
@@ -73,14 +81,42 @@ generateHypergraphSubstitutionSystem[HypergraphSubstitutionSystem[rawRules___], 
 (* Parsing *)
 
 $hypergraphRulePattern = {___List} -> {___List};
-parseRules[rule : $hypergraphRulePattern] := {rule};
-parseRules[rules : {$hypergraphRulePattern...}] := rules;
+parseRules[rule : $hypergraphRulePattern] := parseRules[{rule}];
+parseRules[rules : {$hypergraphRulePattern...}] := (
+  Scan[
+    If[!connectedHyperedgesQ[First[#]], throw[Failure["ruleInputNotConnected", <|"rule" -> #|>]]] &, rules];
+  rules
+);
 declareMessage[
   General::invalidHypergraphRules,
   "Rules `rules` in `expr` should be a rule or a list of rules of the form {{v1, v2, \[Ellipsis]}, \[Ellipsis]} -> " <>
   "{{v1, v3, \[Ellipsis]}, \[Ellipsis]}."];
 parseRules[rawRules_] := throw[Failure["invalidHypergraphRules", <|"rules" -> rawRules|>]];
 parseRules[rawRules___] /; !CheckArguments[HypergraphSubstitutionSystem[rawRules], 1] := throw[Failure[None, <||>]];
+
+(* Rule inputs that libSetReplace can match. It finds the hyperedges of a match one by one through the vertices of
+   the hyperedges it has already found, and stops with an error if no vertex leads to the remaining ones. *)
+
+declareMessage[
+  General::ruleInputNotConnected,
+  "The input of the rule `rule` in `expr` should not be empty, and its hyperedges should be connected through " <>
+  "shared vertices."];
+
+connectedHyperedgesQ[{}] := False;
+connectedHyperedgesQ[hyperedges_] := ModuleScope[
+  vertexHyperedges = Values @ GroupBy[
+    Catenate @ MapIndexed[Function[{hyperedge, index}, {#, First[index]} & /@ hyperedge], hyperedges], First -> Last];
+  ConnectedGraphQ @ Graph[
+    Range[Length[hyperedges]],
+    DeleteDuplicates @ Catenate[UndirectedEdge @@@ Partition[DeleteDuplicates[#], 2, 1] & /@ vertexHyperedges]]
+];
+
+(* Integers instead of the vertices of a rule. toPatternRules finds the vertices by matching them as patterns, so a
+   vertex such as x_ would stand for the other vertices as well. *)
+
+integerVertexRule[rule_] := With[{indices = First /@ PositionIndex[Hold /@ Catenate[Catenate[List @@ rule]]]},
+  Map[indices[Hold[#]] &, rule, {3}]
+];
 
 (* History *)
 
