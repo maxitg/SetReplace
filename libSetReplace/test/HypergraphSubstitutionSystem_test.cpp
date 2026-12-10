@@ -386,6 +386,32 @@ TEST(HypergraphSubstitutionSystem, tokenDeduplicationAlternativesLoops) {
   EXPECT_EQ(system.replace(stepSpec, doNotAbort), 25);
   EXPECT_EQ(system.tokens().size(), 13);
   EXPECT_EQ(system.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Complete);
+
+  // A token is split in two halves in one of two ways, and the halves are joined again. Each half has two creators,
+  // so the histories of the last event do not have the same events, but all of them start from the first token.
+  const std::vector<Rule> joinLoopRules = {
+      {{{-1, -2}}, {{-1, -3, -3}, {-3, -2, -2}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2}}, {{-1, -3, -3, -3}, {-3, -2, -2, -2}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2, -2}}, {{-1, -2, -1, -2}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2, -2, -2}}, {{-1, -2, -1, -2}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2, -1, -2}, {-2, -3, -2, -3}}, {{-1, -3}}, EventSelectionFunction::Spacelike}};
+  auto joinLoopSystem =
+      tokenDeduplicationSystem(joinLoopRules, {{1, 2}}, HypergraphSubstitutionSystem::TokenDeduplication::Alternatives);
+  EXPECT_EQ(joinLoopSystem.replace(stepSpec, doNotAbort), 7);
+  EXPECT_EQ(joinLoopSystem.tokens().size(), 7);
+  EXPECT_EQ(joinLoopSystem.events()[7].inputTokens, (std::vector<TokenID>{5, 6}));
+  EXPECT_EQ(joinLoopSystem.events()[7].outputTokens, (std::vector<TokenID>{0}));
+  EXPECT_EQ(joinLoopSystem.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Complete);
+
+  // The marked token is made with either of two equal tokens, and what was there before depends on which one it
+  // was, so the event that removes the mark does not return to an earlier state.
+  const std::vector<Rule> twoCopiesRules = {{{{-1}, {-1, -2}}, {{-1, -2, -2}}, EventSelectionFunction::Spacelike},
+                                            {{{-1, -2, -2}}, {{-1}, {-1, -2}}, EventSelectionFunction::Spacelike}};
+  auto twoCopiesSystem = tokenDeduplicationSystem(
+      twoCopiesRules, {{1}, {1}, {1, 2}}, HypergraphSubstitutionSystem::TokenDeduplication::Alternatives);
+  EXPECT_EQ(twoCopiesSystem.replace(stepSpec, doNotAbort), 10);
+  EXPECT_EQ(twoCopiesSystem.events()[3].inputTokens, (std::vector<TokenID>{3}));
+  EXPECT_EQ(twoCopiesSystem.events()[3].outputTokens, (std::vector<TokenID>{4, 5}));
 }
 
 TEST(HypergraphSubstitutionSystem, tokenDeduplicationOnlyMultiwaySpacelike) {

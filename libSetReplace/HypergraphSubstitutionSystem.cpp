@@ -105,6 +105,9 @@ class HypergraphSubstitutionSystem::Implementation {
   // Limits the time spent on an event, see earlierTokensForOutputs.
   static constexpr size_t maxEarlierStates_ = 16;
 
+  // The same for the earlier states that are looked for separately for each creator of a token, for one event.
+  static constexpr size_t maxEarlierStatesOfCreators_ = 64;
+
  public:
   Implementation(const std::vector<Rule>& rules,
                  const std::vector<AtomsVector>& initialTokens,
@@ -771,27 +774,97 @@ class HypergraphSubstitutionSystem::Implementation {
     // The tokens that exist instead of the inputs before the last events of their histories, breadth first.
     std::vector<std::vector<TokenID>> states = {inputTokens};
     std::sort(states.front().begin(), states.front().end());
+    size_t creatorStatesLeft = maxEarlierStatesOfCreators_;
     for (size_t stateIndex = 0; stateIndex < states.size(); ++stateIndex) {
       // The state is not a reference, because states is changed below.
       const auto state = states[stateIndex];
       const auto result = tokensForOutputs(state, outputs, isAtomInContext);
       if (!result.empty()) return result;
-      for (const auto& eventID : causalGraph_.lastEventsBefore(state)) {
-        if (states.size() >= maxEarlierStates_) break;
-        const auto& event = causalGraph_.events()[eventID];
-        std::vector<TokenID> earlierState = event.inputTokens;
-        for (const auto& token : state) {
-          if (std::find(event.outputTokens.begin(), event.outputTokens.end(), token) == event.outputTokens.end()) {
-            earlierState.push_back(token);
-          }
-        }
-        std::sort(earlierState.begin(), earlierState.end());
-        if (std::find(states.begin(), states.end(), earlierState) == states.end()) {
-          states.push_back(std::move(earlierState));
-        }
-      }
+      addStatesBefore(state, &creatorStatesLeft, &states);
     }
     return {};
+  }
+
+  // Adds the states that exist instead of the state before the last event of every history after which the state
+  // exists, while there are fewer than maxEarlierStates_ of them. sortedState should be sorted.
+  void addStatesBefore(const std::vector<TokenID>& sortedState,
+                       size_t* creatorStatesLeft,
+                       std::vector<std::vector<TokenID>>* states) const {
+    const auto addState = [&states](std::vector<TokenID> state) {
+      if (std::find(states->begin(), states->end(), state) == states->end()) states->push_back(std::move(state));
+    };
+
+    // The events that all these histories have.
+    for (const auto& eventID : causalGraph_.lastEventsBefore(sortedState)) {
+      if (states->size() >= maxEarlierStates_) return;
+      addState(stateBefore(sortedState, eventID));
+    }
+
+    // Every history has one of the creators of a token that has several. What was there before each of the creators
+    // can be different, but a state that is earlier whichever creator it is, is earlier in every history.
+    for (const auto& token : sortedState) {
+      if (states->size() >= maxEarlierStates_) return;
+      const auto creators = causalGraph_.creatorEvents(token);
+      if (creators.size() < 2) continue;
+      std::vector<std::vector<TokenID>> commonStates;
+      bool isFirstCreator = true;
+      for (const auto& creator : creators) {
+        // A token exists after every one of its creators, so there is nothing to ask if it is the whole state.
+        if (sortedState.size() > 1 && !causalGraph_.canHappenTogether({creator}, sortedState)) continue;
+        const auto& creatorOutputs = causalGraph_.events()[creator].outputTokens;
+        std::vector<std::vector<TokenID>> creatorStates;
+        // The creator is the last event of the history only if nothing has destroyed its outputs.
+        if (std::all_of(creatorOutputs.begin(), creatorOutputs.end(), [&sortedState](const TokenID& output) {
+              return std::binary_search(sortedState.begin(), sortedState.end(), output);
+            })) {
+          creatorStates = earlierStates(stateBefore(sortedState, creator), creatorStatesLeft);
+        }
+        if (isFirstCreator) {
+          commonStates = std::move(creatorStates);
+          isFirstCreator = false;
+        } else {
+          commonStates.erase(std::remove_if(commonStates.begin(),
+                                            commonStates.end(),
+                                            [&creatorStates](const std::vector<TokenID>& state) {
+                                              return std::find(creatorStates.begin(), creatorStates.end(), state) ==
+                                                     creatorStates.end();
+                                            }),
+                             commonStates.end());
+        }
+        if (commonStates.empty()) break;
+      }
+      for (auto& state : commonStates) {
+        if (states->size() >= maxEarlierStates_) return;
+        addState(std::move(state));
+      }
+    }
+  }
+
+  // The state and the states that exist instead of it earlier in every history after which it exists, breadth first.
+  // Stops looking for more of them once creatorStatesLeft states are looked at, in all calls for one event.
+  std::vector<std::vector<TokenID>> earlierStates(const std::vector<TokenID>& sortedState,
+                                                  size_t* creatorStatesLeft) const {
+    std::vector<std::vector<TokenID>> states = {sortedState};
+    for (size_t stateIndex = 0; stateIndex < states.size() && *creatorStatesLeft > 0; ++stateIndex) {
+      --*creatorStatesLeft;
+      // The state is not a reference, because states is changed below.
+      const auto state = states[stateIndex];
+      addStatesBefore(state, creatorStatesLeft, &states);
+    }
+    return states;
+  }
+
+  // The tokens that exist instead of the state before the event, which has all its outputs in the state. Sorted.
+  std::vector<TokenID> stateBefore(const std::vector<TokenID>& state, const EventID eventID) const {
+    const auto& event = causalGraph_.events()[eventID];
+    std::vector<TokenID> result = event.inputTokens;
+    for (const auto& token : state) {
+      if (std::find(event.outputTokens.begin(), event.outputTokens.end(), token) == event.outputTokens.end()) {
+        result.push_back(token);
+      }
+    }
+    std::sort(result.begin(), result.end());
+    return result;
   }
 
   // The candidates in the order in which they are the outputs with their new atoms (the negative ones) named as

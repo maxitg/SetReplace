@@ -27,6 +27,12 @@
         {{1, 2, 2}} -> {{1, 2}}, {{1, 2, 2, 2}} -> {{1, 2}}};
       (* Two events mark the hyperedges, and one event removes both marks. *)
       $splitLoopRules = {{{1, 2}} -> {{1, 2, 2}}, {{1, 2, 2}, {2, 3, 3}} -> {{1, 2}, {2, 3}}};
+      (* A hyperedge is split in two marked halves in one of two ways, the marks are removed, and one event joins the
+         halves. *)
+      $joinLoopRules = {
+        {{1, 2}} -> {{1, 3, 3}, {3, 2, 2}}, {{1, 2}} -> {{1, 3, 3, 3}, {3, 2, 2, 2}},
+        {{1, 2, 2}} -> {{1, 2, 1, 2}}, {{1, 2, 2, 2}} -> {{1, 2, 1, 2}},
+        {{1, 2, 1, 2}, {2, 3, 2, 3}} -> {{1, 3}}};
 
       (* {rules, init, generation, tokens without deduplication, with "SameContext", with "Alternatives"} *)
       $systems = {
@@ -54,6 +60,8 @@
         {Join[$branchRules, {{{1, 2}, {2, 3, 3, 3}} -> {{1}}, {{1, 2}, {2, 3, 3}} -> {{3}}}], {{1, 2}}, 4, 47, 47, 23},
         (* The state is the same again after three events, the first two of which do not depend on each other. *)
         {$splitLoopRules, {{1, 2}, {2, 3}}, 6, 14, 8, 4},
+        (* The halves of a hyperedge are made in two ways, so each has two creators, and are joined again. *)
+        {$joinLoopRules, {{1, 2}}, 6, 31, 9, 7},
         (* A hyperedge made by two events that are never in one history is reversed. *)
         {{{{1, 1, 1}} -> {{1, 1}}, {{1, 2}} -> {{2, 1}}, {{1, 2}, {1, 2}, {2, 1}} -> {{2, 2, 2}, {1, 1}}},
          {{4, 4, 4}, {3, 4}, {3, 4}, {4, 3}}, 4, 324, 14, 13},
@@ -64,6 +72,7 @@
     "tests" -> With[{
         triangleRule = $triangleRule, triangle = $triangle, twoStepRules = $twoStepRules,
         shortcutRule = $shortcutRule, branchRules = $branchRules, splitLoopRules = $splitLoopRules,
+        joinLoopRules = $joinLoopRules,
         systems = $systems}, {
       (* Symbol Leak *)
       testSymbolLeak[generateDeduplicated[twoStepRules, triangle, MaxGeneration -> 6]],
@@ -178,6 +187,21 @@
           "MaxGeneration" -> 3|>],
 
       VerificationTest[AllGenerationsQ[generateAlternatives[splitLoopRules, {{1, 2}, {2, 3}}]]],
+
+      (* "Alternatives": the halves have two creators each, and the event that joins them returns the first hyperedge
+         whichever of them made the halves. *)
+      VerificationTest[
+        KeyTake[
+          historyLists[generateAlternatives[joinLoopRules, {{1, 2}}]],
+          {"TerminationReason", "Expressions", "EventInputs", "EventOutputs", "MaxGeneration"}],
+        <|"TerminationReason" -> "Complete",
+          "Expressions" ->
+            {{1, 2}, {1, 3, 3}, {3, 2, 2}, {1, 3, 3, 3}, {3, 2, 2, 2}, {1, 3, 1, 3}, {3, 2, 3, 2}},
+          "EventInputs" -> {{}, {1}, {1}, {2}, {3}, {4}, {5}, {6, 7}},
+          "EventOutputs" -> {{1}, {2, 3}, {4, 5}, {6}, {7}, {6}, {7}, {1}},
+          "MaxGeneration" -> 4|>],
+
+      VerificationTest[AllGenerationsQ[generateAlternatives[joinLoopRules, {{1, 2}}]]],
 
       (* Unfolding gives the history without deduplication, with the same indices. *)
       Function[{rules, init, generation, tokenCount, deduplicatedTokenCount, alternativesTokenCount}, With[{
