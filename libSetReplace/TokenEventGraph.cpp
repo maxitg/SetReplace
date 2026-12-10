@@ -43,13 +43,45 @@ class TokenEventGraph::Implementation {
   // the creators of each of them. Addressed by event IDs.
   std::vector<std::vector<TokenID>> tokensNeedingCreators_;
 
-  // A history that is being searched for: the events that should be in it, the tokens that should exist after it,
-  // and the creators that are still possible for the tokens with several creators that the history destroys or that
-  // should exist. A token with one possible creator has that creator in the history.
+  // A set of the events that a search for a history started with or chose, one bit each (see HistorySearch): what the
+  // search concluded because the history has these events.
+  using Causes = uint64_t;
+
+  // A token with several creators that a history destroys or that should exist after it, with the creators that are
+  // still possible: possibleCreators of the history from creatorsBegin to creatorsEnd. A history with the causes has
+  // one of them.
+  struct TokenNeedingCreator {
+    TokenID token;
+    size_t creatorsBegin;
+    size_t creatorsEnd;
+    Causes causes;
+  };
+
+  // A history that is being searched for: the events that should be in it with the causes of each, and the tokens
+  // that need a creator. A token with one possible creator has that creator in the history or in eventsToAdd.
   struct PartialHistory {
     std::vector<EventID> events;
-    std::vector<TokenID> existingTokens;
-    std::unordered_map<TokenID, std::vector<EventID>> possibleCreators;
+    std::vector<Causes> eventCauses;
+    std::vector<TokenNeedingCreator> tokensNeedingCreators;
+    std::vector<EventID> possibleCreators;
+    // The events that are found to never be in a history with the causes, which the history has.
+    std::vector<std::pair<EventID, Causes>> impossibleEvents;
+    // The events that should be in the history and are not added yet.
+    std::vector<std::pair<EventID, Causes>> eventsToAdd;
+    // The causes because of which a token has no possible creators, 0 if there is no such token.
+    Causes contradiction = 0;
+  };
+
+  struct HistorySearch {
+    // The tokens that should exist after the history.
+    const std::vector<TokenID>& existingTokens;
+    Causes existingTokensCauses;
+    // The events that the search started with and the creators that it chose, by the index of their bit in Causes.
+    // -1 is for existingTokens. The last bit is for all causes that do not have their own.
+    std::vector<EventID> causes;
+    size_t initialCausesCount;
+    // The history that the search started with, and the histories with each of the creators chosen after it.
+    std::vector<PartialHistory*> histories;
   };
 
   struct TokenPairHash {
@@ -523,109 +555,227 @@ class TokenEventGraph::Implementation {
 
   // Searches for a history with the events after which the tokens exist.
   bool isInSomeHistory(const std::vector<EventID>& events, const std::vector<TokenID>& tokens) const {
+    HistorySearch search = {tokens, 0, {}, 0, {}};
     PartialHistory history;
-    history.existingTokens = tokens;
-    std::vector<EventID> eventsToAdd = events;
-    for (const auto& token : tokens) {
-      if (!alternativeCreators_.count(token)) eventsToAdd.push_back(tokenIDsToCreatorEvents_[token]);
+    for (const auto& event : events) {
+      history.eventsToAdd.push_back({event, addCause(event, &search)});
     }
-    if (!addEvents(&eventsToAdd, &history)) return false;
+    if (!tokens.empty()) search.existingTokensCauses = addCause(-1, &search);
     for (const auto& token : tokens) {
-      if (!addTokenNeedingCreator(token, &history, &eventsToAdd)) return false;
+      if (!alternativeCreators_.count(token)) {
+        history.eventsToAdd.push_back({tokenIDsToCreatorEvents_[token], search.existingTokensCauses});
+      }
     }
-    return addEvents(&eventsToAdd, &history) && canChooseCreators(history);
+    search.initialCausesCount = search.causes.size();
+    search.histories.push_back(&history);
+
+    Causes contradiction = addEvents(&history, search);
+    for (size_t index = 0; !contradiction && index < tokens.size(); ++index) {
+      contradiction = addTokenNeedingCreator(tokens[index], search.existingTokensCauses, &history, search);
+    }
+    if (!contradiction) contradiction = chooseCreators(&history, &search);
+    if (contradiction) learnAlternatives(contradiction, search);
+    return !contradiction;
   }
 
-  // The events should be in the history, with the events that become the only possible creators of tokens because of
-  // that. False if there is no such history. Uses eventsToAdd for the events that are not added yet.
-  bool addEvents(std::vector<EventID>* eventsToAdd, PartialHistory* history) const {
-    while (!eventsToAdd->empty()) {
-      const EventID event = eventsToAdd->back();
-      eventsToAdd->pop_back();
-      if (std::find(history->events.begin(), history->events.end(), event) != history->events.end()) continue;
-      if (!canAddEvent(event, *history)) return false;
-      history->events.push_back(event);
+  static constexpr size_t lastCauseIndex_ = 63;
 
-      for (auto& tokenAndCreators : history->possibleCreators) {
-        auto& creators = tokenAndCreators.second;
-        if (std::find(creators.begin(), creators.end(), event) != creators.end()) {
+  Causes addCause(const EventID event, HistorySearch* search) const {
+    search->causes.push_back(event);
+    return static_cast<Causes>(1) << std::min(search->causes.size() - 1, lastCauseIndex_);
+  }
+
+  // Two events that are enough for a contradiction are never in one history, which is true in all later searches.
+  void learnAlternatives(const Causes contradiction, const HistorySearch& search) const {
+    const Causes withoutFirst = contradiction & (contradiction - 1);
+    const bool isTwoCauses = withoutFirst && !(withoutFirst & (withoutFirst - 1));
+    if (!isTwoCauses || contradiction >> lastCauseIndex_) return;
+    size_t firstIndex = 0;
+    while (!((contradiction >> firstIndex) & 1)) ++firstIndex;
+    size_t secondIndex = firstIndex + 1;
+    while (!((contradiction >> secondIndex) & 1)) ++secondIndex;
+    const EventID first = search.causes[firstIndex];
+    const EventID second = search.causes[secondIndex];
+    if (first >= 0 && second >= 0 && first != second) {
+      setAlternativesKnowledge(first, second, AlternativesKnowledge::Alternatives);
+    }
+  }
+
+  // Adds eventsToAdd to the history, with the events that become the only possible creators of tokens because of
+  // that. Returns the causes of a contradiction, 0 if there is none so far.
+  Causes addEvents(PartialHistory* history, const HistorySearch& search) const {
+    while (!history->eventsToAdd.empty()) {
+      const EventID event = history->eventsToAdd.back().first;
+      const Causes eventCauses = history->eventsToAdd.back().second;
+      history->eventsToAdd.pop_back();
+      if (std::find(history->events.begin(), history->events.end(), event) != history->events.end()) continue;
+      const Causes contradiction = contradictionCauses(event, *history, search);
+      if (contradiction) return contradiction | eventCauses;
+      history->events.push_back(event);
+      history->eventCauses.push_back(eventCauses);
+
+      for (auto& token : history->tokensNeedingCreators) {
+        const auto creatorsBegin = history->possibleCreators.begin() + token.creatorsBegin;
+        const auto creatorsEnd = history->possibleCreators.begin() + token.creatorsEnd;
+        if (std::find(creatorsBegin, creatorsEnd, event) != creatorsEnd) {
           // The creators of a token are alternatives.
-          creators = {event};
+          *creatorsBegin = event;
+          token.creatorsEnd = token.creatorsBegin + 1;
           continue;
         }
-        const size_t creatorsCount = creators.size();
-        creators.erase(
-            std::remove_if(creators.begin(),
-                           creators.end(),
-                           [this, &event](const EventID& creator) { return areShownAlternatives(creator, event); }),
-            creators.end());
-        if (creators.empty()) return false;
-        if (creators.size() == 1 && creatorsCount > 1) eventsToAdd->push_back(creators.front());
+        const auto newCreatorsEnd = std::remove_if(creatorsBegin, creatorsEnd, [this, &event](const EventID& creator) {
+          return areShownAlternatives(creator, event);
+        });
+        if (newCreatorsEnd == creatorsEnd) continue;
+        token.creatorsEnd = newCreatorsEnd - history->possibleCreators.begin();
+        token.causes |= eventCauses;
+        if (newCreatorsEnd == creatorsBegin) return token.causes;
+        if (newCreatorsEnd == creatorsBegin + 1) history->eventsToAdd.push_back({*creatorsBegin, token.causes});
       }
 
       for (const auto& token : tokensNeedingCreators_[event]) {
-        if (!addTokenNeedingCreator(token, history, eventsToAdd)) return false;
+        const Causes tokenContradiction = addTokenNeedingCreator(token, eventCauses, history, search);
+        if (tokenContradiction) return tokenContradiction;
       }
     }
-    return true;
+    return 0;
   }
 
-  // Whether the event is not known to contradict the history: it is not shown to be an alternative of its events,
-  // and is not shown to never be in a history after which its tokens exist.
-  bool canAddEvent(const EventID event, const PartialHistory& history) const {
-    return std::none_of(
-               history.events.begin(),
-               history.events.end(),
-               [this, &event](const EventID& historyEvent) { return areShownAlternatives(event, historyEvent); }) &&
-           std::none_of(history.existingTokens.begin(),
-                        history.existingTokens.end(),
-                        [this, &event](const TokenID& token) { return isShownNeverBefore(event, token); });
+  // The causes of something in the history that the event is known to contradict, 0 if there is nothing: the event is
+  // found to be impossible, or it is shown to be an alternative of an event, or to never be in a history after which
+  // a token exists. If there are several, the causes that are the earliest, so that more histories have them (see
+  // addImpossibleEvent).
+  Causes contradictionCauses(const EventID event, const PartialHistory& history, const HistorySearch& search) const {
+    Causes result = 0;
+    for (const auto& impossibleEventAndCauses : history.impossibleEvents) {
+      if (impossibleEventAndCauses.first == event && (!result || impossibleEventAndCauses.second < result)) {
+        result = impossibleEventAndCauses.second;
+      }
+    }
+    for (size_t index = 0; index < history.events.size(); ++index) {
+      const Causes causes = history.eventCauses[index];
+      if ((!result || causes < result) && areShownAlternatives(event, history.events[index])) result = causes;
+    }
+    if (!result || search.existingTokensCauses < result) {
+      const auto& tokens = search.existingTokens;
+      if (std::any_of(tokens.begin(), tokens.end(), [this, &event](const TokenID& token) {
+            return isShownNeverBefore(event, token);
+          })) {
+        result = search.existingTokensCauses;
+      }
+    }
+    return result;
   }
 
-  // If the token has several creators, the history should have one of them. False if none is possible.
-  bool addTokenNeedingCreator(const TokenID token, PartialHistory* history, std::vector<EventID>* eventsToAdd) const {
+  // If the token has several creators, the history should have one of them because of the causes. Returns the causes
+  // because of which none is possible, 0 if some are.
+  Causes addTokenNeedingCreator(const TokenID token,
+                                Causes causes,
+                                PartialHistory* history,
+                                const HistorySearch& search) const {
     const auto creatorsIterator = alternativeCreators_.find(token);
-    if (creatorsIterator == alternativeCreators_.end() || history->possibleCreators.count(token)) return true;
-    std::vector<EventID> possibleCreators;
+    if (creatorsIterator == alternativeCreators_.end()) return 0;
+    const auto& knownTokens = history->tokensNeedingCreators;
+    if (std::any_of(knownTokens.begin(), knownTokens.end(), [&token](const TokenNeedingCreator& knownToken) {
+          return knownToken.token == token;
+        })) {
+      return 0;
+    }
+
+    const size_t creatorsBegin = history->possibleCreators.size();
     for (const auto& creator : creatorsIterator->second) {
       if (std::find(history->events.begin(), history->events.end(), creator) != history->events.end()) {
         // The creators of a token are alternatives.
-        possibleCreators = {creator};
+        history->possibleCreators.resize(creatorsBegin);
+        history->possibleCreators.push_back(creator);
         break;
       }
-      if (canAddEvent(creator, *history)) possibleCreators.push_back(creator);
-    }
-    if (possibleCreators.empty()) return false;
-    if (possibleCreators.size() == 1) eventsToAdd->push_back(possibleCreators.front());
-    history->possibleCreators.insert({token, std::move(possibleCreators)});
-    return true;
-  }
-
-  // Whether creators can be chosen for all tokens of the history that need one. The creators of one token are never
-  // in one history, so no token is created twice, and the chosen events cannot depend on each other in a loop,
-  // because a token only gets a creator that is not in any history with its other creators.
-  bool canChooseCreators(const PartialHistory& history) const {
-    // The token with the fewest possible creators is chosen first, so that a contradiction is found before the
-    // creators that have nothing to do with it are tried.
-    const std::vector<EventID>* fewestCreators = nullptr;
-    TokenID tokenToChoose = -1;
-    for (const auto& tokenAndCreators : history.possibleCreators) {
-      const auto& creators = tokenAndCreators.second;
-      if (creators.size() > 1 && (!fewestCreators || creators.size() < fewestCreators->size())) {
-        fewestCreators = &creators;
-        tokenToChoose = tokenAndCreators.first;
+      const Causes contradiction = contradictionCauses(creator, *history, search);
+      if (contradiction) {
+        causes |= contradiction;
+      } else {
+        history->possibleCreators.push_back(creator);
       }
     }
-    // Every token has its only possible creator in the history, and no event of the history contradicts another one.
-    if (!fewestCreators) return true;
+    const size_t creatorsEnd = history->possibleCreators.size();
+    if (creatorsEnd == creatorsBegin) return causes;
+    if (creatorsEnd == creatorsBegin + 1)
+      history->eventsToAdd.push_back({history->possibleCreators[creatorsBegin], causes});
+    history->tokensNeedingCreators.push_back({token, creatorsBegin, creatorsEnd, causes});
+    return 0;
+  }
 
-    for (const auto& creator : *fewestCreators) {
-      PartialHistory historyWithCreator = history;
-      historyWithCreator.possibleCreators[tokenToChoose] = {creator};
-      std::vector<EventID> eventsToAdd = {creator};
-      if (addEvents(&eventsToAdd, &historyWithCreator) && canChooseCreators(historyWithCreator)) return true;
+  // Chooses creators for all tokens of the history that need one. Returns 0 if that is possible, and otherwise the
+  // causes because of which it is not. The creators of one token are never in one history, so no token is created
+  // twice, and the chosen events cannot depend on each other in a loop, because a token only gets a creator that is
+  // not in any history with its other creators.
+  Causes chooseCreators(PartialHistory* history, HistorySearch* search) const {
+    while (true) {
+      if (history->contradiction) return history->contradiction;
+      const Causes addingContradiction = addEvents(history, *search);
+      if (addingContradiction) return addingContradiction;
+
+      // The token with the fewest possible creators is chosen first, so that a contradiction is found before the
+      // creators that have nothing to do with it are tried.
+      const TokenNeedingCreator* tokenToChoose = nullptr;
+      size_t fewestCreatorsCount = 0;
+      for (const auto& token : history->tokensNeedingCreators) {
+        const size_t creatorsCount = token.creatorsEnd - token.creatorsBegin;
+        if (creatorsCount > 1 && (!tokenToChoose || creatorsCount < fewestCreatorsCount)) {
+          tokenToChoose = &token;
+          fewestCreatorsCount = creatorsCount;
+        }
+      }
+      // Every token has its only possible creator in the history, and no event of the history contradicts another.
+      if (!tokenToChoose) return 0;
+
+      const EventID creator = history->possibleCreators[tokenToChoose->creatorsBegin];
+      PartialHistory historyWithCreator = *history;
+      auto& token = historyWithCreator.tokensNeedingCreators[tokenToChoose - history->tokensNeedingCreators.data()];
+      token.creatorsEnd = token.creatorsBegin + 1;
+      // The causes that share the last bit cannot be told apart.
+      const bool hasOwnCause = search->causes.size() <= lastCauseIndex_;
+      const Causes creatorCause = addCause(creator, search);
+      historyWithCreator.eventsToAdd.push_back({creator, creatorCause});
+      search->histories.push_back(&historyWithCreator);
+      const Causes contradiction = chooseCreators(&historyWithCreator, search);
+      if (contradiction) learnAlternatives(contradiction, *search);
+      search->histories.pop_back();
+      search->causes.pop_back();
+      if (!contradiction) return 0;
+      // The other creators would have the same contradiction, and so would other choices for the tokens chosen
+      // between its causes and this one.
+      if (!(contradiction & creatorCause)) return contradiction;
+      addImpossibleEvent(creator, hasOwnCause ? contradiction & ~creatorCause : contradiction, search);
     }
-    return false;
+  }
+
+  // The event is never in a history with the causes. It is not tried again in the histories of the search that have
+  // them, which are the ones from the last chosen creator of the causes on.
+  void addImpossibleEvent(const EventID event, const Causes causes, HistorySearch* search) const {
+    size_t firstHistoryIndex = search->histories.size() - 1;
+    if (!(causes >> lastCauseIndex_)) {
+      size_t lastCauseIndex = 0;
+      while (causes >> (lastCauseIndex + 1)) ++lastCauseIndex;
+      firstHistoryIndex =
+          lastCauseIndex < search->initialCausesCount ? 0 : lastCauseIndex - search->initialCausesCount + 1;
+    }
+    for (size_t historyIndex = firstHistoryIndex; historyIndex < search->histories.size(); ++historyIndex) {
+      PartialHistory* history = search->histories[historyIndex];
+      history->impossibleEvents.push_back({event, causes});
+      for (auto& token : history->tokensNeedingCreators) {
+        const auto creatorsBegin = history->possibleCreators.begin() + token.creatorsBegin;
+        const auto creatorsEnd = history->possibleCreators.begin() + token.creatorsEnd;
+        const auto newCreatorsEnd = std::remove(creatorsBegin, creatorsEnd, event);
+        if (newCreatorsEnd == creatorsEnd) continue;
+        token.creatorsEnd = newCreatorsEnd - history->possibleCreators.begin();
+        token.causes |= causes;
+        if (newCreatorsEnd == creatorsBegin && (!history->contradiction || token.causes < history->contradiction)) {
+          history->contradiction = token.causes;
+        }
+        if (newCreatorsEnd == creatorsBegin + 1) history->eventsToAdd.push_back({*creatorsBegin, token.causes});
+      }
+    }
   }
 
   // append prerequisites of the most recently added event to destroyerChoices_
@@ -642,7 +792,7 @@ class TokenEventGraph::Implementation {
       // the input token itself needs to be destroyed by `lastEvent`.
       newDestroyerChoices[inputToken] = events_.size() - 1;
       if (alternativeCreators_.count(inputToken)) {
-        // Which choices the token requires depends on its creator, see canChooseCreators.
+        // Which choices the token requires depends on its creator, see chooseCreators.
         hasAlternativeHistories = true;
         newTokensNeedingCreators.push_back(inputToken);
         continue;

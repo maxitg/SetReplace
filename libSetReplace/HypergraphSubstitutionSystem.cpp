@@ -615,6 +615,25 @@ class HypergraphSubstitutionSystem::Implementation {
       if (atomAndName.first != atomAndName.second && names->count(atomAndName.second)) return false;
     }
 
+    // What is known without asking about events, which can take a search.
+    for (const auto& atomAndName : *names) {
+      const auto& atom = atomAndName.first;
+      const auto& name = atomAndName.second;
+      if (atom == name) continue;
+      const auto nameCreatorsIterator = atomsToCreatorEvents_.find(name);
+      if (nameCreatorsIterator == atomsToCreatorEvents_.end()) return false;
+      if (atom < 0) continue;
+      const auto atomCreatorsIterator = atomsToCreatorEvents_.find(atom);
+      if (atomCreatorsIterator == atomsToCreatorEvents_.end()) return false;
+      const auto& atomCreators = atomCreatorsIterator->second;
+      const auto& nameCreators = nameCreatorsIterator->second;
+      // The new event is in one history with itself.
+      if (std::find(atomCreators.begin(), atomCreators.end(), newEvent) != atomCreators.end() ||
+          std::find(nameCreators.begin(), nameCreators.end(), newEvent) != nameCreators.end()) {
+        return false;
+      }
+    }
+
     const auto isAlternative = [this, &newEvent, isAlternativeEvent](const EventID event) {
       // The new event is a creator of the atoms that it already gave to its other outputs.
       if (event == newEvent) return false;
@@ -634,23 +653,13 @@ class HypergraphSubstitutionSystem::Implementation {
       const auto& atom = atomAndName.first;
       const auto& name = atomAndName.second;
       if (atom == name) continue;
-      const auto nameCreatorsIterator = atomsToCreatorEvents_.find(name);
-      if (nameCreatorsIterator == atomsToCreatorEvents_.end()) return false;
+      const auto& nameCreators = atomsToCreatorEvents_.at(name);
       if (atom < 0) {
-        for (const auto& nameCreator : nameCreatorsIterator->second) {
+        for (const auto& nameCreator : nameCreators) {
           if (!isAlternative(nameCreator)) return false;
         }
       } else {
-        const auto atomCreatorsIterator = atomsToCreatorEvents_.find(atom);
-        if (atomCreatorsIterator == atomsToCreatorEvents_.end()) return false;
-        const auto& atomCreators = atomCreatorsIterator->second;
-        const auto& nameCreators = nameCreatorsIterator->second;
-        // The new event is in one history with itself, which is known without asking about the other creators.
-        if (std::find(atomCreators.begin(), atomCreators.end(), newEvent) != atomCreators.end() ||
-            std::find(nameCreators.begin(), nameCreators.end(), newEvent) != nameCreators.end()) {
-          return false;
-        }
-        for (const auto& atomCreator : atomCreators) {
+        for (const auto& atomCreator : atomsToCreatorEvents_.at(atom)) {
           for (const auto& nameCreator : nameCreators) {
             if (causalGraph_.canHappenTogether({atomCreator, nameCreator}, {})) return false;
           }
