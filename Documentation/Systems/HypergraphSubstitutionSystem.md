@@ -81,7 +81,7 @@ Out[] = <|"Expressions" -> {{1, 2}, {1, 3, 3}, {3, 2, 2}, {1, 3, 3, 3}, {3, 2, 2
 ```
 
 After 8 generations this multihistory has 91 hyperedges instead of 681. Finding out whether hyperedges with several
-creators can be matched together requires a search, so for rules with several inputs the evaluation can take longer
-than without deduplication even if the multihistory is much smaller.
+creators can be matched together, and whether events can never happen in the same history, sometimes requires a search,
+so the evaluation can take longer than without deduplication if few hyperedges are shared.
 
 Events are instantiated generation by generation with either setting, and `MaxDestroyerEvents` cannot be used.

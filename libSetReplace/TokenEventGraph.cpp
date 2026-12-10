@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <limits>
 #include <memory>
+#include <mutex>
 #include <shared_mutex>
 #include <unordered_map>
 #include <unordered_set>
@@ -38,16 +39,17 @@ class TokenEventGraph::Implementation {
   // are not in destroyerChoices_ of the event, because they depend on which creator is chosen.
   std::vector<bool> hasAlternativeHistories_;
 
-  // A history that is being searched for: the destroyers chosen so far, the tokens that should exist after it, the
-  // creators chosen for the tokens with several, and all such tokens that need a creator (with and without one).
-  // The destroyers and the creators are also listed in the order they were chosen, to undo choices.
+  // The tokens in destroyerChoices_ of the events that have several creators: a history with the event has one of
+  // the creators of each of them. Addressed by event IDs.
+  std::vector<std::vector<TokenID>> tokensNeedingCreators_;
+
+  // A history that is being searched for: the events that should be in it, the tokens that should exist after it,
+  // and the creators that are still possible for the tokens with several creators that the history destroys or that
+  // should exist. A token with one possible creator has that creator in the history.
   struct PartialHistory {
-    std::unordered_map<TokenID, EventID> destroyers;
-    std::unordered_set<TokenID> existingTokens;
-    std::unordered_map<TokenID, EventID> creators;
-    std::vector<TokenID> tokensNeedingCreators;
-    std::vector<TokenID> destroyedTokens;
-    std::vector<TokenID> tokensWithCreators;
+    std::vector<EventID> events;
+    std::vector<TokenID> existingTokens;
+    std::unordered_map<TokenID, std::vector<EventID>> possibleCreators;
   };
 
   struct TokenPairHash {
@@ -63,6 +65,35 @@ class TokenEventGraph::Implementation {
 
   // The matcher asks for separations from several threads.
   mutable std::shared_mutex tokensExistTogetherCacheMutex_;
+
+  // What is known about whether two events are alternatives, that is, are never in one history. NotShown is the
+  // answer of the rules of areShownAlternatives, which do not find all alternatives.
+  enum class AlternativesKnowledge : uint64_t { Unknown = 0, NotShown = 1, Alternatives = 2, NotAlternatives = 3 };
+
+  // AlternativesKnowledge of the pairs of an event with the events before it: by event while few pairs are known,
+  // and two bits for each event once that takes less memory.
+  struct AlternativesKnowledgeRow {
+    std::unordered_map<EventID, AlternativesKnowledge> few;
+    std::vector<uint64_t> all;
+  };
+
+  // AlternativesKnowledge of the event pairs, in the row of the event with the larger ID. The creators of the inputs
+  // of an event never change, so the histories with the event do not either, and what is known stays true.
+  mutable std::vector<AlternativesKnowledgeRow> alternativesKnowledge_;
+
+  // Whether events are shown to never be in a history after which a token exists, by tokens: two bits for each event,
+  // 1 if it is not shown and 2 if it is. That only depends on the creators of the token, so it is forgotten if the
+  // token gets another one. Everything is forgotten if this takes more than maxNeverAfterKnowledgeSize_ numbers.
+  mutable std::unordered_map<TokenID, std::vector<uint64_t>> neverAfterKnowledge_;
+  mutable size_t neverAfterKnowledgeSize_ = 0;
+  static constexpr size_t maxNeverAfterKnowledgeSize_ = 1 << 23;
+
+  // For alternativesKnowledge_ and neverAfterKnowledge_, see tokensExistTogetherCacheMutex_.
+  mutable std::mutex alternativesMutex_;
+
+  // The rules that show alternatives follow the events back to the initial one. Histories longer than this are left
+  // to the search, so that the stack of a matcher thread is not exhausted.
+  static constexpr int maxAlternativesRulesDepth_ = 512;
 
  public:
   explicit Implementation(const int initialTokenCount, const SeparationTrackingMethod separationTrackingMethod)
@@ -93,15 +124,14 @@ class TokenEventGraph::Implementation {
     // is addressed by event IDs.
     if (separationTrackingMethod_ == SeparationTrackingMethod::DestroyerChoices && isSpacelikeEvolution_) {
       destroyerChoices_.emplace_back();
+      tokensNeedingCreators_.emplace_back();
       hasAlternativeHistories_.push_back(false);
     }
   }
 
-  std::vector<TokenID> addEventWithAlternativeOutputs(const RuleID ruleID,
-                                                      const std::vector<TokenID>& inputTokens,
-                                                      const std::vector<TokenID>& outputTokens) {
-    incrementDestroyerEventsCount(inputTokens);
-    const EventID eventID = static_cast<EventID>(events_.size());
+  std::vector<TokenID> setLastEventAlternativeOutputs(const std::vector<TokenID>& outputTokens) {
+    const Event event = events_.back();
+    const EventID eventID = static_cast<EventID>(events_.size() - 1);
     std::vector<TokenID> allOutputTokens = outputTokens;
     for (auto& token : allOutputTokens) {
       if (token < 0) {
@@ -110,12 +140,16 @@ class TokenEventGraph::Implementation {
         auto& creators = alternativeCreators_[token];
         if (creators.empty()) creators.push_back(tokenIDsToCreatorEvents_[token]);
         creators.push_back(eventID);
+        const auto knowledgeIterator = neverAfterKnowledge_.find(token);
+        if (knowledgeIterator != neverAfterKnowledge_.end()) {
+          neverAfterKnowledgeSize_ -= knowledgeIterator->second.size();
+          neverAfterKnowledge_.erase(knowledgeIterator);
+        }
       }
     }
-    const Generation generation = newEventGeneration(inputTokens);
-    events_.push_back({ruleID, inputTokens, allOutputTokens, generation});
-    largestGeneration_ = std::max(largestGeneration_, generation);
-    if (separationTrackingMethod_ == SeparationTrackingMethod::DestroyerChoices) addLastEventDestroyerChoices();
+    // The members of Event are constant.
+    events_.pop_back();
+    events_.push_back({event.rule, event.inputTokens, allOutputTokens, event.generation});
     return allOutputTokens;
   }
 
@@ -125,14 +159,29 @@ class TokenEventGraph::Implementation {
 
   bool canHappenTogether(const std::vector<EventID>& events, const std::vector<TokenID>& tokens) const {
     if (!isSpacelikeEvolution_ || separationTrackingMethod_ == SeparationTrackingMethod::None) return false;
-    PartialHistory history;
-    for (const auto& token : tokens) {
-      if (!addExistingToken(token, &history)) return false;
+
+    // The search is fast if there is nothing to choose.
+    const bool hasChoices =
+        !hasUniqueHistory(tokens) || std::any_of(events.begin(), events.end(), [this](const EventID& event) {
+          return hasAlternativeHistories_[event];
+        });
+    if (!hasChoices) return isInUniqueHistory(events, tokens);
+
+    // The rules and the search both use what is known about alternatives.
+    std::lock_guard<std::mutex> lock(alternativesMutex_);
+    // The search is slowest if there is no such history, which the rules usually show without it.
+    if (areShownNeverTogether(events, tokens)) return false;
+    const bool isEventPair = events.size() == 2 && tokens.empty() && events.front() != events.back();
+    if (isEventPair && alternativesKnowledge(events.front(), events.back()) == AlternativesKnowledge::NotAlternatives) {
+      return true;
     }
-    for (const auto& event : events) {
-      if (!addEvent(event, &history)) return false;
+    const bool result = isInSomeHistory(events, tokens);
+    if (isEventPair) {
+      setAlternativesKnowledge(events.front(),
+                               events.back(),
+                               result ? AlternativesKnowledge::NotAlternatives : AlternativesKnowledge::Alternatives);
     }
-    return canChooseCreators(&history);
+    return result;
   }
 
   std::vector<EventID> creatorEvents(const TokenID token) const {
@@ -296,119 +345,285 @@ class TokenEventGraph::Implementation {
     return result;
   }
 
-  // The event should be in the history: the destroyers its choices require are chosen. False if that contradicts the
-  // history, which is then left with a part of the choices.
-  bool addEvent(const EventID event, PartialHistory* history) const {
-    for (const auto& tokenAndChosenEvent : destroyerChoices_.at(event)) {
-      const auto& token = tokenAndChosenEvent.first;
-      if (history->existingTokens.count(token)) return false;
-      const auto insertion = history->destroyers.insert(tokenAndChosenEvent);
-      if (!insertion.second) {
-        if (insertion.first->second != tokenAndChosenEvent.second) return false;
-      } else {
-        history->destroyedTokens.push_back(token);
-        if (alternativeCreators_.count(token)) history->tokensNeedingCreators.push_back(token);
-      }
-    }
-    return true;
+  // Whether predicate is true for all creators of the token.
+  template <typename Predicate>
+  bool allCreators(const TokenID token, const Predicate& predicate) const {
+    const auto creatorsIterator = alternativeCreators_.find(token);
+    if (creatorsIterator == alternativeCreators_.end()) return predicate(tokenIDsToCreatorEvents_[token]);
+    return std::all_of(creatorsIterator->second.begin(), creatorsIterator->second.end(), predicate);
   }
 
-  // Whether addEvent would be true.
-  bool canAddEvent(const EventID event, const PartialHistory& history) const {
-    for (const auto& tokenAndChosenEvent : destroyerChoices_.at(event)) {
-      if (history.existingTokens.count(tokenAndChosenEvent.first)) return false;
-      const auto destroyerIterator = history.destroyers.find(tokenAndChosenEvent.first);
-      if (destroyerIterator != history.destroyers.end() && destroyerIterator->second != tokenAndChosenEvent.second) {
-        return false;
-      }
+  AlternativesKnowledge alternativesKnowledge(const EventID first, const EventID second) const {
+    const auto events = std::minmax(first, second);
+    if (static_cast<size_t>(events.second) >= alternativesKnowledge_.size()) return AlternativesKnowledge::Unknown;
+    const auto& row = alternativesKnowledge_[events.second];
+    if (!row.all.empty()) {
+      return static_cast<AlternativesKnowledge>((row.all[events.first / 32] >> (2 * (events.first % 32))) & 3);
     }
-    return true;
+    const auto knowledgeIterator = row.few.find(events.first);
+    return knowledgeIterator != row.few.end() ? knowledgeIterator->second : AlternativesKnowledge::Unknown;
   }
 
-  // Whether the history already has the event: its inputs are destroyed by it.
-  bool isEventInHistory(const EventID event, const PartialHistory& history) const {
-    const auto& inputs = events_[event].inputTokens;
+  void setAlternativesKnowledge(const EventID first,
+                                const EventID second,
+                                const AlternativesKnowledge knowledge) const {
+    const auto events = std::minmax(first, second);
+    if (static_cast<size_t>(events.second) >= alternativesKnowledge_.size()) {
+      alternativesKnowledge_.resize(events_.size());
+    }
+    auto& row = alternativesKnowledge_[events.second];
+    const auto setBits = [&row](const EventID event, const AlternativesKnowledge eventKnowledge) {
+      auto& bits = row.all[event / 32];
+      const int shift = 2 * (event % 32);
+      bits = (bits & ~(static_cast<uint64_t>(3) << shift)) | (static_cast<uint64_t>(eventKnowledge) << shift);
+    };
+    if (!row.all.empty()) {
+      setBits(events.first, knowledge);
+      return;
+    }
+    row.few[events.first] = knowledge;
+    // An entry by event takes about as much memory as the bits of 256 events.
+    if (row.few.size() > static_cast<size_t>(events.second) / 256 + 8) {
+      row.all.resize(events.second / 32 + 1, 0);
+      for (const auto& eventAndKnowledge : row.few) {
+        setBits(eventAndKnowledge.first, eventAndKnowledge.second);
+      }
+      row.few = {};
+    }
+  }
+
+  // Whether the two events require different destroyers for some token, so they are alternatives. If the choices of
+  // both events are complete (they have no alternative histories), there are no other alternatives.
+  bool haveDifferentDestroyerChoices(const EventID first, const EventID second) const {
+    const auto* fewerChoices = &destroyerChoices_[first];
+    const auto* moreChoices = &destroyerChoices_[second];
+    if (fewerChoices->size() > moreChoices->size()) std::swap(fewerChoices, moreChoices);
+    for (const auto& tokenAndChosenEvent : *fewerChoices) {
+      const auto otherChoiceIterator = moreChoices->find(tokenAndChosenEvent.first);
+      if (otherChoiceIterator != moreChoices->end() && otherChoiceIterator->second != tokenAndChosenEvent.second) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Whether the events are alternatives because they require different destroyers for some token, or because every
+  // creator of some input of one of them is such an alternative of the other one: a history with an event has a
+  // creator of each of its inputs. This takes no search, but it does not find the alternatives for which the creators
+  // of several tokens have to be chosen together.
+  bool areShownAlternatives(const EventID first, const EventID second, const int depth = 0) const {
     // The initial event is in every history.
-    if (inputs.empty()) return true;
-    const auto destroyerIterator = history.destroyers.find(inputs.front());
-    return destroyerIterator != history.destroyers.end() && destroyerIterator->second == event;
-  }
+    if (first == second || first == 0 || second == 0) return false;
+    const auto known = alternativesKnowledge(first, second);
+    if (known != AlternativesKnowledge::Unknown) return known == AlternativesKnowledge::Alternatives;
 
-  bool addCreator(const TokenID token, const EventID creator, PartialHistory* history) const {
-    history->creators[token] = creator;
-    history->tokensWithCreators.push_back(token);
-    return addEvent(creator, history);
-  }
-
-  // The token should exist after the history. False if that contradicts the history.
-  bool addExistingToken(const TokenID token, PartialHistory* history) const {
-    if (history->destroyers.count(token)) return false;
-    if (!history->existingTokens.insert(token).second) return true;
-    if (alternativeCreators_.count(token)) {
-      history->tokensNeedingCreators.push_back(token);
-      return true;
+    bool result = haveDifferentDestroyerChoices(first, second);
+    if (!result) {
+      // What is not known is not saved, because it is not what the rules would say.
+      if (depth >= maxAlternativesRulesDepth_) return false;
+      // The choices of an event without alternative histories already have the choices of the creators of its inputs.
+      result = (hasAlternativeHistories_[first] && isSomeInputShownNeverMadeWith(first, second, depth + 1)) ||
+               (hasAlternativeHistories_[second] && isSomeInputShownNeverMadeWith(second, first, depth + 1));
     }
-    return addEvent(tokenIDsToCreatorEvents_.at(token), history);
+    setAlternativesKnowledge(
+        first, second, result ? AlternativesKnowledge::Alternatives : AlternativesKnowledge::NotShown);
+    return result;
+  }
+
+  bool isSomeInputShownNeverMadeWith(const EventID event, const EventID otherEvent, const int depth) const {
+    const auto& inputs = events_[event].inputTokens;
+    return std::any_of(inputs.begin(), inputs.end(), [this, &otherEvent, &depth](const TokenID& input) {
+      return allCreators(input, [this, &otherEvent, &depth](const EventID& creator) {
+        return areShownAlternatives(creator, otherEvent, depth);
+      });
+    });
+  }
+
+  // Whether the event is shown to never be in a history after which the token exists: such a history would have an
+  // event with the token as an input after it, so the rules are the ones of areShownAlternatives.
+  bool isShownNeverBefore(const EventID event, const TokenID token, const int depth = 0) const {
+    if (event == 0) return false;
+    const size_t index = static_cast<size_t>(event) / 32;
+    const int shift = 2 * (event % 32);
+    {
+      const auto knowledgeIterator = neverAfterKnowledge_.find(token);
+      if (knowledgeIterator != neverAfterKnowledge_.end() && index < knowledgeIterator->second.size()) {
+        const uint64_t known = (knowledgeIterator->second[index] >> shift) & 3;
+        if (known) return known == 2;
+      }
+    }
+
+    // Every history with the event destroys the token, or none of them has a creator of the token.
+    bool result = destroyerChoices_[event].count(token) || allCreators(token, [this, &event](const EventID& creator) {
+                    return areShownAlternatives(creator, event);
+                  });
+    if (!result && hasAlternativeHistories_[event]) {
+      if (depth >= maxAlternativesRulesDepth_) return false;
+      const auto& inputs = events_[event].inputTokens;
+      result = std::any_of(inputs.begin(), inputs.end(), [this, &token, &depth](const TokenID& input) {
+        return allCreators(input, [this, &token, &depth](const EventID& creator) {
+          return isShownNeverBefore(creator, token, depth + 1);
+        });
+      });
+    }
+
+    if (neverAfterKnowledgeSize_ > maxNeverAfterKnowledgeSize_) {
+      neverAfterKnowledge_.clear();
+      neverAfterKnowledgeSize_ = 0;
+    }
+    auto& knowledge = neverAfterKnowledge_[token];
+    if (index >= knowledge.size()) {
+      neverAfterKnowledgeSize_ += events_.size() / 32 + 1 - knowledge.size();
+      knowledge.resize(events_.size() / 32 + 1, 0);
+    }
+    knowledge[index] |= static_cast<uint64_t>(result ? 2 : 1) << shift;
+    return result;
+  }
+
+  // Whether the rules of areShownAlternatives show that no history has the events and the tokens after it.
+  bool areShownNeverTogether(const std::vector<EventID>& events, const std::vector<TokenID>& tokens) const {
+    for (size_t first = 0; first < events.size(); ++first) {
+      for (size_t second = first + 1; second < events.size(); ++second) {
+        if (areShownAlternatives(events[first], events[second])) return true;
+      }
+    }
+    for (size_t first = 0; first < tokens.size(); ++first) {
+      for (const auto& event : events) {
+        if (isShownNeverBefore(event, tokens[first])) return true;
+      }
+      // A token never exists with another one if none of its creators is in a history after which the other one does.
+      for (size_t second = 0; second < tokens.size(); ++second) {
+        if (first != second && allCreators(tokens[first], [this, &tokens, &second](const EventID& creator) {
+              return isShownNeverBefore(creator, tokens[second]);
+            })) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  // Whether the events and the creators of the tokens are in one history after which the tokens exist, if each of
+  // them has one smallest history. Unlike isInSomeHistory, does not use what is known about alternatives.
+  bool isInUniqueHistory(const std::vector<EventID>& events, const std::vector<TokenID>& tokens) const {
+    std::vector<EventID> allEvents = events;
+    for (const auto& token : tokens) {
+      allEvents.push_back(tokenIDsToCreatorEvents_[token]);
+    }
+    for (size_t first = 0; first < allEvents.size(); ++first) {
+      for (const auto& token : tokens) {
+        if (destroyerChoices_[allEvents[first]].count(token)) return false;
+      }
+      for (size_t second = first + 1; second < allEvents.size(); ++second) {
+        if (haveDifferentDestroyerChoices(allEvents[first], allEvents[second])) return false;
+      }
+    }
+    return true;
+  }
+
+  // Searches for a history with the events after which the tokens exist.
+  bool isInSomeHistory(const std::vector<EventID>& events, const std::vector<TokenID>& tokens) const {
+    PartialHistory history;
+    history.existingTokens = tokens;
+    std::vector<EventID> eventsToAdd = events;
+    for (const auto& token : tokens) {
+      if (!alternativeCreators_.count(token)) eventsToAdd.push_back(tokenIDsToCreatorEvents_[token]);
+    }
+    if (!addEvents(&eventsToAdd, &history)) return false;
+    for (const auto& token : tokens) {
+      if (!addTokenNeedingCreator(token, &history, &eventsToAdd)) return false;
+    }
+    return addEvents(&eventsToAdd, &history) && canChooseCreators(history);
+  }
+
+  // The events should be in the history, with the events that become the only possible creators of tokens because of
+  // that. False if there is no such history. Uses eventsToAdd for the events that are not added yet.
+  bool addEvents(std::vector<EventID>* eventsToAdd, PartialHistory* history) const {
+    while (!eventsToAdd->empty()) {
+      const EventID event = eventsToAdd->back();
+      eventsToAdd->pop_back();
+      if (std::find(history->events.begin(), history->events.end(), event) != history->events.end()) continue;
+      if (!canAddEvent(event, *history)) return false;
+      history->events.push_back(event);
+
+      for (auto& tokenAndCreators : history->possibleCreators) {
+        auto& creators = tokenAndCreators.second;
+        if (std::find(creators.begin(), creators.end(), event) != creators.end()) {
+          // The creators of a token are alternatives.
+          creators = {event};
+          continue;
+        }
+        const size_t creatorsCount = creators.size();
+        creators.erase(
+            std::remove_if(creators.begin(),
+                           creators.end(),
+                           [this, &event](const EventID& creator) { return areShownAlternatives(creator, event); }),
+            creators.end());
+        if (creators.empty()) return false;
+        if (creators.size() == 1 && creatorsCount > 1) eventsToAdd->push_back(creators.front());
+      }
+
+      for (const auto& token : tokensNeedingCreators_[event]) {
+        if (!addTokenNeedingCreator(token, history, eventsToAdd)) return false;
+      }
+    }
+    return true;
+  }
+
+  // Whether the event is not known to contradict the history: it is not shown to be an alternative of its events,
+  // and is not shown to never be in a history after which its tokens exist.
+  bool canAddEvent(const EventID event, const PartialHistory& history) const {
+    return std::none_of(
+               history.events.begin(),
+               history.events.end(),
+               [this, &event](const EventID& historyEvent) { return areShownAlternatives(event, historyEvent); }) &&
+           std::none_of(history.existingTokens.begin(),
+                        history.existingTokens.end(),
+                        [this, &event](const TokenID& token) { return isShownNeverBefore(event, token); });
+  }
+
+  // If the token has several creators, the history should have one of them. False if none is possible.
+  bool addTokenNeedingCreator(const TokenID token, PartialHistory* history, std::vector<EventID>* eventsToAdd) const {
+    const auto creatorsIterator = alternativeCreators_.find(token);
+    if (creatorsIterator == alternativeCreators_.end() || history->possibleCreators.count(token)) return true;
+    std::vector<EventID> possibleCreators;
+    for (const auto& creator : creatorsIterator->second) {
+      if (std::find(history->events.begin(), history->events.end(), creator) != history->events.end()) {
+        // The creators of a token are alternatives.
+        possibleCreators = {creator};
+        break;
+      }
+      if (canAddEvent(creator, *history)) possibleCreators.push_back(creator);
+    }
+    if (possibleCreators.empty()) return false;
+    if (possibleCreators.size() == 1) eventsToAdd->push_back(possibleCreators.front());
+    history->possibleCreators.insert({token, std::move(possibleCreators)});
+    return true;
   }
 
   // Whether creators can be chosen for all tokens of the history that need one. The creators of one token are never
   // in one history, so no token is created twice, and the chosen events cannot depend on each other in a loop,
-  // because a token only gets a creator that is not in any history with its other creators. If false, the history is
-  // left with a part of the choices.
-  bool canChooseCreators(PartialHistory* history) const {
-    // The creators that are the only ones possible are chosen first, so that a contradiction is found before the
+  // because a token only gets a creator that is not in any history with its other creators.
+  bool canChooseCreators(const PartialHistory& history) const {
+    // The token with the fewest possible creators is chosen first, so that a contradiction is found before the
     // creators that have nothing to do with it are tried.
+    const std::vector<EventID>* fewestCreators = nullptr;
     TokenID tokenToChoose = -1;
-    bool isChanged = true;
-    while (isChanged) {
-      isChanged = false;
-      tokenToChoose = -1;
-      size_t fewestCreatorsCount = std::numeric_limits<size_t>::max();
-      for (size_t index = 0; index < history->tokensNeedingCreators.size(); ++index) {
-        const TokenID token = history->tokensNeedingCreators[index];
-        if (history->creators.count(token)) continue;
-        EventID possibleCreator = -1;
-        size_t possibleCreatorsCount = 0;
-        for (const auto& creator : alternativeCreators_.at(token)) {
-          if (isEventInHistory(creator, *history)) {
-            // The other creators are never in one history with it.
-            possibleCreator = creator;
-            possibleCreatorsCount = 1;
-            break;
-          }
-          if (canAddEvent(creator, *history)) {
-            possibleCreator = creator;
-            ++possibleCreatorsCount;
-          }
-        }
-        if (possibleCreatorsCount == 0) return false;
-        if (possibleCreatorsCount == 1) {
-          if (!addCreator(token, possibleCreator, history)) return false;
-          isChanged = true;
-        } else if (possibleCreatorsCount < fewestCreatorsCount) {
-          fewestCreatorsCount = possibleCreatorsCount;
-          tokenToChoose = token;
-        }
+    for (const auto& tokenAndCreators : history.possibleCreators) {
+      const auto& creators = tokenAndCreators.second;
+      if (creators.size() > 1 && (!fewestCreators || creators.size() < fewestCreators->size())) {
+        fewestCreators = &creators;
+        tokenToChoose = tokenAndCreators.first;
       }
     }
-    if (tokenToChoose == -1) return true;
+    // Every token has its only possible creator in the history, and no event of the history contradicts another one.
+    if (!fewestCreators) return true;
 
-    const size_t destroyedTokensCount = history->destroyedTokens.size();
-    const size_t tokensWithCreatorsCount = history->tokensWithCreators.size();
-    const size_t tokensNeedingCreatorsCount = history->tokensNeedingCreators.size();
-    for (const auto& creator : alternativeCreators_.at(tokenToChoose)) {
-      if (!canAddEvent(creator, *history)) continue;
-      if (addCreator(tokenToChoose, creator, history) && canChooseCreators(history)) return true;
-      // Undo the choices made for this creator.
-      for (size_t index = destroyedTokensCount; index < history->destroyedTokens.size(); ++index) {
-        history->destroyers.erase(history->destroyedTokens[index]);
-      }
-      history->destroyedTokens.resize(destroyedTokensCount);
-      for (size_t index = tokensWithCreatorsCount; index < history->tokensWithCreators.size(); ++index) {
-        history->creators.erase(history->tokensWithCreators[index]);
-      }
-      history->tokensWithCreators.resize(tokensWithCreatorsCount);
-      history->tokensNeedingCreators.resize(tokensNeedingCreatorsCount);
+    for (const auto& creator : *fewestCreators) {
+      PartialHistory historyWithCreator = history;
+      historyWithCreator.possibleCreators[tokenToChoose] = {creator};
+      std::vector<EventID> eventsToAdd = {creator};
+      if (addEvents(&eventsToAdd, &historyWithCreator) && canChooseCreators(historyWithCreator)) return true;
     }
     return false;
   }
@@ -418,6 +633,7 @@ class TokenEventGraph::Implementation {
     if (!isSpacelikeEvolution_) return;  // only spacelike evolutions are supported at the moment
     const auto& lastEvent = events_.back();
     std::unordered_map<TokenID, EventID> newDestroyerChoices;
+    std::vector<TokenID> newTokensNeedingCreators;
     bool hasAlternativeHistories = false;
 
     // For lastEvent to exist, its direct prerequisites have to exist as well. So, merge the destroyer choices from
@@ -428,10 +644,13 @@ class TokenEventGraph::Implementation {
       if (alternativeCreators_.count(inputToken)) {
         // Which choices the token requires depends on its creator, see canChooseCreators.
         hasAlternativeHistories = true;
+        newTokensNeedingCreators.push_back(inputToken);
         continue;
       }
       const auto& inputEvent = tokenIDsToCreatorEvents_.at(inputToken);
       if (hasAlternativeHistories_.at(inputEvent)) hasAlternativeHistories = true;
+      const auto& inputEventTokens = tokensNeedingCreators_.at(inputEvent);
+      newTokensNeedingCreators.insert(newTokensNeedingCreators.end(), inputEventTokens.begin(), inputEventTokens.end());
       for (const auto& inputEventTokenAndChosenEvent : destroyerChoices_.at(inputEvent)) {
         const auto& token = inputEventTokenAndChosenEvent.first;
         const auto& chosenEvent = inputEventTokenAndChosenEvent.second;
@@ -439,13 +658,19 @@ class TokenEventGraph::Implementation {
           // the prerequisite events for the `lastEvent` have inconsistent requirements. The lastEvent is not spacelike.
           isSpacelikeEvolution_ = false;
           destroyerChoices_.clear();
+          tokensNeedingCreators_.clear();
           hasAlternativeHistories_.clear();
           return;
         }
         newDestroyerChoices[token] = chosenEvent;
       }
     }
+    // The inputs can have the same events before them.
+    std::sort(newTokensNeedingCreators.begin(), newTokensNeedingCreators.end());
+    newTokensNeedingCreators.erase(std::unique(newTokensNeedingCreators.begin(), newTokensNeedingCreators.end()),
+                                   newTokensNeedingCreators.end());
     destroyerChoices_.emplace_back(newDestroyerChoices);
+    tokensNeedingCreators_.emplace_back(newTokensNeedingCreators);
     hasAlternativeHistories_.push_back(hasAlternativeHistories);
   }
 };
@@ -465,10 +690,8 @@ void TokenEventGraph::addEventWithExistingOutputs(const RuleID ruleID,
   implementation_->addEventWithExistingOutputs(ruleID, inputTokens, outputTokens);
 }
 
-std::vector<TokenID> TokenEventGraph::addEventWithAlternativeOutputs(const RuleID ruleID,
-                                                                     const std::vector<TokenID>& inputTokens,
-                                                                     const std::vector<TokenID>& outputTokens) {
-  return implementation_->addEventWithAlternativeOutputs(ruleID, inputTokens, outputTokens);
+std::vector<TokenID> TokenEventGraph::setLastEventAlternativeOutputs(const std::vector<TokenID>& outputTokens) {
+  return implementation_->setLastEventAlternativeOutputs(outputTokens);
 }
 
 std::vector<TokenID> TokenEventGraph::contextTokens(const std::vector<TokenID>& tokens) const {

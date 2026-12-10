@@ -85,8 +85,8 @@ class HypergraphSubstitutionSystem::Implementation {
   const bool deduplicatesAlternatives_;
 
   // Tokens created by the events of lastGeneration_, which can be the outputs of other events of that generation: by
-  // all their atoms, and by each atom and its position. No event has them as inputs yet, because events are made
-  // generation by generation.
+  // all their atoms, and by each atom and its position. No event has them as inputs yet, because they are not matched
+  // yet, see replaceOnce.
   Generation lastGeneration_ = 0;
   std::unordered_map<AtomsVector, std::vector<TokenID>, SequenceHash> lastGenerationTokensByAtoms_;
   std::unordered_map<std::pair<size_t, Atom>, std::vector<TokenID>, PositionAndAtomHash> lastGenerationTokensByAtom_;
@@ -140,8 +140,20 @@ class HypergraphSubstitutionSystem::Implementation {
       return 0;
     }
 
-    indexNewTokens(shouldAbortOrTimeOut);
-    deleteMatchesOfEvents();
+    if (deduplicatesAlternatives_) {
+      // Tokens are only matched once the events of all earlier matches are made. Then events are made generation by
+      // generation, and a token has all its creators and its final atoms when it is matched, so it is not matched
+      // again after each of them.
+      // This only chooses the next match.
+      matcher_.removeMatchesInvolvingTokens({});
+      deleteMatchesOfEvents();
+      while (matcher_.empty() && !unindexedTokens_.empty()) {
+        indexNewTokens(shouldAbortOrTimeOut);
+        deleteMatchesOfEvents();
+      }
+    } else {
+      indexNewTokens(shouldAbortOrTimeOut);
+    }
     if (matcher_.empty()) {
       if (causalGraph_.largestGeneration() == stepSpec_.maxGenerationsLocal) {
         terminationReason_ = TerminationReason::MaxGenerationsLocal;
@@ -385,9 +397,12 @@ class HypergraphSubstitutionSystem::Implementation {
 
   void indexNewTokens(const std::function<bool()>& shouldAbort) {
     if (deduplicatesAlternatives_) {
-      // Tokens that got another creator or other atoms are matched again, possibly more than once.
+      // Tokens whose atoms were renamed are matched again, and they can be here more than once.
       std::sort(unindexedTokens_.begin(), unindexedTokens_.end());
       unindexedTokens_.erase(std::unique(unindexedTokens_.begin(), unindexedTokens_.end()), unindexedTokens_.end());
+      // Matched tokens can be inputs of events, and then they should not get another creator.
+      lastGenerationTokensByAtoms_.clear();
+      lastGenerationTokensByAtom_.clear();
     }
     // Atoms index must be updated first, because the matcher uses it to discover tokens.
     atomsIndex_.addTokens(unindexedTokens_);
@@ -488,7 +503,10 @@ class HypergraphSubstitutionSystem::Implementation {
   // Makes the event of the match. Its outputs are existing tokens where possible, see
   // TokenDeduplication::Alternatives, and new tokens otherwise.
   void replaceWithAlternativeOutputs(const MatchPtr& match, const std::vector<AtomsVector>& explicitRuleOutputs) {
-    const EventID eventID = static_cast<EventID>(causalGraph_.eventsCount() + 1);
+    // The event is added before its outputs are known, because which tokens can be its outputs depends on which
+    // events are never in one history with it.
+    causalGraph_.addEvent(match->rule, match->inputTokens, 0);
+    const EventID eventID = static_cast<EventID>(causalGraph_.eventsCount());
     Generation generation = 0;
     for (const auto& token : match->inputTokens) {
       generation = std::max(generation, causalGraph_.tokenGeneration(token) + 1);
@@ -507,10 +525,7 @@ class HypergraphSubstitutionSystem::Implementation {
       for (const auto& candidate : alternativeCandidates(outputs[outputIndex])) {
         if (std::find(outputTokens.begin(), outputTokens.end(), candidate) != outputTokens.end()) continue;
         std::unordered_map<Atom, Atom> names;
-        if (!namesForAlternative(
-                outputs[outputIndex], candidate, eventID, match->inputTokens, &isAlternativeEvent, &names)) {
-          continue;
-        }
+        if (!namesForAlternative(outputs[outputIndex], candidate, eventID, &isAlternativeEvent, &names)) continue;
         outputTokens[outputIndex] = candidate;
         for (const auto& atomAndName : names) {
           const auto& atom = atomAndName.first;
@@ -538,17 +553,14 @@ class HypergraphSubstitutionSystem::Implementation {
       }
     }
 
-    const auto outputTokenIDs =
-        causalGraph_.addEventWithAlternativeOutputs(match->rule, match->inputTokens, outputTokens);
+    const auto outputTokenIDs = causalGraph_.setLastEventAlternativeOutputs(outputTokens);
     std::vector<TokenID> newTokenIDs;
     std::vector<AtomsVector> newTokens;
     for (size_t outputIndex = 0; outputIndex < outputs.size(); ++outputIndex) {
+      // The existing tokens are not matched yet, so they are matched with all their creators.
       if (outputTokens[outputIndex] < 0) {
         newTokenIDs.push_back(outputTokenIDs[outputIndex]);
         newTokens.push_back(namedOutputs[outputIndex]);
-      } else if (causalGraph_.tokenGeneration(outputTokens[outputIndex]) < stepSpec_.maxGenerationsLocal) {
-        // With another creator the token can exist with other tokens than before, so it can have new matches.
-        unindexedTokens_.push_back(outputTokens[outputIndex]);
       }
     }
     addTokens(newTokenIDs, newTokens);
@@ -584,7 +596,6 @@ class HypergraphSubstitutionSystem::Implementation {
   bool namesForAlternative(const AtomsVector& output,
                            const TokenID candidateToken,
                            const EventID newEvent,
-                           const std::vector<TokenID>& inputTokens,
                            std::unordered_map<EventID, bool>* isAlternativeEvent,
                            std::unordered_map<Atom, Atom>* names) const {
     const auto& candidate = tokens_.at(candidateToken);
@@ -604,12 +615,12 @@ class HypergraphSubstitutionSystem::Implementation {
       if (atomAndName.first != atomAndName.second && names->count(atomAndName.second)) return false;
     }
 
-    const auto isAlternative = [this, &newEvent, &inputTokens, isAlternativeEvent](const EventID event) {
+    const auto isAlternative = [this, &newEvent, isAlternativeEvent](const EventID event) {
       // The new event is a creator of the atoms that it already gave to its other outputs.
       if (event == newEvent) return false;
       const auto knownIterator = isAlternativeEvent->find(event);
       if (knownIterator != isAlternativeEvent->end()) return knownIterator->second;
-      const bool result = !causalGraph_.canHappenTogether({event}, inputTokens);
+      const bool result = !causalGraph_.canHappenTogether({event, newEvent}, {});
       (*isAlternativeEvent)[event] = result;
       return result;
     };
@@ -632,9 +643,15 @@ class HypergraphSubstitutionSystem::Implementation {
       } else {
         const auto atomCreatorsIterator = atomsToCreatorEvents_.find(atom);
         if (atomCreatorsIterator == atomsToCreatorEvents_.end()) return false;
-        for (const auto& atomCreator : atomCreatorsIterator->second) {
-          for (const auto& nameCreator : nameCreatorsIterator->second) {
-            if (atomCreator == newEvent || nameCreator == newEvent) return false;
+        const auto& atomCreators = atomCreatorsIterator->second;
+        const auto& nameCreators = nameCreatorsIterator->second;
+        // The new event is in one history with itself, which is known without asking about the other creators.
+        if (std::find(atomCreators.begin(), atomCreators.end(), newEvent) != atomCreators.end() ||
+            std::find(nameCreators.begin(), nameCreators.end(), newEvent) != nameCreators.end()) {
+          return false;
+        }
+        for (const auto& atomCreator : atomCreators) {
+          for (const auto& nameCreator : nameCreators) {
             if (causalGraph_.canHappenTogether({atomCreator, nameCreator}, {})) return false;
           }
         }

@@ -23,8 +23,14 @@ TEST(TokenEventGraph, alternativeCreators) {
   EXPECT_FALSE(graph.canHappenTogether({3}, {5, 1}));
   EXPECT_TRUE(graph.canHappenTogether({3, 4}, {}));
 
-  EXPECT_EQ(graph.addEventWithAlternativeOutputs(4, {5, 1}, {7}), (std::vector<TokenID>{7}));
-  EXPECT_EQ(graph.addEventWithAlternativeOutputs(5, {6}, {8, -1}), (std::vector<TokenID>{8, 9}));
+  // The events are added before their outputs, so that their alternatives are known.
+  EXPECT_TRUE(graph.addEvent(4, {5, 1}, 0).empty());
+  EXPECT_FALSE(graph.canHappenTogether({3, 5}, {}));
+  EXPECT_EQ(graph.setLastEventAlternativeOutputs({7}), (std::vector<TokenID>{7}));
+  EXPECT_TRUE(graph.addEvent(5, {6}, 0).empty());
+  EXPECT_FALSE(graph.canHappenTogether({4, 6}, {}));
+  EXPECT_TRUE(graph.canHappenTogether({5, 6}, {}));
+  EXPECT_EQ(graph.setLastEventAlternativeOutputs({8, -1}), (std::vector<TokenID>{8, 9}));
   EXPECT_EQ(graph.addEvent(6, {1, 2}, 1), (std::vector<TokenID>{10}));
   EXPECT_EQ(graph.tokenCount(), 11);
   EXPECT_EQ(graph.creatorEvents(7), (std::vector<EventID>{3, 5}));

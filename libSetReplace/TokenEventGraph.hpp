@@ -90,16 +90,14 @@ class TokenEventGraph {
                                    const std::vector<TokenID>& inputTokens,
                                    const std::vector<TokenID>& outputTokens);
 
-  /** @brief Adds a new event some of whose outputs are tokens that already exist, and makes it another creator of
-   these tokens.
+  /** @brief Sets the outputs of the last event, which should have none so far. Some of them can be tokens that already
+   exist, the event becomes another creator of these tokens.
    @details The outputs to create are specified as -1, the result has the IDs of all outputs. The existing outputs
-   should not be the inputs of any event yet, and the new event should never be in one history with their other
-   creators (see canHappenTogether). Such a token exists in a history with any one of its creators, so its separation
-   from other tokens depends on which creator is chosen.
+   should not be the inputs of any event yet, and the event should never be in one history with their other creators.
+   That is known from canHappenTogether, which is why the event is added before its outputs. Such a token exists in a
+   history with any one of its creators, so its separation from other tokens depends on which creator is chosen.
    */
-  std::vector<TokenID> addEventWithAlternativeOutputs(RuleID ruleID,
-                                                      const std::vector<TokenID>& inputTokens,
-                                                      const std::vector<TokenID>& outputTokens);
+  std::vector<TokenID> setLastEventAlternativeOutputs(const std::vector<TokenID>& outputTokens);
 
   /** @brief Tokens that exist next to the specified ones right after the smallest history that creates them.
    @details The specified tokens should be spacelike separated and have a unique history (see hasUniqueHistory).
@@ -113,7 +111,8 @@ class TokenEventGraph {
   bool hasUniqueHistory(const std::vector<TokenID>& tokens) const;
 
   /** @brief Whether there is a history in which all the events happen and after which all the tokens exist.
-   @details Requires SeparationTrackingMethod::DestroyerChoices, yields false otherwise.
+   @details Requires SeparationTrackingMethod::DestroyerChoices, yields false otherwise. The answers for pairs of events
+   are kept, and they make the later questions about the events that follow them faster.
    */
   bool canHappenTogether(const std::vector<EventID>& events, const std::vector<TokenID>& tokens) const;
 
