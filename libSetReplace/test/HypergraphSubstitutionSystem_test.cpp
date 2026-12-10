@@ -246,6 +246,148 @@ TEST(HypergraphSubstitutionSystem, tokenDeduplicationSeveralEvents) {
   EXPECT_EQ(system.events()[4].outputTokens, (std::vector<TokenID>{5}));
 }
 
+TEST(HypergraphSubstitutionSystem, tokenDeduplicationAlternatives) {
+  // Two branches make {1, 4} and {4, 2} from {1, 2}, each with three events, the last two of which do not depend on
+  // each other. The new atoms of the two branches get the same name.
+  std::vector<Rule> rules = {{{{-1, -2}}, {{-1, -3, -3}, {-3, -2, -2}}, EventSelectionFunction::Spacelike},
+                             {{{-1, -2}}, {{-1, -3, -3, -3}, {-3, -2, -2, -2}}, EventSelectionFunction::Spacelike},
+                             {{{-1, -2, -2}}, {{-1, -2}}, EventSelectionFunction::Spacelike},
+                             {{{-1, -2, -2, -2}}, {{-1, -2}}, EventSelectionFunction::Spacelike}};
+  auto stepSpec = HypergraphSubstitutionSystem::StepSpecification();
+  stepSpec.maxGenerationsLocal = 2;
+
+  for (const auto tokenDeduplication : {HypergraphSubstitutionSystem::TokenDeduplication::None,
+                                        HypergraphSubstitutionSystem::TokenDeduplication::SameContext}) {
+    auto otherSystem = tokenDeduplicationSystem(rules, {{1, 2}}, tokenDeduplication);
+    EXPECT_EQ(otherSystem.replace(stepSpec, doNotAbort), 6);
+    EXPECT_EQ(otherSystem.tokens(),
+              (std::vector<AtomsVector>{
+                  {1, 2}, {1, 4, 4}, {4, 2, 2}, {1, 5, 5, 5}, {5, 2, 2, 2}, {1, 4}, {4, 2}, {1, 5}, {5, 2}}));
+  }
+
+  auto system =
+      tokenDeduplicationSystem(rules, {{1, 2}}, HypergraphSubstitutionSystem::TokenDeduplication::Alternatives);
+  EXPECT_EQ(system.replace(stepSpec, doNotAbort), 6);
+  EXPECT_EQ(system.tokens(),
+            (std::vector<AtomsVector>{{1, 2}, {1, 4, 4}, {4, 2, 2}, {1, 4, 4, 4}, {4, 2, 2, 2}, {1, 4}, {4, 2}}));
+  EXPECT_EQ(system.events()[3].outputTokens, (std::vector<TokenID>{5}));
+  EXPECT_EQ(system.events()[4].outputTokens, (std::vector<TokenID>{6}));
+  EXPECT_EQ(system.events()[5].inputTokens, (std::vector<TokenID>{3}));
+  EXPECT_EQ(system.events()[5].outputTokens, (std::vector<TokenID>{5}));
+  EXPECT_EQ(system.events()[6].inputTokens, (std::vector<TokenID>{4}));
+  EXPECT_EQ(system.events()[6].outputTokens, (std::vector<TokenID>{6}));
+
+  // The same number of tokens as in one history: 1, 2, 2, 4, 4, 8, 8, 16 for the generations, with both kinds of
+  // marked tokens for every second one.
+  stepSpec.maxGenerationsLocal = 8;
+  EXPECT_EQ(system.replace(stepSpec, doNotAbort), 84);
+  EXPECT_EQ(system.tokens().size(), 91);
+  auto unfoldedSystem =
+      tokenDeduplicationSystem(rules, {{1, 2}}, HypergraphSubstitutionSystem::TokenDeduplication::None);
+  EXPECT_EQ(unfoldedSystem.replace(stepSpec, doNotAbort), 510);
+  EXPECT_EQ(unfoldedSystem.tokens().size(), 681);
+}
+
+TEST(HypergraphSubstitutionSystem, tokenDeduplicationAlternativesSeparation) {
+  // The token {1, 4} of the two branches is matched with {4, 2, 2} of the first branch, and with {4, 2, 2, 2} of the
+  // second one. {1, 4, 4} and {4, 2, 2, 2} have the same atom after the new atoms of the branches get the same name,
+  // but are never matched, because they are tokens of different branches.
+  const std::vector<Rule> rules = {
+      {{{-1, -2}}, {{-1, -3, -3}, {-3, -2, -2}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2}}, {{-1, -3, -3, -3}, {-3, -2, -2, -2}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2, -2}}, {{-1, -2}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2, -2, -2}}, {{-1, -2}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2, -2}, {-2, -3, -3, -3}}, {{-1, -3}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2}, {-2, -3, -3, -3}}, {{-1}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2}, {-2, -3, -3}}, {{-3}}, EventSelectionFunction::Spacelike}};
+  auto stepSpec = HypergraphSubstitutionSystem::StepSpecification();
+  stepSpec.maxGenerationsLocal = 3;
+
+  const auto inputsOfRule = [](const HypergraphSubstitutionSystem& system, const RuleID rule) {
+    std::vector<std::vector<TokenID>> result;
+    for (const auto& event : system.events()) {
+      if (event.rule == rule) result.push_back(event.inputTokens);
+    }
+    return result;
+  };
+
+  auto unfoldedSystem =
+      tokenDeduplicationSystem(rules, {{1, 2}}, HypergraphSubstitutionSystem::TokenDeduplication::None);
+  EXPECT_EQ(unfoldedSystem.replace(stepSpec, doNotAbort), 16);
+  EXPECT_EQ(unfoldedSystem.tokens().size(), 27);
+  EXPECT_TRUE(inputsOfRule(unfoldedSystem, 4).empty());
+  EXPECT_EQ(inputsOfRule(unfoldedSystem, 5), (std::vector<std::vector<TokenID>>{{7, 4}}));
+  EXPECT_EQ(inputsOfRule(unfoldedSystem, 6), (std::vector<std::vector<TokenID>>{{5, 2}}));
+
+  auto system =
+      tokenDeduplicationSystem(rules, {{1, 2}}, HypergraphSubstitutionSystem::TokenDeduplication::Alternatives);
+  EXPECT_EQ(system.replace(stepSpec, doNotAbort), 12);
+  EXPECT_EQ(system.tokens().size(), 17);
+  EXPECT_EQ(system.tokens()[1], (AtomsVector{1, 4, 4}));
+  EXPECT_EQ(system.tokens()[4], (AtomsVector{4, 2, 2, 2}));
+  EXPECT_TRUE(inputsOfRule(system, 4).empty());
+  EXPECT_EQ(inputsOfRule(system, 5), (std::vector<std::vector<TokenID>>{{5, 4}}));
+  EXPECT_EQ(inputsOfRule(system, 6), (std::vector<std::vector<TokenID>>{{5, 2}}));
+}
+
+TEST(HypergraphSubstitutionSystem, tokenDeduplicationAlternativesKeepsDifferentAtoms) {
+  // Both new atoms of the second rule cannot get the name of the only new atom of the first one.
+  const std::vector<Rule> rules = {{{{-1, -2}}, {{-1, -3}, {-2, -3}}, EventSelectionFunction::Spacelike},
+                                   {{{-1, -2}}, {{-1, -3}, {-2, -4}}, EventSelectionFunction::Spacelike}};
+  auto system =
+      tokenDeduplicationSystem(rules, {{1, 2}}, HypergraphSubstitutionSystem::TokenDeduplication::Alternatives);
+  auto stepSpec = HypergraphSubstitutionSystem::StepSpecification();
+  stepSpec.maxGenerationsLocal = 1;
+  EXPECT_EQ(system.replace(stepSpec, doNotAbort), 2);
+  EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{1, 2}, {1, 4}, {2, 4}, {2, 5}}));
+  EXPECT_EQ(system.events()[2].outputTokens, (std::vector<TokenID>{1, 3}));
+
+  // Tokens of events that can be in one history stay different tokens, even with the same atoms.
+  const std::vector<Rule> sameAtomsRules = {{{{-1, -2}}, {{-1}}, EventSelectionFunction::Spacelike}};
+  auto sameAtomsSystem = tokenDeduplicationSystem(
+      sameAtomsRules, {{1, 2}, {1, 3}}, HypergraphSubstitutionSystem::TokenDeduplication::Alternatives);
+  EXPECT_EQ(sameAtomsSystem.replace(stepSpec, doNotAbort), 2);
+  EXPECT_EQ(sameAtomsSystem.tokens(), (std::vector<AtomsVector>{{1, 2}, {1, 3}, {1}, {1}}));
+}
+
+TEST(HypergraphSubstitutionSystem, tokenDeduplicationAlternativesLoops) {
+  auto stepSpec = HypergraphSubstitutionSystem::StepSpecification();
+  stepSpec.maxGenerationsLocal = 10;
+
+  // Two events mark the two tokens, and one event removes both marks. The state that the last event returns to is
+  // not the state of any single event, so it is only found by going back event by event. With SameContext, the loop
+  // is closed after the second round.
+  const std::vector<Rule> splitLoopRules = {
+      {{{-1, -2}}, {{-1, -2, -2}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2, -2}, {-2, -3, -3}}, {{-1, -2}, {-2, -3}}, EventSelectionFunction::Spacelike}};
+  auto sameContextSystem = tokenDeduplicationSystem(
+      splitLoopRules, {{1, 2}, {2, 3}}, HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  EXPECT_EQ(sameContextSystem.replace(stepSpec, doNotAbort), 6);
+  auto splitLoopSystem = tokenDeduplicationSystem(
+      splitLoopRules, {{1, 2}, {2, 3}}, HypergraphSubstitutionSystem::TokenDeduplication::Alternatives);
+  EXPECT_EQ(splitLoopSystem.replace(stepSpec, doNotAbort), 3);
+  EXPECT_EQ(splitLoopSystem.tokens(), (std::vector<AtomsVector>{{1, 2}, {2, 3}, {1, 2, 2}, {2, 3, 3}}));
+  EXPECT_EQ(splitLoopSystem.events()[3].inputTokens, (std::vector<TokenID>{2, 3}));
+  EXPECT_EQ(splitLoopSystem.events()[3].outputTokens, (std::vector<TokenID>{0, 1}));
+  EXPECT_EQ(splitLoopSystem.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Complete);
+
+  // {4, 4} is made by two events that are never in one history, and the event that reverses it still returns it.
+  const std::vector<Rule> rules = {
+      {{{-1, -1, -1}}, {{-1, -1}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2}}, {{-2, -1}}, EventSelectionFunction::Spacelike},
+      {{{-1, -2}, {-1, -2}, {-2, -1}}, {{-2, -2, -2}, {-1, -1}}, EventSelectionFunction::Spacelike}};
+  const std::vector<AtomsVector> initialTokens = {{4, 4, 4}, {3, 4}, {3, 4}, {4, 3}};
+  auto otherSystem =
+      tokenDeduplicationSystem(rules, initialTokens, HypergraphSubstitutionSystem::TokenDeduplication::SameContext);
+  EXPECT_EQ(otherSystem.replace(stepSpec, doNotAbort), 26);
+  EXPECT_EQ(otherSystem.tokens().size(), 14);
+  auto system =
+      tokenDeduplicationSystem(rules, initialTokens, HypergraphSubstitutionSystem::TokenDeduplication::Alternatives);
+  EXPECT_EQ(system.replace(stepSpec, doNotAbort), 25);
+  EXPECT_EQ(system.tokens().size(), 13);
+  EXPECT_EQ(system.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Complete);
+}
+
 TEST(HypergraphSubstitutionSystem, tokenDeduplicationOnlyMultiwaySpacelike) {
   const std::vector<AtomsVector> initialTokens = {{1, 2}, {2, 3}, {3, 1}};
   HypergraphSubstitutionSystem::StepSpecification stepSpec;

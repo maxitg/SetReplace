@@ -36,8 +36,11 @@ declareSystemParameter[
 declareSystemParameter[
   TokenDeduplication,
   None,
-  None | "SameContext",
+  None | "SameContext" | "Alternatives",
   "is a token-deduplication parameter specifying which events get tokens that already exist as their outputs " <>
   "instead of new tokens.\n" <>
   "* With \"SameContext\", these are the events that make the same state as the one that has the existing tokens, " <>
-  "up to the names of the vertices they create, without changing the other tokens of that state."];
+  "up to the names of the vertices they create, without changing the other tokens of that state.\n" <>
+  "* With \"Alternatives\", an output is, in addition, a token of the same generation with the same contents if " <>
+  "the events that created the two are never in the same history. Vertices created by such events are given the " <>
+  "same names where that makes the contents the same. Earlier states are also found if several events made them."];

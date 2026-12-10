@@ -139,6 +139,7 @@ class HypergraphMatcher::Implementation {
   AtomsIndex& atomsIndex_;
   const GetAtomsVectorFunc getAtomsVector_;
   const GetTokenSeparationFunc getTokenSeparation_;
+  const GetTokensExistTogetherFunc getTokensExistTogether_;
   const OrderingSpec orderingSpec_;
 
   // Matches are arranged in buckets. Each bucket contains matches that are equivalent in terms of the ordering
@@ -190,11 +191,13 @@ class HypergraphMatcher::Implementation {
                  GetTokenSeparationFunc getTokenSeparation,
                  const OrderingSpec& orderingSpec,
                  const EventDeduplication& eventDeduplication,
-                 const unsigned int randomSeed)
+                 const unsigned int randomSeed,
+                 GetTokensExistTogetherFunc getTokensExistTogether)
       : rules_(rules),
         atomsIndex_(*atomsIndex),
         getAtomsVector_(std::move(getAtomsVector)),
         getTokenSeparation_(std::move(getTokenSeparation)),
+        getTokensExistTogether_(std::move(getTokensExistTogether)),
         orderingSpec_(orderingSpec),
         matchQueue_(MatchComparator(orderingSpec)),
         randomGenerator_(randomSeed),
@@ -418,6 +421,10 @@ class HypergraphMatcher::Implementation {
     }
 
     if (isMatchComplete(newMatch)) {
+      if (eventSelectionFunction == EventSelectionFunction::Spacelike && getTokensExistTogether_ &&
+          newMatch.inputTokens.size() > 2 && !getTokensExistTogether_(newMatch.inputTokens)) {
+        return;
+      }
       std::lock_guard<std::mutex> lock(matchMutex);
       if (matchStorage == MatchStorage::NewMatches) {
         newMatches_.insert(std::make_shared<Match>(newMatch));
@@ -777,9 +784,16 @@ HypergraphMatcher::HypergraphMatcher(const std::vector<Rule>& rules,
                                      const GetTokenSeparationFunc& getTokenSeparation,
                                      const OrderingSpec& orderingSpec,
                                      const EventDeduplication& eventDeduplication,
-                                     const unsigned int randomSeed)
-    : implementation_(std::make_shared<Implementation>(
-          rules, atomsIndex, getAtomsVector, getTokenSeparation, orderingSpec, eventDeduplication, randomSeed)) {}
+                                     const unsigned int randomSeed,
+                                     const GetTokensExistTogetherFunc& getTokensExistTogether)
+    : implementation_(std::make_shared<Implementation>(rules,
+                                                       atomsIndex,
+                                                       getAtomsVector,
+                                                       getTokenSeparation,
+                                                       orderingSpec,
+                                                       eventDeduplication,
+                                                       randomSeed,
+                                                       getTokensExistTogether)) {}
 
 void HypergraphMatcher::addMatchesInvolvingTokens(const std::vector<TokenID>& tokenIDs,
                                                   const std::function<bool()>& shouldAbort) {

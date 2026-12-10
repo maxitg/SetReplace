@@ -4,6 +4,7 @@ PackageImport["GeneralUtilities`"]
 
 PackageScope["setSubstitutionSystem$cpp"]
 PackageScope["$sameContext"]
+PackageScope["$alternatives"]
 
 importLibSetReplaceFunction[
   "hypergraphSubstitutionSystemInitialize" -> cpp$setInitialize,
@@ -150,11 +151,12 @@ $eventDeduplicationCodes = <|
 
 $tokenDeduplicationCodes = <|
   None -> 0,
-  $sameContext -> 1
+  $sameContext -> 1,
+  $alternatives -> 2
 |>;
 
-(* With $sameContext as tokenDeduplication, events can have tokens that already exist as their outputs, see
-   TokenDeduplication in HypergraphSubstitutionSystem.hpp. *)
+(* With $sameContext or $alternatives as tokenDeduplication, events can have tokens that already exist as their
+   outputs, see TokenDeduplication in HypergraphSubstitutionSystem.hpp. *)
 
 setSubstitutionSystem$cpp[
         rules_, set_, stepSpec_, returnOnAbortQ_, timeConstraint_, eventOrderingFunction_, eventSelectionFunction_,

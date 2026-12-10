@@ -27,8 +27,8 @@ a message is issued for them.
 
 `HypergraphSubstitutionSystem` supports [`MaxGeneration`](/Documentation/Generators/MaxGeneration.md),
 [`MaxDestroyerEvents`](/Documentation/Generators/MaxDestroyerEvents.md),
-[`MaxEvents`](/Documentation/Generators/MaxEvents.md) and `TokenDeduplication` (see below). Only spacelike-separated hyperedges can be matched together. The
-match with the oldest hyperedges is always instantiated first.
+[`MaxEvents`](/Documentation/Generators/MaxEvents.md) and `TokenDeduplication` (see below). Only spacelike-separated
+hyperedges can be matched together. The match with the oldest hyperedges is always instantiated first.
 
 The evaluation is done by [libSetReplace](/libSetReplace), the same C++ library that
 [`WolframModel`](/Documentation/SymbolsAndFunctions/WolframModelAndWolframModelEvolutionObject/WolframModelAndWolframModelEvolutionObject.md)
@@ -59,4 +59,29 @@ Out[] = <|"Expressions" -> {{1, 2}, {2, 3}, {3, 1}}, "EventInputs" -> {{}, {1, 2
   "EventOutputs" -> {{1, 2, 3}, {1, 2}, {3, 1}, {2, 3}}|>
 ```
 
-Events are instantiated generation by generation in this case, and `MaxDestroyerEvents` cannot be used.
+With `TokenDeduplication -> "Alternatives"`, events also share hyperedges if the states they make are different. An
+output of an event is an existing hyperedge of the same generation with the same contents if the events that made the
+two can never happen in the same history, so that the two never exist at the same time. Vertices created by such events
+get the same names where that makes the contents the same. Such a hyperedge has several creator events, and which other
+hyperedges it can be matched with depends on the creator. In addition, an event returns to an earlier state even if that
+state was not made by a single event: it is found by going back from the inputs of the event one event at a time.
+
+For example, the following rules make `{1, 3}` and `{3, 2}` from `{1, 2}` in two ways, with three events each. The two
+ways share their last two hyperedges (6 and 7), and everything that follows them:
+
+```wl
+In[] := Normal /@ Last[GenerateMultihistory[
+    HypergraphSubstitutionSystem[{
+      {{1, 2}} -> {{1, 3, 3}, {3, 2, 2}}, {{1, 2}} -> {{1, 3, 3, 3}, {3, 2, 2, 2}},
+      {{1, 2, 2}} -> {{1, 2}}, {{1, 2, 2, 2}} -> {{1, 2}}}],
+    MaxGeneration -> 2, TokenDeduplication -> "Alternatives"] @ {{1, 2}}][[
+  {"Expressions", "EventInputs", "EventOutputs"}]]
+Out[] = <|"Expressions" -> {{1, 2}, {1, 3, 3}, {3, 2, 2}, {1, 3, 3, 3}, {3, 2, 2, 2}, {1, 3}, {3, 2}},
+  "EventInputs" -> {{}, {1}, {1}, {2}, {3}, {4}, {5}}, "EventOutputs" -> {{1}, {2, 3}, {4, 5}, {6}, {7}, {6}, {7}}|>
+```
+
+After 8 generations this multihistory has 91 hyperedges instead of 681. Finding out whether hyperedges with several
+creators can be matched together requires a search, so for rules with several inputs the evaluation can take longer
+than without deduplication even if the multihistory is much smaller.
+
+Events are instantiated generation by generation with either setting, and `MaxDestroyerEvents` cannot be used.

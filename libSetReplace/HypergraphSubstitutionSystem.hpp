@@ -74,8 +74,18 @@ class HypergraphSubstitutionSystem {
    * of the event with its new atoms named as atoms that no context token has. The states with these tokens and with
    * new tokens are then the same up to the names of the new atoms, and so is everything that follows them. Only used
    * if no limit is set for destroyer events and all rules are spacelike.
+   *
+   * With Alternatives, an output of an event is, in addition, an existing token of the same generation if the two
+   * have the same atoms and the event is never in one history with the creators of that token. Different atoms can
+   * be made the same for that, if the events that created them are never in one history either: a new atom of the
+   * event gets the name of the existing one, and an atom that already has a name is renamed in all tokens. Tokens of
+   * such events never exist at the same time, so they can be the same token whatever exists next to them. Such a
+   * token has several creators, and which tokens it can exist with depends on the creator. The smallest history of
+   * the inputs of an event is then not unique, so an event also gets existing tokens as outputs if they are the
+   * tokens that existed instead of its inputs some events earlier (found by going back from the inputs one event at
+   * a time), and they are the outputs with the new atoms named as atoms that no token next to the inputs has.
    */
-  enum class TokenDeduplication { None = 0, SameContext = 1 };
+  enum class TokenDeduplication { None = 0, SameContext = 1, Alternatives = 2 };
 
   /** @brief Creates a new hypergraph system with given evaluation rules, and initial condition.
    * @param rules substitution rules used for evaluation. Note, these rules cannot be changed.

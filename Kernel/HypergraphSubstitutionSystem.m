@@ -61,7 +61,7 @@ generateHypergraphSubstitutionSystem[HypergraphSubstitutionSystem[rawRules___], 
     ],
     $spacelike,
     None,
-    Replace[tokenDeduplication, "SameContext" -> $sameContext]];
+    Replace[tokenDeduplication, {"SameContext" -> $sameContext, "Alternatives" -> $alternatives}]];
   lastGeneration = Max[evolutionData["EventGenerations"]];
   hypergraphHistory[
     rules,

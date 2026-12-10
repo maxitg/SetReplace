@@ -54,6 +54,11 @@ enum class SeparationType {
 
 using GetTokenSeparationFunc = std::function<SeparationType(const TokenID&, const TokenID&)>;
 
+/** @brief Whether all the tokens exist after some history. If tokens have several creators, tokens that are pairwise
+ spacelike separated do not always exist together.
+ */
+using GetTokensExistTogetherFunc = std::function<bool(const std::vector<TokenID>&)>;
+
 /** @brief TokenEventGraph keeps track of causal relationships between events and tokens.
  @details It does not care and does not know about atoms at all because they are only used for matching. Tokens are
  only identified by IDs.
@@ -85,10 +90,43 @@ class TokenEventGraph {
                                    const std::vector<TokenID>& inputTokens,
                                    const std::vector<TokenID>& outputTokens);
 
+  /** @brief Adds a new event some of whose outputs are tokens that already exist, and makes it another creator of
+   these tokens.
+   @details The outputs to create are specified as -1, the result has the IDs of all outputs. The existing outputs
+   should not be the inputs of any event yet, and the new event should never be in one history with their other
+   creators (see canHappenTogether). Such a token exists in a history with any one of its creators, so its separation
+   from other tokens depends on which creator is chosen.
+   */
+  std::vector<TokenID> addEventWithAlternativeOutputs(RuleID ruleID,
+                                                      const std::vector<TokenID>& inputTokens,
+                                                      const std::vector<TokenID>& outputTokens);
+
   /** @brief Tokens that exist next to the specified ones right after the smallest history that creates them.
-   @details The specified tokens should be spacelike separated. Requires SeparationTrackingMethod::DestroyerChoices.
+   @details The specified tokens should be spacelike separated and have a unique history (see hasUniqueHistory).
+   Requires SeparationTrackingMethod::DestroyerChoices.
    */
   std::vector<TokenID> contextTokens(const std::vector<TokenID>& tokens) const;
+
+  /** @brief Whether there is only one smallest history that creates each of the tokens, which is the case if neither
+   the tokens nor any tokens destroyed in that history have several creators.
+   */
+  bool hasUniqueHistory(const std::vector<TokenID>& tokens) const;
+
+  /** @brief Whether there is a history in which all the events happen and after which all the tokens exist.
+   @details Requires SeparationTrackingMethod::DestroyerChoices, yields false otherwise.
+   */
+  bool canHappenTogether(const std::vector<EventID>& events, const std::vector<TokenID>& tokens) const;
+
+  /** @brief All events that create the token, the first one first.
+   */
+  std::vector<EventID> creatorEvents(TokenID token) const;
+
+  /** @brief Events that can be the last ones of every history after which the tokens exist: all outputs of such an
+   event are among the tokens, and one of them has no other creators. Without the event, its inputs exist instead of
+   its outputs.
+   @details The tokens should be sorted. The initial event is never returned.
+   */
+  std::vector<EventID> lastEventsBefore(const std::vector<TokenID>& sortedTokens) const;
 
   /** @brief Yields a vector of all events throughout history.
    @details This includes the initial event, so the size of the result is one larger than eventsCount().

@@ -49,7 +49,9 @@ class HypergraphMatcher {
   enum class EventDeduplication { None = 0, SameInputSetIsomorphicOutputs = 1 };
 
   /** @brief Creates a new matcher object.
-   * @details This is an O(1) operation, does not do any matching yet.
+   * @details This is an O(1) operation, does not do any matching yet. If getTokensExistTogether is specified, it is
+   * called for the matches of spacelike rules with more than two inputs, and the matches for which it yields false
+   * are not made.
    */
   HypergraphMatcher(const std::vector<Rule>& rules,
                     AtomsIndex* atomsIndex,
@@ -57,7 +59,8 @@ class HypergraphMatcher {
                     const GetTokenSeparationFunc& getTokenSeparation,
                     const OrderingSpec& orderingSpec,
                     const EventDeduplication& eventDeduplication,
-                    unsigned int randomSeed = 0);
+                    unsigned int randomSeed = 0,
+                    const GetTokensExistTogetherFunc& getTokensExistTogether = nullptr);
 
   /** @brief Finds and adds to the index all matches involving specified tokens.
    * @details Calls shouldAbort() frequently, and throws Error::Aborted if that returns true. Otherwise might take
