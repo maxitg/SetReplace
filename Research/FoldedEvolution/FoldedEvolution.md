@@ -207,6 +207,16 @@ Merging hyperedges identifies their vertices. A folding is _valid_ if no two ver
 same time in any state of any history. Then every state of the system is a set of tokens of the folded multihistory
 exactly as before, the rules match in the same way, and `Unfold` gives the multihistory back, to any generation.
 
+`Unfold` uses the tokens and the events of the folded multihistory for that, and one thing from the rules: which
+vertices of the outputs of a rule are not in its inputs. The hyperedges do not say which vertices an event creates,
+because a new vertex can have the name of a vertex of the inputs of its event, which no longer exists then. On the
+triangle `{{1, 2}, {2, 3}, {3, 1}}` the rules `{{1, 2}, {2, 3}} -> {{1, 4}, {4, 3}}` and
+`{{1, 2}, {2, 3}} -> {{1, 2}, {2, 3}}` have the same folded multihistory (three tokens and three events, each of which
+makes the two tokens that it destroys), and only the first rule creates vertices. With `"UniqueVertices" -> False`,
+`Unfold` does not use the rules and keeps the names. Every state of the result is then a state of the multihistory up to
+the names of its vertices, but a name no longer says whether two tokens that are never in one state have the same
+vertex.
+
 Three terms are used all the time below:
 
 - A _history_ is a set of events that can all happen in one evolution: with every event it has the events that created
@@ -561,6 +571,11 @@ The folded multihistories were compared with the multihistories that the same sy
   index, and no two vertices that were merged exist at the same time. In total 365,782 tokens without deduplication,
   241,291 with `"SameContext"` and 168,063 with `"Alternatives"`, which has fewer tokens than `"SameContext"` in 838
   systems and more in 15.
+- `Unfold` was run on the same 2,800 systems in both of its ways. By default it reads from the rules which vertices of
+  their outputs are new, and that is the comparison above. With `"UniqueVertices" -> False` it reads nothing from the
+  rules: the tokens and the events are those of the multihistory without deduplication in every system, no vertex of
+  that multihistory gets two names, the hyperedges are literally the same in 1,702 systems with `"SameContext"` and in
+  1,293 with `"Alternatives"`, and `Unfold` of the result is the multihistory without deduplication in every system.
 - 600 more systems with loops were also checked with the exact check for all generations of the previous note, for the
   folded multihistories of at most 60 tokens: 379 valid, none invalid, 1 timed out and 2 undecided.
 - 381 systems of an earlier experiment (named rules and random rules with two inputs): the same two checks, no failures.

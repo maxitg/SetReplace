@@ -11,18 +11,29 @@ SetUsage @ "
 Unfold[multihistory$] yields a multihistory in which every token is created by exactly one event by duplicating the \
 deduplicated tokens of multihistory$.
 Unfold[multihistory$, generation$] only creates tokens up to generation$.
-* Tokens of the result are instances of the tokens of multihistory$ and have the same contents.
+* Tokens of the result are instances of the tokens of multihistory$ and have the same contents, up to the names of \
+vertices for HypergraphSubstitutionSystem.
 * An instance of an event is created for every sequence of spacelike-separated instances of its inputs.
-* For MultisetSubstitutionSystem, only the tokens and events of multihistory$ are used, not its rules, and \
-Unfold[multihistory$] does not terminate if multihistory$ has loops that can be traversed indefinitely.
-* For HypergraphSubstitutionSystem, the rules are evaluated again, so that the vertices created by different \
-instances of an event are different, and tokens are created up to the generation of multihistory$ by default. \
-generation$ can only be larger if AllGenerationsQ[multihistory$] is True, because deduplications are only checked up \
-to the generation of multihistory$.
+* Only the tokens and events of multihistory$ are used for that, not its rules.
+* For MultisetSubstitutionSystem, Unfold[multihistory$] does not terminate if multihistory$ has loops that can be \
+traversed indefinitely, and there are no options.
+* For HypergraphSubstitutionSystem, tokens are created up to the generation of multihistory$ by default. generation$ \
+can only be larger if AllGenerationsQ[multihistory$] is True, because deduplications are only checked up to the \
+generation of multihistory$.
+* For HypergraphSubstitutionSystem, the vertices are also renamed, so that different instances of an event create \
+different vertices, as in GenerateMultihistory. A new vertex can have the name of a vertex of the inputs of its event \
+in multihistory$, so which vertices of the outputs are new is read from the rules: the vertices of the outputs of a \
+rule that are not in its inputs. The rules are not matched or evaluated.
+* With \"UniqueVertices\" -> False, vertices keep their names, and the rules are only used by the check of a larger \
+generation$. The same name can then stand for different vertices in tokens that are never in the same state.
 * Tokens and events are created in the same order as in GenerateMultihistory.
 ";
 
-SyntaxInformation[Unfold] = {"ArgumentsPattern" -> {multihistoryOrGeneration_., generation_.}};
+Options[Unfold] = {"UniqueVertices" -> True};
+
+SyntaxInformation[Unfold] = {
+  "ArgumentsPattern" -> {multihistoryOrGeneration_., generation_., OptionsPattern[]},
+  "OptionNames" -> Options[Unfold][[All, 1]]};
 
 declareRawProperty[unfold, SetReplaceType[MultisetSubstitutionSystem, 0], Unfold];
 
@@ -31,7 +42,7 @@ declareMessage[
 
 unfold[][object_] := unfold[Infinity][object];
 
-unfold[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
+unfold[maxGeneration : Except[_Rule | _RuleDelayed]][Multihistory[_, data_]] := ModuleScope[
   checkGeneration[maxGeneration];
   (* Events are created in the same order as in generateMultisetSubstitutionSystem: by the sorted inputs with fewer
      inputs first, then by the inputs, then by the rule, and then by the instantiation, which has the order of the
@@ -48,7 +59,8 @@ unfold[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
 ];
 
 declareMessage[Unfold::unexpectedArguments,
-               "Only Multihistory and an optional generation are expected as Unfold arguments in `expr`."];
+               "Only Multihistory, an optional generation and, for HypergraphSubstitutionSystem, options are " <>
+               "expected as Unfold arguments in `expr`."];
 unfold[___][_] := throw[Failure["unexpectedArguments", <||>]];
 
 checkGeneration[_ ? (GreaterEqualThan[0])] := Null;

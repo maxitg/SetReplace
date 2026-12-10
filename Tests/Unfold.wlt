@@ -55,6 +55,9 @@
       testUnevaluated[Unfold[-1] @ branchingMultihistory, {Unfold::invalidGeneration}],
       testUnevaluated[Unfold[branchingMultihistory, 1, 2], {Unfold::unexpectedArguments}],
       testUnevaluated[Unfold[1, 2] @ branchingMultihistory, {Unfold::unexpectedArguments}],
+      (* Multiset multihistories have no vertices, so there are no options. *)
+      testUnevaluated[Unfold[branchingMultihistory, "UniqueVertices" -> False], {Unfold::unexpectedArguments}],
+      testUnevaluated[Unfold[branchingMultihistory, 1, "UniqueVertices" -> False], {Unfold::unexpectedArguments}],
       testUnevaluated[Unfold[1] @ cookie, {Unfold::unknownObject}],
       testUnevaluated[Unfold[cookie, 1], {}], (* might be an operator form *)
 

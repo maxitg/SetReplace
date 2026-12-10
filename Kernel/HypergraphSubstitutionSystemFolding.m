@@ -9,7 +9,10 @@ PackageScope["foldedHypergraphHistory"]
 
 declareRawProperty[unfoldHypergraph, SetReplaceType[HypergraphSubstitutionSystem, 0], Unfold];
 
-unfoldHypergraph[][object : Multihistory[_, data_]] := unfoldHypergraph[data["MaxGeneration"]][object];
+(* Options are only given as rules, as in deduplicateHypergraphTokens. *)
+
+unfoldHypergraph[opts : (_Rule | _RuleDelayed) ...][object : Multihistory[_, data_]] :=
+  unfoldHypergraph[data["MaxGeneration"], opts][object];
 
 declareMessage[
   General::notGeneratedGeneration,
@@ -23,7 +26,14 @@ declareMessage[
 (* The number of states allGenerationsCheck can use. *)
 $unfoldMaxStateCount = 10000;
 
-unfoldHypergraph[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
+declareMessage[
+  General::invalidUniqueVertices, "The value `value` of \"UniqueVertices\" in `expr` should be True or False."];
+
+unfoldHypergraph[maxGeneration : Except[_Rule | _RuleDelayed], opts : (_Rule | _RuleDelayed) ...][
+    Multihistory[_, data_]] := ModuleScope[
+  checkIfKnownOptions[Unfold, {opts}];
+  uniqueVerticesQ = OptionValue[Unfold, {opts}, "UniqueVertices"];
+  If[!BooleanQ[uniqueVerticesQ], throw[Failure["invalidUniqueVertices", <|"value" -> uniqueVerticesQ|>]]];
   checkGeneration[maxGeneration];
   (* A deduplication that is valid up to a generation can become not valid later, in which case the unfolding would
      have other events than the multihistory generated up to maxGeneration. *)
@@ -38,7 +48,17 @@ unfoldHypergraph[maxGeneration_][Multihistory[_, data_]] := ModuleScope[
     ];
     If[maxGeneration === Infinity && check["InfiniteQ"], throw[Failure["infiniteUnfolding", <||>]]];
   ];
-  unfoldedHypergraphHistory[data, hypergraphUnfolding[data, maxGeneration], maxGeneration]
+  unfolding = hypergraphUnfoldingLists[data, maxGeneration];
+  unfoldedHypergraphHistory[
+    data,
+    Append[
+      unfolding,
+      "Expressions" -> If[uniqueVerticesQ,
+        uniqueVertexHyperedges[data, unfolding]
+      ,
+        Normal[data["Expressions"]][[unfolding["TokenFoldedTokens"]]]
+      ]],
+    maxGeneration]
 ];
 
 unfoldedHypergraphHistory[data_, unfolding_, maxGeneration_] := hypergraphHistory[
@@ -55,8 +75,78 @@ unfoldedHypergraphHistory[data_, unfolding_, maxGeneration_] := hypergraphHistor
 
 unfoldHypergraph[___][_] := throw[Failure["unexpectedArguments", <||>]];
 
-(* Unfolds the tokens and events and evaluates the rules again to get the hyperedges, because vertices that have the
-   same name in a folded history are different vertices in different instances of their creator events. *)
+(* Unfolds the tokens and events, for which the rules are not used. The order is the one that libSetReplace uses in
+   generateHypergraphSubstitutionSystem: lists of tokens are compared by elements first, and by lengths if one starts
+   with the other. *)
+
+hypergraphUnfoldingLists[data_, maxGeneration_] := With[{
+    maxInputCount = Max[Length /@ Normal[data["EventInputs"]], 0]},
+  unfoldingLists[data, maxGeneration, {PadRight[Sort[#1], maxInputCount], PadRight[#1, maxInputCount], #2} &]
+];
+
+(* Names the vertices of the unfolding as libSetReplace does, in which every event creates its own vertices. The
+   hyperedges of a folded history do not say which vertices of the outputs of an event it creates, because a created
+   vertex can have the name of a vertex of its inputs that no longer exists. That is read from the rules: the
+   vertices of the outputs of a rule that are not in its inputs. The other vertices get the names that the vertices of
+   the inputs have in the instance of the event. *)
+
+declareMessage[
+  General::inconsistentUnfoldedEvent,
+  "The unfolding in `expr` has an event of generation `generation` in which hyperedges `outputs` are not the " <>
+  "outputs of the rule `rule` for the inputs `inputs`, so the deduplication is not valid."];
+
+uniqueVertexHyperedges[data_, unfolding_] := ModuleScope[
+  foldedHyperedges = Normal @ data["Expressions"];
+  foldedInputs = Normal @ data["EventInputs"];
+  foldedOutputs = Normal @ data["EventOutputs"];
+  foldedRuleIndices = Normal @ data["EventRuleIndices"];
+  (* For every vertex of the outputs of every rule, 0 if it is in the inputs, and the index of the created vertex
+     otherwise. *)
+  createdVertexIndices = Function[{rule}, With[{
+      created = DeleteDuplicates @ DeleteCases[
+        Catenate[Last[rule]], Alternatives @@ Verbatim /@ Catenate[First[rule]]]},
+    Lookup[AssociationThread[created -> Range[Length[created]]], Key[#], 0] & /@ Catenate[Last[rule]]
+  ]] /@ data["Rules"];
+  hyperedges = foldedHyperedges[[unfolding["TokenFoldedTokens"]]];
+  nextVertex = Max[0, Cases[Catenate[hyperedges[[First @ unfolding["EventOutputs"]]]], _Integer]];
+  MapThread[
+    Function[{foldedEvent, inputs, outputs, generation},
+      Module[{eventInputs, eventOutputs, createdIndices, inputVertices, vertices},
+        eventInputs = foldedHyperedges[[foldedInputs[[foldedEvent]]]];
+        eventOutputs = foldedHyperedges[[foldedOutputs[[foldedEvent]]]];
+        createdIndices = createdVertexIndices[[foldedRuleIndices[[foldedEvent]]]];
+        (* folded vertex -> {vertex of this instance, ...} *)
+        inputVertices = Merge[
+          MapThread[Rule, {Catenate[eventInputs], Catenate[hyperedges[[inputs]]]}], DeleteDuplicates];
+        vertices = If[Length[createdIndices] === Length[Catenate[eventOutputs]],
+          MapThread[
+            If[#2 === 0, Lookup[inputVertices, Key[#1], {}], {nextVertex + #2}] &,
+            {Catenate[eventOutputs], createdIndices}]
+        ,
+          {{}}
+        ];
+        If[!AllTrue[vertices, Length[#] === 1 &],
+          throw[Failure[
+            "inconsistentUnfoldedEvent",
+            <|"generation" -> generation,
+              "outputs" -> eventOutputs,
+              "rule" -> data["Rules"][[foldedRuleIndices[[foldedEvent]]]],
+              "inputs" -> eventInputs|>]]
+        ];
+        nextVertex += Max[createdIndices, 0];
+        hyperedges[[outputs]] = TakeList[First /@ vertices, Length /@ eventOutputs];
+      ]],
+    Rest /@ {
+      unfolding["EventFoldedEvents"],
+      unfolding["EventInputs"],
+      unfolding["EventOutputs"],
+      unfolding["EventGenerations"]}];
+  hyperedges
+];
+
+(* Unfolds the tokens and events and evaluates the rules again to get the hyperedges, which is what the
+   multihistory is if it is generated without deduplication. It does not use the hyperedges of the tokens after the
+   initial state, so the hyperedges of a deduplication can be compared with it. *)
 
 declareMessage[
   General::unmatchedUnfoldedEvent,
@@ -65,11 +155,7 @@ declareMessage[
 
 hypergraphUnfolding[data_, maxGeneration_] := ModuleScope[
   rules = data["Rules"];
-  maxInputCount = Max[Length /@ rules[[All, 1]], 0];
-  (* The same order as libSetReplace uses in generateHypergraphSubstitutionSystem: lists of tokens are compared by
-     elements first, and by lengths if one starts with the other. *)
-  unfolding = unfoldingLists[
-    data, maxGeneration, {PadRight[Sort[#1], maxInputCount], PadRight[#1, maxInputCount], #2} &];
+  unfolding = hypergraphUnfoldingLists[data, maxGeneration];
   ruleIndices = Normal[data["EventRuleIndices"]][[unfolding["EventFoldedEvents"]]];
   expressions = Normal[data["Expressions"]][[unfolding["TokenFoldedTokens"]]];
   nextVertex = Max[0, Cases[Catenate[expressions[[First @ unfolding["EventOutputs"]]]], _Integer]];

@@ -70,6 +70,103 @@
         VerificationTest[Unfold[multihistory, 1.5], generate[binaryTreeRule, {{1, 2}, {1, 3}}, 1.5]]
       }],
 
+      (* Vertices of the unfolding *)
+
+      (* The event of the folded cycle has inputs {1, 2}, {2, 3} and outputs {1, 2}, {2, 3}: the vertex that it
+         creates has the name of the vertex that it replaces. A rule that keeps that vertex has the same folded
+         multihistory, so the rules say which vertices are new. *)
+      With[{
+          init = {{1, 2}, {2, 3}, {3, 1}},
+          keepingRule = {{1, 2}, {2, 3}} -> {{1, 2}, {2, 3}},
+          generateFolded =
+            GenerateMultihistory[HypergraphSubstitutionSystem[#], TokenDeduplication -> "SameContext"] &}, {
+        VerificationTest[
+          historyLists[generateFolded[cycleRule] @ init], historyLists[generateFolded[keepingRule] @ init]],
+        VerificationTest[
+          Normal[Last[generateFolded[cycleRule] @ init]["Expressions"]], {{1, 2}, {2, 3}, {3, 1}}],
+        VerificationTest[Unfold[generateFolded[cycleRule] @ init, 2], generate[cycleRule, init, 2]],
+        VerificationTest[Unfold[generateFolded[keepingRule] @ init, 2], generate[keepingRule, init, 2]],
+        VerificationTest[
+          Normal[Last[Unfold[generateFolded[cycleRule] @ init, 1]]["Expressions"]],
+          {{1, 2}, {2, 3}, {3, 1}, {1, 4}, {4, 3}, {3, 5}, {5, 2}, {2, 6}, {6, 1}}],
+        (* The vertices keep their names, and everything else is the same. *)
+        VerificationTest[
+          Normal[Last[Unfold[generateFolded[cycleRule] @ init, 1, "UniqueVertices" -> False]]["Expressions"]],
+          {{1, 2}, {2, 3}, {3, 1}, {1, 2}, {2, 3}, {3, 1}, {1, 2}, {2, 3}, {3, 1}}],
+        VerificationTest[
+          KeyDrop[historyLists[Unfold[generateFolded[cycleRule] @ init, 2, "UniqueVertices" -> False]], "Expressions"],
+          KeyDrop[historyLists[generate[cycleRule, init, 2]], "Expressions"]],
+        VerificationTest[
+          Unfold[generateFolded[cycleRule] @ init, 2, "UniqueVertices" -> False],
+          Unfold[generateFolded[keepingRule] @ init, 2, "UniqueVertices" -> False],
+          SameTest -> (historyLists[#1] === historyLists[#2] &)],
+        VerificationTest[
+          Unfold[2, "UniqueVertices" -> False] @ generateFolded[cycleRule] @ init,
+          Unfold[generateFolded[cycleRule] @ init, 2, "UniqueVertices" -> False]],
+        VerificationTest[
+          Unfold["UniqueVertices" -> True] @ generate[cycleRule, init, 2], generate[cycleRule, init, 2]],
+        (* The names that are kept and the rules are enough for the unique names. *)
+        VerificationTest[
+          Unfold[Unfold[generateFolded[#] @ init, 2, "UniqueVertices" -> False]], generate[#, init, 2]] & /@
+            {cycleRule, keepingRule}
+      }],
+
+      (* Without a loop: the new vertex of the second rule gets the name of the vertex 4 that the first rule keeps. *)
+      With[{
+          rules = {{{4, 3, 3}} -> {{3, 4}}, {{4, 3, 3}} -> {{3, 1}}},
+          folded = GenerateMultihistory[
+            HypergraphSubstitutionSystem[{{{4, 3, 3}} -> {{3, 4}}, {{4, 3, 3}} -> {{3, 1}}}],
+            TokenDeduplication -> "SameContext"] @ {{4, 3, 3}}}, {
+        VerificationTest[Normal[Last[folded]["Expressions"]], {{4, 3, 3}, {3, 4}}],
+        VerificationTest[Unfold[folded], generate[rules, {{4, 3, 3}}, 2]],
+        VerificationTest[Normal[Last[Unfold[folded]]["Expressions"]], {{4, 3, 3}, {3, 4}, {3, 5}}],
+        VerificationTest[
+          Normal[Last[Unfold[folded, "UniqueVertices" -> False]]["Expressions"]], {{4, 3, 3}, {3, 4}, {3, 4}}],
+        VerificationTest[Unfold[Unfold[folded, "UniqueVertices" -> False]], generate[rules, {{4, 3, 3}}, 2]]
+      }],
+
+      (* A generated multihistory has no vertices to rename. *)
+      Function[{rules, init, generation},
+        With[{multihistory = generate[rules, init, generation]},
+          VerificationTest[Unfold[multihistory, "UniqueVertices" -> False], multihistory]
+        ]
+      ] @@@ systems,
+
+      (* The rules are not used if the vertices keep their names. *)
+      With[{multihistory = DeduplicateTokens[generate[binaryTreeRule, {{1, 2}, {1, 3}}, 2], 4, 7]},
+        VerificationTest[
+          historyLists[Unfold[
+            Multihistory[First[multihistory], Append[Last[multihistory], "Rules" -> {}]], "UniqueVertices" -> False]],
+          historyLists[Unfold[multihistory, "UniqueVertices" -> False]]]
+      ],
+
+      (* A vertex that the rule keeps has to be a vertex of the inputs, which 3 is not, and the outputs have to have
+         as many vertices as the outputs of the rule. The names are not checked if they are kept. *)
+      Function[{hyperedge},
+        With[{
+            multihistory = hypergraphHistory[
+              {{{1, 2}} -> {{1, 2}}},
+              1,
+              Infinity,
+              "Complete",
+              {{1, 2}, hyperedge},
+              {0, 1},
+              {{}, {1}},
+              {{1}, {2}},
+              {0, 1}]}, {
+          testUnevaluated[Unfold[multihistory], {Unfold::inconsistentUnfoldedEvent}],
+          VerificationTest[Unfold[multihistory, "UniqueVertices" -> False], multihistory]
+        }]
+      ] /@ {{1, 3}, {1}},
+
+      With[{multihistory = generate[binaryTreeRule, {{1, 2}, {1, 3}}, 2]}, {
+        testUnevaluated[
+          Unfold[multihistory, "UniqueVertices" -> #], {Unfold::invalidUniqueVertices}] & /@ {1, "x", Automatic},
+        testUnevaluated[Unfold[multihistory, 1, "UniqueVertices" -> 1], {Unfold::invalidUniqueVertices}],
+        testUnevaluated[Unfold[multihistory, "x" -> 1], {Unfold::optx}],
+        testUnevaluated[Unfold[multihistory, 1, 2, "UniqueVertices" -> False], {Unfold::unexpectedArguments}]
+      }],
+
       (** DeduplicateTokens **)
 
       With[{multihistory = generate[binaryTreeRule, {{1, 2}, {1, 3}}, 2]}, {
