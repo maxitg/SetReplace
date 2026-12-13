@@ -265,14 +265,16 @@ zeroPreferenceProduct[{a_, b_}, {c_, d_}] := {zeroPreferenceProduct[a, c], zeroP
 
 sequencePatternLengthRange[Verbatim[Repeated][p_]] := {Min @ sequencePatternLengthRange[p], Infinity};
 sequencePatternLengthRange[Verbatim[RepeatedNull][_]] := {0, Infinity};
-(* Without Except[_List], {min, max} and {n} would match max. *)
-sequencePatternLengthRange[Verbatim[Repeated][p_, max : Except[_List]]] :=
+(* Only integer and Infinity counts: the matcher doesn't evaluate counts, and matches nothing with other ones, which get
+   {Infinity, 0} below. Infinity is a symbol in a held pattern. *)
+sequencePatternLengthRange[Verbatim[Repeated][p_, max : _Integer | Infinity | DirectedInfinity[1]]] :=
   zeroPreferenceProduct[{1, max}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[Verbatim[RepeatedNull][p_, max : Except[_List]]] :=
+sequencePatternLengthRange[Verbatim[RepeatedNull][p_, max : _Integer | Infinity | DirectedInfinity[1]]] :=
   {0, zeroPreferenceProduct[max, Max @ sequencePatternLengthRange[p]]};
-sequencePatternLengthRange[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {min_, max_}]] :=
+sequencePatternLengthRange[(Verbatim[Repeated] | Verbatim[RepeatedNull])[
+    p_, {min_Integer, max : _Integer | Infinity | DirectedInfinity[1]}]] :=
   zeroPreferenceProduct[{min, max}, sequencePatternLengthRange[p]];
-sequencePatternLengthRange[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {n_}]] :=
+sequencePatternLengthRange[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {n_Integer}]] :=
   zeroPreferenceProduct[{n, n}, sequencePatternLengthRange[p]];
 sequencePatternLengthRange[Verbatim[Repeated][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[RepeatedNull][___]] := {Infinity, 0};

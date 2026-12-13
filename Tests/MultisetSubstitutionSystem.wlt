@@ -191,6 +191,10 @@
         {{x_, y_.}, {1, 2}},
         {{Longest[x__, 1], Shortest[y_, 2]}, {2, Infinity}},
         {{Repeated[_, {0, 2}], RepeatedNull[_, {3}]}, {3, 5}},
+        {{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}, {2, Infinity}},
+        {HoldPattern[{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}], {2, Infinity}},
+        (* The matcher matches nothing with a count that is not an integer or Infinity. *)
+        {HoldPattern[{Repeated[_, 1 + 1]}], {Infinity, 0}},
         {{IgnoringInactive[_], IgnoringInactive[__]}, {2, Infinity}},
         {{Literal[x__]}, {1, Infinity}}},
 
@@ -201,7 +205,11 @@
               Longest[Evaluate[++evaluationCount], 1],
               Optional[Evaluate[++evaluationCount]],
               IgnoringInactive[Evaluate[++evaluationCount]],
-              Literal[Evaluate[++evaluationCount]]}]];
+              Literal[Evaluate[++evaluationCount]],
+              Repeated[_, ++evaluationCount],
+              RepeatedNull[_, {++evaluationCount}],
+              Repeated[_, {++evaluationCount, 2}],
+              RepeatedNull[_, {0, ++evaluationCount}]}]];
           evaluationCount],
         0],
 
