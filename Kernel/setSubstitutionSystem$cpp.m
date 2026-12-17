@@ -199,13 +199,18 @@ setSubstitutionSystem$cpp[
 
   numericAtomLists = decodeAtomLists[cpp$setExpressions[setID]];
   events = decodeEvents[cpp$setEvents[setID]];
-  maxCompleteGeneration = checkAbort[
-    Replace[cpp$maxCompleteGeneration[setID], LibraryFunctionError[___] -> Missing["Unknown", $Aborted]]
+  (* Assign in the handler and return after CheckAbort, as CheckAbort gives $Aborted instead of the handler's value when
+     it passes on an abort that the caller holds in AbortProtect. *)
+  checkAbort[
+    maxCompleteGeneration =
+      Replace[cpp$maxCompleteGeneration[setID], LibraryFunctionError[___] -> Missing["Unknown", $Aborted]]
   ,
-    Missing["Unknown", $Aborted]
+    maxCompleteGeneration = Missing["Unknown", $Aborted];
+    abortedQ = True
   ,
     PropagateAborts -> If[returnOnAbortQ, Automatic, True]
   ];
+  If[abortedQ && !returnOnAbortQ, Return @ $Aborted];
 
   resultAtoms = Union[Catenate[numericAtomLists]];
   inversePartialGlobalMap = Association[Reverse /@ Normal @ globalIndex];
