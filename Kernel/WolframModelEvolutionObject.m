@@ -175,9 +175,6 @@ propertyEvaluate[False, boundary_][evolution_, rest___] :=
     propertyEvaluate[True, boundary][deleteIncompleteGenerations[evolution], rest]
   ];
 
-propertyEvaluate[False, boundary_][evolution_, rest___] :=
-  propertyEvaluate[True, boundary][deleteIncompleteGenerations[evolution], rest];
-
 propertyEvaluate[includePartialGenerations : Except[True | False], _][__] := throw[Failure[
   "invalidOptionChoice",
   <|"option" -> "IncludePartialGenerations", "value" -> includePartialGenerations, "choices" -> {True, False}|>]];
