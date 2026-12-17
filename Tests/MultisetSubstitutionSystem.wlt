@@ -449,9 +449,15 @@
       ];
     ),
     "tests" -> {
-      (* One test per System` symbol, so that a failure names the construct. *)
-      With[{name = #}, VerificationTest[symbolPatternBoundsViolations[name], {}]] & /@
-        Select[Names["System`*"], MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
+      (* Skipped before WL 15 because of a WL 12.3 bug: its subkernels die here, mostly while testing Condition.
+         #769 removes the skip when it moves CI to WL 15.0. *)
+      If[$VersionNumber < 15,
+        {}
+      ,
+        (* One test per System` symbol, so that a failure names the construct. *)
+        With[{name = #}, VerificationTest[symbolPatternBoundsViolations[name], {}]] & /@
+          Select[Names["System`*"], MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
+      ]
     }
   |>
 |>
