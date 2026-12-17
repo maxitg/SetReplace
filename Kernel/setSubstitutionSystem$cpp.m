@@ -177,6 +177,9 @@ setSubstitutionSystem$cpp[
     IntegerDigits[RandomInteger[{0, $maxUInt32}], 2^16, 2]
   ];
 
+  (* Record aborts. One that the caller holds in AbortProtect runs the handler without stopping this function, so
+     without the record, the evolution would look complete although it didn't finish. *)
+  abortedQ = False;
   checkAbort[
     cpp$setReplace[
       setID,
@@ -185,13 +188,13 @@ setSubstitutionSystem$cpp[
         {Infinity | (_ ? MissingQ) -> $unset},
       timeConstraint /. Infinity -> $unset]
   ,
-    Null
+    abortedQ = True
   ,
     PropagateAborts -> If[returnOnAbortQ, Automatic, True]
   ];
 
-  terminationReason = $terminationReasonCodes[cpp$terminationReason[setID]];
-  If[(terminationReason === $timeConstraint) && !returnOnAbortQ, Return @ $Aborted];
+  terminationReason = If[abortedQ, $Aborted, $terminationReasonCodes[cpp$terminationReason[setID]]];
+  If[MemberQ[{$timeConstraint, $Aborted}, terminationReason] && !returnOnAbortQ, Return @ $Aborted];
   terminationReason = Replace[terminationReason, $notTerminated -> $timeConstraint];
 
   numericAtomLists = decodeAtomLists[cpp$setExpressions[setID]];
