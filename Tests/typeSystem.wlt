@@ -87,7 +87,10 @@
       Unprotect[$SetReplaceTypeGraph];
       Unprotect[$SetReplaceProperties];
       Unprotect[$SetReplaceTypes];
+      (* initializeTypeSystem defines the properties of the package again. *)
+      Unprotect @@ originalProperties;
       initializeTypeSystem[];
+      Protect @@ originalProperties;
       Protect[$SetReplaceTypes];
       Protect[$SetReplaceProperties];
       Protect[$SetReplaceTypeGraph];

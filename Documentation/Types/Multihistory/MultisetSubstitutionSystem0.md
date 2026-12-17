@@ -17,7 +17,7 @@ It is implemented as an [`Association`](https://reference.wolfram.com/language/g
 termination reason, contents of expressions, rule indices used for each event, event inputs and outputs, generations,
 separations of expressions and other values used for optimization.
 
-There are no properties implemented for it yet, however, it can be
+It supports the [`TokenEventGraph`](/Documentation/Properties/TokenEventGraph.md) property. It can also be
 [converted](/Documentation/TypeSystem/SetReplaceTypeConvert.md) to a
 [WolframModelEvolutionObject](/Documentation/SymbolsAndFunctions/WolframModelAndWolframModelEvolutionObject/WolframModelAndWolframModelEvolutionObject.md)
 for backwards compatibility.

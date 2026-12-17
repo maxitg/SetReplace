@@ -7,16 +7,14 @@ from the initial state. More precisely, the generation of the tokens in the init
 generation of an event is defined as the maximum of the generations of its inputs plus one. The generation of a token is
 the same as the generation of its creator event.
 
-A neat feature of the `TokenEventGraph` property is that it arranges tokens and events in layers corresponding to their
-generations. In the following example, the tokens and events are labeled with their generation numbers:
+A neat feature of the [`TokenEventGraph`](/Documentation/Properties/TokenEventGraph.md) property is that it arranges
+tokens and events in layers corresponding to their generations. In the following example, the tokens and events are
+labeled with their generation numbers:
 
 ```wl
-In[] := #["ExpressionsEventsGraph",
-          VertexLabels -> Placed["Name", After, Replace[{{"Expression", n_} :> #["ExpressionGenerations"][[n]],
-                                                         {"Event", n_} :> #["EventGenerations"][[n]]}]]] & @
-  SetReplaceTypeConvert[WolframModelEvolutionObject] @
-    GenerateMultihistory[MultisetSubstitutionSystem[{a__} /; Total[{a}] == 5 :> {Total[{a}] - 1, Total[{a}] + 1}],
-                         MaxEvents -> 3] @ {1, 2, 3}
+In[] := TokenEventGraph[VertexLabels -> Placed["Generation", After]] @
+  GenerateMultihistory[MultisetSubstitutionSystem[{a__} /; Total[{a}] == 5 :> {Total[{a}] - 1, Total[{a}] + 1}],
+                       MaxEvents -> 3] @ {1, 2, 3}
 ```
 
 <img src="/Documentation/Images/TokenEventGraphGenerations.png"
