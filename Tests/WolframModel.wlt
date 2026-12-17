@@ -1630,6 +1630,23 @@
         ]
       ],
 
+      (*** Incomplete generations can't be dropped if the max complete generation is missing, here because an abort
+           stopped its computation. With no events allowed, only that computation evaluates the rule's condition. ***)
+      With[{rule = <|"PatternRules" -> {{a_, b_}} /; (Abort[]; True) :> {{a, b}}|>}, {
+        With[{evolution = WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, Method -> "Symbolic"]},
+          testUnevaluated[
+            evolution["AllEventsCount", "IncludePartialGenerations" -> False],
+            {WolframModelEvolutionObject::missingMaxCompleteGeneration}
+          ]
+        ],
+
+        (*** Automatic steps drop incomplete generations too. Here, the abort also stops the evolution. ***)
+        testUnevaluated[
+          WolframModel[rule, {{1, 2}}, Automatic, "AllEventsCount", Method -> "Symbolic"],
+          {WolframModel::missingMaxCompleteGeneration}
+        ]
+      }],
+
       VerificationTest[
         WolframModel[
           {{1, 2}} -> {}, {{1, 2}, {2, 3}, {3, 4}, {4, 5}}, <|"MaxEvents" -> 3|>, "IncludePartialGenerations" -> False],
