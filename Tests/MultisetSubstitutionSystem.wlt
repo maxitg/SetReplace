@@ -449,10 +449,8 @@
       ];
     ),
     "tests" -> {
-      (* One test per System` symbol, so that a failure names the construct. Each check is skipped before WL 15 because
-         of a WL 12.3 bug: its subkernels die here, mostly while testing Condition. The tests stay, as test.wls reports
-         a group without tests as failed on 12.3. #769 removes the skip when it moves CI to WL 15.0. *)
-      With[{name = #}, VerificationTest[If[$VersionNumber < 15, {}, symbolPatternBoundsViolations[name]], {}]] & /@
+      (* One test per System` symbol, so that a failure names the construct. *)
+      With[{name = #}, VerificationTest[symbolPatternBoundsViolations[name], {}]] & /@
         Select[Names["System`*"], MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
     }
   |>
