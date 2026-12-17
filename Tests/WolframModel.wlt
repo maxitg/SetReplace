@@ -1511,6 +1511,39 @@
         "abortPropagated"
       ],
 
+      (*** The same if the abort comes while the Symbolic method computes the max complete generation. With no events
+           allowed, only that computation evaluates the rule's condition. ***)
+      With[{rule = <|"PatternRules" -> {{a_, b_}} /; (Abort[]; True) :> {{a, b}}|>}, {
+        VerificationTest[
+          WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, Method -> "Symbolic"]["CompleteGenerationsCount"],
+          Missing["Unknown", $Aborted]
+        ],
+
+        VerificationTest[
+          CheckAbort[
+            {WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "FinalState", Method -> "Symbolic"], "next"},
+            "abortPropagated"],
+          "abortPropagated"
+        ],
+
+        VerificationTest[
+          CheckAbort[
+            {SetReplace[{{1, 2}}, {{a_, b_}} /; (Abort[]; True) :> {{a, b}}, 0, Method -> "Symbolic"], "next"},
+            "abortPropagated"],
+          "abortPropagated"
+        ],
+
+        (*** An abort that the caller holds in AbortProtect should reach the caller once AbortProtect ends. ***)
+        VerificationTest[
+          CheckAbort[
+            AbortProtect[
+              WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "FinalState", Method -> "Symbolic"];
+              "afterWolframModel"],
+            "abortPropagated"],
+          "abortPropagated"
+        ]
+      }],
+
       (*** An abort that the caller holds in AbortProtect doesn't stop WolframModel. It should give $Aborted instead of
            a final state, and the abort should reach the caller once AbortProtect ends. ***)
       VerificationTest[
