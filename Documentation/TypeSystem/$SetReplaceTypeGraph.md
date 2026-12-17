@@ -9,10 +9,11 @@ In[] := $SetReplaceTypeGraph
 ```
 
 <img src="/Documentation/Images/$SetReplaceTypeGraph.png"
-     width="787.8"
+     width="787.2"
      alt="Out[] = Graph[...
        AtomicStateSystem v0 -> MultisetSubstitutionSystem v0,
-       MultisetSubstitutionSystem v0 -> WolframModelEvolutionObject v2
+       MultisetSubstitutionSystem v0 -> WolframModelEvolutionObject v2,
+       MultisetSubstitutionSystem v0 -> TokenEventGraph[...]
      ...]">
 
 It is a [`Graph`](https://reference.wolfram.com/language/ref/Graph.html) representation of a directed hypergraph with

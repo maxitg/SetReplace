@@ -5,5 +5,5 @@ _SetReplace_:
 
 ```wl
 In[] := $SetReplaceProperties
-Out[] = {}
+Out[] = {TokenEventGraph}
 ```

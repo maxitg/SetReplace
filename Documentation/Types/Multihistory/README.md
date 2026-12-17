@@ -13,8 +13,7 @@ In[] := GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], Ma
      width="426.6"
      alt="Out[] = Multihistory[... MultisetSubstitutionSystem v0 ...]">
 
-You will be able to use [`properties`](/Documentation/Properties/README.md) to extract information about multihistories,
-but we have not implemented any properties yet.
+You can use [properties](/Documentation/Properties/README.md) to extract information about multihistories.
 
 - [`AtomicStateSystem`](AtomicStateSystem0.md)
 - [`MultisetSubstitutionSystem`](MultisetSubstitutionSystem0.md)
