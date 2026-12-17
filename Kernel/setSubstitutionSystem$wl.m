@@ -361,11 +361,15 @@ setSubstitutionSystem$wl[
   (* Assign in the handler and return after CheckAbort, as CheckAbort gives $Aborted instead of the handler's value when
      it passes on an abort that the caller holds in AbortProtect. *)
   abortedQ = False;
-  CheckAbort[
+  checkAbort[
     maxCompleteGenerationResult =
-      Min[maxCompleteGeneration[outputWithMetadata[[1, 1]], renamedRules], generationsCount],
+      Min[maxCompleteGeneration[outputWithMetadata[[1, 1]], renamedRules], generationsCount]
+  ,
     maxCompleteGenerationResult = Missing["Unknown", $Aborted];
-    abortedQ = True];
+    abortedQ = True
+  ,
+    PropagateAborts -> If[returnOnAbortQ, Automatic, True]
+  ];
   If[abortedQ && !returnOnAbortQ, Return[$Aborted]];
 
   WolframModelEvolutionObject[<|
