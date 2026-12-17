@@ -2,7 +2,7 @@
 name: Weed report
 about: Report something that is not working to help us improve
 title: ""
-labels: weed
+type: Weed
 assignees: ""
 ---
 
