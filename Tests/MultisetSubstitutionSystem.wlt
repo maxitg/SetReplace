@@ -199,19 +199,15 @@
         {{Literal[x__]}, {1, Infinity}}},
 
       (* The bounds are inferred without evaluating the pattern. *)
-      VerificationTest[
-        Block[{evaluationCount = 0},
-          patternLengthBounds[HoldPattern[{
-              Longest[Evaluate[++evaluationCount], 1],
-              Optional[Evaluate[++evaluationCount]],
-              IgnoringInactive[Evaluate[++evaluationCount]],
-              Literal[Evaluate[++evaluationCount]],
-              Repeated[_, ++evaluationCount],
-              RepeatedNull[_, {++evaluationCount}],
-              Repeated[_, {++evaluationCount, 2}],
-              RepeatedNull[_, {0, ++evaluationCount}]}]];
-          evaluationCount],
-        0],
+      VerificationTest[Block[{evaluationCount = 0}, patternLengthBounds[#]; evaluationCount], 0] & /@ {
+        HoldPattern[{Longest[Evaluate[++evaluationCount], 1]}],
+        HoldPattern[{Optional[Evaluate[++evaluationCount]]}],
+        HoldPattern[{IgnoringInactive[Evaluate[++evaluationCount]]}],
+        HoldPattern[{Literal[Evaluate[++evaluationCount]]}],
+        HoldPattern[{Repeated[_, ++evaluationCount]}],
+        HoldPattern[{RepeatedNull[_, {++evaluationCount}]}],
+        HoldPattern[{Repeated[_, {++evaluationCount, 2}]}],
+        HoldPattern[{RepeatedNull[_, {0, ++evaluationCount}]}]},
 
       (* Fails on WL versions newer than the version gate in sequencePatternLengthRange, as a reminder to raise it and
          to check the "Multiset System Pattern Constructs" tests there. *)

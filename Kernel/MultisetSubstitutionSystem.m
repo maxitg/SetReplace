@@ -282,7 +282,8 @@ sequencePatternLengthRange[Verbatim[RepeatedNull][___]] := {Infinity, 0};
 (* Variable-length sequences are not allowed as a second argument to Except. *)
 sequencePatternLengthRange[_Except] := {1, 1};
 
-(* A priority only orders the matches. *)
+(* Longest and Shortest keep the lengths of their pattern: they only choose among the ways it matches the same tokens.
+   They don't control the event order, which a future EventOrder option will set. *)
 sequencePatternLengthRange[Verbatim[Longest][p_] | Verbatim[Longest][p_, _]] := sequencePatternLengthRange[p];
 sequencePatternLengthRange[Verbatim[Longest][___]] := {Infinity, 0};
 sequencePatternLengthRange[Verbatim[Shortest][p_] | Verbatim[Shortest][p_, _]] := sequencePatternLengthRange[p];
