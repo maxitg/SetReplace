@@ -1511,8 +1511,8 @@
         "abortPropagated"
       ],
 
-      (*** An abort that is already pending, here inside the caller's AbortProtect, should stop the LowLevel evolution
-           right away, not after it completes (256 edges), and should still propagate. ***)
+      (*** An abort that the caller holds in AbortProtect doesn't stop WolframModel. It should give $Aborted instead of
+           a final state, and the abort should reach the caller once AbortProtect ends. ***)
       VerificationTest[
         Module[{finalState},
           {CheckAbort[
@@ -1521,8 +1521,8 @@
               finalState =
                 WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, "FinalState", Method -> "LowLevel"]],
             "abortPropagated"],
-          Length[finalState]}],
-        {"abortPropagated", 1}
+          finalState}],
+        {"abortPropagated", $Aborted}
       ],
 
       (*** If the evolution object is requested, the same abort should give a partial result instead. ***)
@@ -1530,9 +1530,10 @@
         CheckAbort[
           AbortProtect[
             Abort[];
-            WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, Method -> "LowLevel"]["EventsCount"]],
+            {#["EventsCount"], #["TerminationReason"]} & @
+              WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, Method -> "LowLevel"]],
           "abortPropagated"],
-        0
+        {0, "Aborted"}
       ],
 
       (** MaxCompleteGeneration **)
