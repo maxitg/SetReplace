@@ -358,13 +358,15 @@ setSubstitutionSystem$wl[
   initialEvent = {0, {} -> initWithMetadata[[All, 1]], 0};
   allEvents = Join[{initialEvent}, If[outputWithMetadata[[2, 2]] == {}, {}, outputWithMetadata[[2, 2, 1]]]];
   generationsCount = Max[allEvents[[All, 3]], 0];
-  maxCompleteGenerationResult = CheckAbort[
-    Min[maxCompleteGeneration[outputWithMetadata[[1, 1]], renamedRules], generationsCount],
-    If[returnOnAbortQ,
-      Missing["Unknown", $Aborted]
-    ,
-      Return[$Aborted]
-    ]];
+  (* Assign in the handler and return after CheckAbort, as CheckAbort gives $Aborted instead of the handler's value when
+     it passes on an abort that the caller holds in AbortProtect. *)
+  abortedQ = False;
+  CheckAbort[
+    maxCompleteGenerationResult =
+      Min[maxCompleteGeneration[outputWithMetadata[[1, 1]], renamedRules], generationsCount],
+    maxCompleteGenerationResult = Missing["Unknown", $Aborted];
+    abortedQ = True];
+  If[abortedQ && !returnOnAbortQ, Return[$Aborted]];
 
   WolframModelEvolutionObject[<|
     $version -> 2,
