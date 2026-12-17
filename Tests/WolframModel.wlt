@@ -1545,28 +1545,37 @@
               Range[2^22];
               evolution = WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, Method -> "LowLevel"]],
             2^23];
-          MatchQ[evolution["CompleteGenerationsCount"], _Integer | _Missing]],
-        True
+          evolution["CompleteGenerationsCount"]],
+        _Integer | _Missing,
+        SameTest -> MatchQ
       ],
 
       (*** The same with the Symbolic method, where the abort comes while the max complete generation is computed: with
-           no events allowed, only that computation evaluates the rule's condition, which takes 32 MB. A property should
-           then give $Aborted, or its value if the abort didn't stop the computation. ***)
-      VerificationTest[
-        With[{rule = <|"PatternRules" -> {{a_, b_}} /; (Range[2^22]; True) :> {{a, b}}|>},
-          Module[{evolution, maxCompleteGeneration},
+           no events allowed, only that computation evaluates the rule's condition, which takes 32 MB. ***)
+      With[{rule = <|"PatternRules" -> {{a_, b_}} /; (Range[2^22]; True) :> {{a, b}}|>}, {
+        VerificationTest[
+          Module[{evolution},
             MemoryConstrained[
               AbortProtect[evolution = WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, Method -> "Symbolic"]],
               2^23];
+            evolution["CompleteGenerationsCount"]],
+          _Integer | _Missing,
+          SameTest -> MatchQ
+        ],
+
+        (*** A property should then give $Aborted, or its value if the abort didn't stop the computation. ***)
+        VerificationTest[
+          Module[{maxCompleteGeneration},
             MemoryConstrained[
               AbortProtect[
                 maxCompleteGeneration =
                   WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "MaxCompleteGeneration", Method -> "Symbolic"]],
               2^23];
-            {MatchQ[evolution["CompleteGenerationsCount"], _Integer | _Missing],
-              MatchQ[maxCompleteGeneration, _Integer | $Aborted]}]],
-        {True, True}
-      ],
+            maxCompleteGeneration],
+          _Integer | $Aborted,
+          SameTest -> MatchQ
+        ]
+      }],
 
       (** MaxCompleteGeneration **)
 
