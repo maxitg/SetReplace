@@ -8,8 +8,24 @@ PackageExport["MultihistoryEvent"]
 
 SetUsage @ "
 TokenEventGraph[multihistory$] yields the token-event graph of a multihistory$.
+TokenEventGraph[multihistory$, opts$] uses Graph options opts$.
 * Token-event graph is a bipartite graph showing input and output tokens of every event.
+* Its vertices are MultihistoryToken[n$] and MultihistoryEvent[n$].
+* \"Index\", \"Content\", \"RuleIndex\" and \"Generation\" in VertexLabels and VertexStyle are replaced with the \
+corresponding values for each vertex.
 ";
+
+SetUsage @ "
+MultihistoryToken[n$] represents token number n$ of a multihistory in TokenEventGraph.
+";
+
+SyntaxInformation[MultihistoryToken] = {"ArgumentsPattern" -> {n_}};
+
+SetUsage @ "
+MultihistoryEvent[n$] represents event number n$ of a multihistory in TokenEventGraph.
+";
+
+SyntaxInformation[MultihistoryEvent] = {"ArgumentsPattern" -> {n_}};
 
 Options[TokenEventGraph] = Options[tokenEventGraph] = Normal @ Merge[{Options[Graph], {Background -> Automatic}}, Last];
 
@@ -59,32 +75,42 @@ parseVertexStyleRules[data_][arg_] :=
   parseElementRules[data, style[$lightTheme][$tokenVertexStyle], style[$lightTheme][$eventVertexStyle]][arg];
 
 parseLabelRules[data_][Automatic] := parseLabelRules[data] @ {
-  _MultihistoryToken :> Placed[{"Content" /. {l___} :> ToString[{l}], Row[{"Index: ", "Index"}]}, {After, Tooltip}],
+  _MultihistoryToken -> Placed[{"Content", Row[{"Index: ", "Index"}]}, {After, Tooltip}],
   _MultihistoryEvent ->
     Placed[{If[Length[data["Rules"]] > 1, "RuleIndex", ""], Row[{"Index: ", "Index"}]}, {After, Tooltip}]
 };
 
-parseLabelRules[data_][arg_] := parseElementRules[data, "", ""][arg];
+parseLabelRules[data_][arg_] := parseElementRules[data, "", "", tokenLabel][arg];
 
-parseElementRules[data_, default__][arg_] := parseElementRules[data, default][_ -> arg];
+(* Graph would draw the elements of a list as separate labels. *)
 
-parseElementRules[data_, default__][rule : _Rule | _RuleDelayed] := parseElementRules[data, default][{rule}];
+tokenLabel[token_List] := HoldForm[token];
+tokenLabel[token_] := token;
 
-tokenPropertyRules[data_, n_] := <|
+parseElementRules[data_, args__][arg_] := parseElementRules[data, args][_ -> arg];
+
+parseElementRules[data_, args__][rule : _Rule | _RuleDelayed] := parseElementRules[data, args][{rule}];
+
+tokenPropertyRules[data_, n_, tokenFunction_] := <|
   "Index" -> n,
-  "Content" :> data["Expressions"]["Part", n],
+  "Content" :> tokenFunction[data["Expressions"]["Part", n]],
   "RuleIndex" -> "",
   "Generation" :> data["EventGenerations"]["Part", data["ExpressionCreatorEvents"]["Part", n]]
 |>;
 
-eventPropertyRules[data_, n_] := <|
+eventPropertyRules[data_, n_, tokenFunction_] := <|
   "Index" -> n,
-  "Content" :>
-    Rule @@ (data["Expressions"]["Part", #] & /@ data[#]["Part", n + 1] & /@ {"EventInputs", "EventOutputs"}),
+  "Content" :> Rule @@
+    (tokenFunction[data["Expressions"]["Part", #]] & /@ data[#]["Part", n + 1] & /@ {"EventInputs", "EventOutputs"}),
   "RuleIndex" :> data["EventRuleIndices"]["Part", n + 1],
   "Generation" :> data["EventGenerations"]["Part", n + 1]
 |>;
 
-parseElementRules[data_, defaultToken_, defaultEvent_][rules : {(_Rule | _RuleDelayed)...}] :=
-  #1[n_] :> Replace[#1[n], Append[rules /. #2[data, n], _ -> #3]] & @@@
+(* tokenFunction is only applied on the right-hand sides, so that conditions on the left can use the original tokens. *)
+
+parseElementRules[data_, defaultToken_, defaultEvent_, tokenFunction_ : Identity][
+    rules : {(_Rule | _RuleDelayed)...}] :=
+  #1[n_] :> Replace[
+      #1[n],
+      Append[MapAt[ReplaceAll[#2[data, n, Identity]], rules, {All, 1}] /. #2[data, n, tokenFunction], _ -> #3]] & @@@
     {{MultihistoryToken, tokenPropertyRules, defaultToken}, {MultihistoryEvent, eventPropertyRules, defaultEvent}};
