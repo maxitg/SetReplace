@@ -23,17 +23,21 @@ PatternLengthBounds[pattern_] := patternLengthBounds[pattern];
 
 (* Implementation *)
 
+(* Held, so that no part of the pattern evaluates, even if the caller keeps the pattern unevaluated. *)
+Attributes[patternLengthBounds] = {HoldAllComplete};
+
 patternLengthBounds[Verbatim[HoldPattern][p_List]] :=
   Total[Append[ReleaseHold @ Map[patternSequenceLengthBounds, Hold[p], {2}], {0, 0}]];
 patternLengthBounds[p_List] := patternLengthBounds[HoldPattern[p]];
-patternLengthBounds[Verbatim[Alternatives][patterns__]] := MinMax[patternLengthBounds /@ {patterns}];
+patternLengthBounds[Verbatim[Alternatives][patterns__]] :=
+  MinMax[ReleaseHold @ Map[patternLengthBounds, Hold[{patterns}], {2}]];
 patternLengthBounds[(Verbatim[Condition] | Verbatim[PatternTest])[p_, _]] := patternLengthBounds[p];
 patternLengthBounds[Verbatim[Pattern][_, obj_]] := patternLengthBounds[obj];
 patternLengthBounds[Verbatim[Except][_, p_]] := patternLengthBounds[p];
-patternLengthBounds[Verbatim[Verbatim][p_List]] := ConstantArray[Length[p], 2];
+patternLengthBounds[Verbatim[Verbatim][p_List]] := ConstantArray[Length[Unevaluated[p]], 2];
 patternLengthBounds[_] := {0, Infinity};
 
-(* We need to hold the pattern from now on because patternSequenceLengthBounds may be called from inside HoldPattern.
+(* patternSequenceLengthBounds holds the pattern as well, because it may be called from inside HoldPattern.
    HoldAllComplete also keeps Evaluate in a held pattern unevaluated, and a held Sequence as one argument. *)
 
 Attributes[patternSequenceLengthBounds] := {HoldAllComplete};
