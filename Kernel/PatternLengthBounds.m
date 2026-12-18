@@ -28,6 +28,7 @@ Attributes[patternLengthBounds] = {HoldAllComplete};
 
 patternLengthBounds[Verbatim[HoldPattern][p_List]] :=
   Total[Append[ReleaseHold @ Map[patternSequenceLengthBounds, Hold[p], {2}], {0, 0}]];
+patternLengthBounds[Verbatim[HoldPattern][p_]] := patternLengthBounds[p];
 patternLengthBounds[p_List] := patternLengthBounds[HoldPattern[p]];
 patternLengthBounds[Verbatim[Alternatives][patterns__]] :=
   MinMax[ReleaseHold @ Map[patternLengthBounds, Hold[{patterns}], {2}]];

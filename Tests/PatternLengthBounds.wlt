@@ -24,7 +24,11 @@
         {x : {_, _}, {2, 2}},
         {{x_} ? (Length[#] > 0 &), {1, 1}},
         {Except[{1, 2}, {a_, b_}] /; a < b, {2, 2}},
-        {Verbatim[{_, __}], {2, 2}}},
+        {Verbatim[{_, __}], {2, 2}},
+        {HoldPattern[{a_, b_} /; a < b], {2, 2}},
+        {HoldPattern[x : {_, _}], {2, 2}},
+        {HoldPattern[{a_} | {b_, c_}], {1, 2}},
+        {HoldPattern[HoldPattern[{_}]], {1, 1}}},
 
       (* Patterns of other expressions get a bound that holds for any expression. *)
       VerificationTest[PatternLengthBounds[#], {0, Infinity}] & /@ {_, x_, __, ___, 1, "s", f[x_], a_ -> b_},
@@ -55,7 +59,9 @@
         HoldPattern[{Repeated[_, ++evaluationCount]}],
         HoldPattern[{RepeatedNull[_, {++evaluationCount}]}],
         HoldPattern[{Repeated[_, {++evaluationCount, 2}]}],
-        HoldPattern[{RepeatedNull[_, {0, ++evaluationCount}]}]},
+        HoldPattern[{RepeatedNull[_, {0, ++evaluationCount}]}],
+        HoldPattern[{++evaluationCount} | {++evaluationCount, ++evaluationCount}],
+        HoldPattern[x : Verbatim[{++evaluationCount}] /; ++evaluationCount > 0]},
 
       (* Nor the parts of an argument that the caller keeps unevaluated *)
       List @@ Map[
