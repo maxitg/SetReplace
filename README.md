@@ -120,7 +120,7 @@ You only need three things to use _SetReplace_:
 - Windows, macOS 13.5+, or Linux.
 - Windows only &mdash;
   [Microsoft Visual C++ Redistributable 2015+](https://support.microsoft.com/en-us/topic/the-latest-supported-visual-c-downloads-2647da03-1eea-4433-9aff-95f26a218cc0).
-- [Wolfram Language 12.3+](https://www.wolfram.com/language/)
+- [Wolfram Language 15.0+](https://www.wolfram.com/language/)
   including [WolframScript](https://www.wolfram.com/wolframscript/). A free version is available
   as [Wolfram Engine](https://www.wolfram.com/engine/).
 - A C++17 compiler to build the low-level part of the package. See

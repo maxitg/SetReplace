@@ -39,12 +39,6 @@ If[tryPopFlag["--disable-parallelization", "-dp"],
 ,
   $allowParallelization = True;
 
-  (* This hack fixes a bug in Mathematica 12.1.1: if any messages or Prints occur in a subkernel, unformatted
-     KernelObject is printed, obscuring any relevant information. It has been reported upstream. *)
-  LaunchKernels; (* trigger autoload *)
-  Unprotect[System`KernelObject];
-  System`KernelObject /: StringForm["From `1`:", ko_KernelObject] := $orangeColor <> "From subkernel:" <> $endColor;
-
   (* Launch kernels preemptively to avoid "Launching kernels..." interrupting test log *)
   CloseKernels[];
   LaunchKernels[];
