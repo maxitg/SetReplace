@@ -35,8 +35,14 @@
         {{Repeated[_, {0, 2}], RepeatedNull[_, {3}]}, {3, 5}},
         {{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}, {2, Infinity}},
         {HoldPattern[{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}], {2, Infinity}},
-        (* The matcher matches nothing with a count that is not an integer or Infinity. *)
+        (* The matcher matches nothing with a count that is not a non-negative integer or Infinity. *)
         {HoldPattern[{Repeated[_, 1 + 1]}], {Infinity, 0}},
+        {{Repeated[_, -1]}, {Infinity, 0}},
+        {{Repeated[__, -1], __}, {Infinity, Infinity}},
+        {{RepeatedNull[__, -1], __}, {Infinity, Infinity}},
+        {{RepeatedNull[__, {-1}], __}, {Infinity, Infinity}},
+        {{Repeated[_, {-1, 2}], ___}, {Infinity, Infinity}},
+        {{RepeatedNull[_, {0, -1}], ___}, {Infinity, Infinity}},
         {{IgnoringInactive[_], IgnoringInactive[__]}, {2, Infinity}},
         {{Literal[x__]}, {1, Infinity}}},
 

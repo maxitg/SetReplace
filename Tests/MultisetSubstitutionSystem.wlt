@@ -191,7 +191,14 @@
           eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[#], MaxGeneration -> 1] @ {{1}},
           {Pattern::patvar, GenerateMultihistory::ruleInstantiationMessage}] & /@
         {{{{Pattern[1, _], v2_}} :> {}, {{Pattern[2, _], v1_}} :> Module[{v2}, {v2}]},
-         {{{Pattern[Pattern[a, _], _], v2_}} :> {}, {{Pattern[2, _], v1_}} :> Module[{v2}, {v2}]}}
+         {{{Pattern[Pattern[a, _], _], v2_}} :> {}, {{Pattern[2, _], v1_}} :> Module[{v2}, {v2}]}},
+
+      (* Invalid counts give a message. Negative ones used to give Indeterminate bounds instead, which dropped the
+         events of the other rules. *)
+      testUnevaluated[
+          GenerateMultihistory[MultisetSubstitutionSystem[{#, {a_, b_} :> {a + b}}], MaxGeneration -> 1] @ {1, 2},
+          {Repeated::range, GenerateMultihistory::ruleInstantiationMessage}] & /@
+        {{Repeated[__, -1], __} :> {}, {Repeated[__, {-1}], __} :> {}, {Repeated[__, 1.5], __} :> {}}
     }
   |>,
   "Multiset System Matching" -> <|
