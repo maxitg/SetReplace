@@ -2,7 +2,26 @@ Package["SetReplace`"]
 
 PackageImport["GeneralUtilities`"]
 
-PackageScope["patternLengthBounds"]
+PackageExport["PatternLengthBounds"]
+
+(* Documentation *)
+
+SetUsage @ "
+PatternLengthBounds[pattern$] gives a lower and an upper bound {min$, max$} on the Length of the expressions that \
+match pattern$.
+";
+
+(* SyntaxInformation *)
+SyntaxInformation[PatternLengthBounds] = {"ArgumentsPattern" -> {pattern_}};
+
+(* Argument count *)
+PatternLengthBounds[args___] := 0 /;
+  !Developer`CheckArgumentCount[PatternLengthBounds[args], 1, 1] && False;
+
+(* main *)
+PatternLengthBounds[pattern_] := patternLengthBounds[pattern];
+
+(* Implementation *)
 
 patternLengthBounds[Verbatim[HoldPattern][p_List]] :=
   Total[Append[ReleaseHold @ Map[patternSequenceLengthBounds, Hold[p], {2}], {0, 0}]];

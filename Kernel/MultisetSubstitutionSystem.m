@@ -22,13 +22,13 @@ declareSystem[MultisetSubstitutionSystem,
 generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init_, parameters_] := Block[{
     expressions, eventRuleIndices, eventInputs, eventOutputs, eventGenerations, expressionCreatorEvents,
     expressionDestroyerEventCounts, destroyerChoices, instantiationCounts, instantiations},
-  Module[{rules, ruleInputCountRanges, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents,
+  Module[{rules, ruleInputCountBounds, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents,
           terminationReason},
     rules = parseRules[rawRules];
-    ruleInputCountRanges = patternLengthBounds /@ rules[[All, 1]];
+    ruleInputCountBounds = PatternLengthBounds /@ rules[[All, 1]];
     {maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs, maxEvents} = Values @ parameters;
-    minEventInputs = Max[minEventInputs, Min[ruleInputCountRanges[[All, 1]]]];
-    maxEventInputs = Min[maxEventInputs, Max[ruleInputCountRanges[[All, 2]]]];
+    minEventInputs = Max[minEventInputs, Min[ruleInputCountBounds[[All, 1]]]];
+    maxEventInputs = Min[maxEventInputs, Max[ruleInputCountBounds[[All, 2]]]];
 
     (* "HashTable" is causing memory leaks, so we are using Data`UnorderedAssociation instead. *)
 

@@ -1,10 +1,35 @@
 <|
   "PatternLengthBounds" -> <|
     "init" -> (
-      Global`patternLengthBounds = SetReplace`PackageScope`patternLengthBounds;
+      Attributes[Global`testUnevaluated] = Attributes[Global`testSymbolLeak] = {HoldAll};
+      Global`testUnevaluated[args___] := SetReplace`PackageScope`testUnevaluated[VerificationTest, args];
+      Global`testSymbolLeak[args___] := SetReplace`PackageScope`testSymbolLeak[VerificationTest, args];
     ),
     "tests" -> {
-      VerificationTest[patternLengthBounds[#1], #2] & @@@ {
+      (* Symbol Leak *)
+      testSymbolLeak[PatternLengthBounds[{x_, y__, z___}]],
+
+      (* Argument count *)
+      testUnevaluated[PatternLengthBounds[], {PatternLengthBounds::argx}],
+      testUnevaluated[PatternLengthBounds[{_}, {_}], {PatternLengthBounds::argx}],
+
+      (* Patterns of lists, and constructs around them *)
+      VerificationTest[PatternLengthBounds[#1], #2] & @@@ {
+        {{}, {0, 0}},
+        {{_, __, ___}, {2, Infinity}},
+        {{f[x__], 1, "s"}, {3, 3}},
+        {{Alternatives[]}, {Infinity, 0}},
+        {{_} | {_, _, _}, {1, 3}},
+        {{x_} | HoldPattern[{x_, y_}], {1, 2}},
+        {x : {_, _}, {2, 2}},
+        {{x_} ? (Length[#] > 0 &), {1, 1}},
+        {Except[{1, 2}, {a_, b_}] /; a < b, {2, 2}},
+        {Verbatim[{_, __}], {2, 2}}},
+
+      (* Patterns of other expressions get a bound that holds for any expression. *)
+      VerificationTest[PatternLengthBounds[#], {0, Infinity}] & /@ {_, x_, __, ___, 1, "s", f[x_], a_ -> b_},
+
+      VerificationTest[PatternLengthBounds[#1], #2] & @@@ {
         {{x_, y_.}, {1, 2}},
         {{Longest[x__, 1], Shortest[y_, 2]}, {2, Infinity}},
         {{Repeated[_, {0, 2}], RepeatedNull[_, {3}]}, {3, 5}},
@@ -16,7 +41,7 @@
         {{Literal[x__]}, {1, Infinity}}},
 
       (* The bounds are inferred without evaluating the pattern. *)
-      VerificationTest[Block[{evaluationCount = 0}, patternLengthBounds[#]; evaluationCount], 0] & /@ {
+      VerificationTest[Block[{evaluationCount = 0}, PatternLengthBounds[#]; evaluationCount], 0] & /@ {
         HoldPattern[{Longest[Evaluate[++evaluationCount], 1]}],
         HoldPattern[{Optional[Evaluate[++evaluationCount]]}],
         HoldPattern[{IgnoringInactive[Evaluate[++evaluationCount]]}],
@@ -28,13 +53,11 @@
 
       (* Fails on WL versions newer than the version gate in patternSequenceLengthBounds, as a reminder to raise it and
          to check the "PatternLengthBounds Pattern Constructs" tests there. *)
-      VerificationTest[patternLengthBounds[{v[a_], v[b_]}], {2, 2}]
+      VerificationTest[PatternLengthBounds[{v[a_], v[b_]}], {2, 2}]
     }
   |>,
   "PatternLengthBounds Pattern Constructs" -> <|
     "init" -> (
-      Global`patternLengthBounds = SetReplace`PackageScope`patternLengthBounds;
-
       (* Compare the computed bounds with the pattern matcher for every System` symbol s, in {s[args]} and
          {s[_], s[args]}. A violation shows the pattern, the list lengths the matcher matched and the bounds computed
          for it. On WL versions newer than the version gate, symbols that are not handled as patterns get
@@ -69,7 +92,7 @@
           $Aborted],
         5];
       patternBoundsViolation[pattern_] := With[{
-          lengths = matchedListLengths[pattern], bounds = Quiet @ patternLengthBounds[pattern]},
+          lengths = matchedListLengths[pattern], bounds = Quiet @ PatternLengthBounds[pattern]},
         If[lengths === $Aborted || lengths =!= {} && (Min[lengths] < First[bounds] || Max[lengths] > Last[bounds]),
           <|"Pattern" -> Extract[pattern, {1}, HoldForm], "MatchedLengths" -> lengths, "ComputedBounds" -> bounds|>
         ,
