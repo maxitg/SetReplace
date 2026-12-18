@@ -62,16 +62,17 @@ zeroPreferenceProduct[{a_, b_}, {c_, d_}] := {zeroPreferenceProduct[a, c], zeroP
 
 patternSequenceLengthBounds[Verbatim[Repeated][p_]] := {Min @ patternSequenceLengthBounds[p], Infinity};
 patternSequenceLengthBounds[Verbatim[RepeatedNull][_]] := {0, Infinity};
-(* Only integer and Infinity counts: the matcher doesn't evaluate counts, and matches nothing with other ones, which get
-   {Infinity, 0} below. Infinity is a symbol in a held pattern. *)
-patternSequenceLengthBounds[Verbatim[Repeated][p_, max : _Integer | Infinity | DirectedInfinity[1]]] :=
+(* Only non-negative integer and Infinity counts: the matcher doesn't evaluate counts, and matches nothing with other
+   ones, which get {Infinity, 0} below. Infinity is a symbol in a held pattern. *)
+patternSequenceLengthBounds[Verbatim[Repeated][p_, max : _Integer ? NonNegative | Infinity | DirectedInfinity[1]]] :=
   zeroPreferenceProduct[{1, max}, patternSequenceLengthBounds[p]];
-patternSequenceLengthBounds[Verbatim[RepeatedNull][p_, max : _Integer | Infinity | DirectedInfinity[1]]] :=
+patternSequenceLengthBounds[Verbatim[RepeatedNull][
+    p_, max : _Integer ? NonNegative | Infinity | DirectedInfinity[1]]] :=
   {0, zeroPreferenceProduct[max, Max @ patternSequenceLengthBounds[p]]};
 patternSequenceLengthBounds[(Verbatim[Repeated] | Verbatim[RepeatedNull])[
-    p_, {min_Integer, max : _Integer | Infinity | DirectedInfinity[1]}]] :=
+    p_, {min_Integer ? NonNegative, max : _Integer ? NonNegative | Infinity | DirectedInfinity[1]}]] :=
   zeroPreferenceProduct[{min, max}, patternSequenceLengthBounds[p]];
-patternSequenceLengthBounds[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {n_Integer}]] :=
+patternSequenceLengthBounds[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {n_Integer ? NonNegative}]] :=
   zeroPreferenceProduct[{n, n}, patternSequenceLengthBounds[p]];
 patternSequenceLengthBounds[Verbatim[Repeated][___]] := {Infinity, 0};
 patternSequenceLengthBounds[Verbatim[RepeatedNull][___]] := {Infinity, 0};
