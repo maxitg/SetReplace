@@ -60,3 +60,8 @@ Patterns of expressions other than lists get the bounds that hold for any expres
 In[] := PatternLengthBounds[f[x_]]
 Out[] = {0, Infinity}
 ```
+
+As with the patterns in [`MatchQ`](https://reference.wolfram.com/language/ref/MatchQ.html), the argument of
+`PatternLengthBounds` is evaluated before the bounds are computed, unless it is wrapped in
+[`HoldPattern`](https://reference.wolfram.com/language/ref/HoldPattern.html). `PatternLengthBounds` itself does not
+evaluate any part of the pattern.
