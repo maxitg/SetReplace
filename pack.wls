@@ -9,8 +9,6 @@ Check[
 ];
 
 Check[
-  InstallGitLink[];
-
   buildResult = BuildLibSetReplace["Verbose" -> True];
   If[!AssociationQ[buildResult], Exit[1]];
 

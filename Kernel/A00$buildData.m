@@ -85,9 +85,9 @@ $pacletBuildInfoPath = FileNameJoin[{$packageRoot, "PacletBuildInfo.json"}];
 
 If[FileExistsQ[$pacletBuildInfoPath] && AssociationQ[$pacletBuildInfo = readJSONFile[$pacletBuildInfoPath]],
   $SetReplaceBuildTime = DateObject[$pacletBuildInfo["BuildTime"], TimeZone -> "UTC"];
-  $SetReplaceGitSHA = $pacletBuildInfo["GitSHA"];
+  $SetReplaceGitSHA = Replace[$pacletBuildInfo["GitSHA"], Except[_String] -> Missing["NotAvailable"]];
 ,
   $SetReplaceGitSHA = gitSHAWithDirtyStar[$packageRoot];
-  If[!StringQ[$SetReplaceGitSHA], Missing["GitLinkNotAvailable"]];
+  If[!StringQ[$SetReplaceGitSHA], $SetReplaceGitSHA = Missing["NotAvailable"]];
   $SetReplaceBuildTime = DateObject[TimeZone -> "UTC"];
 ];

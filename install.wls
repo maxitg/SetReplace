@@ -9,15 +9,18 @@ Check[
 ];
 
 Check[
-  InstallGitLink[];
-
   buildResult = BuildLibSetReplace["Verbose" -> True];
   If[!AssociationQ[buildResult], Exit[1]];
 
   packResult = PackSetReplace["Verbose" -> True];
   pacletLocation = packResult["Location"];
   If[!StringQ[pacletLocation], Exit[1]];
+,
+  Print["Message occurred during packing. Install failed. The installed paclet was not changed."];
+  Exit[1];
+];
 
+Check[
   previousPaclets = PacletFind["SetReplace"];
   If[previousPaclets =!= {},
     Print["Uninstalling previous SetReplace at ", First[previousPaclets]["Location"]];
