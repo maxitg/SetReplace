@@ -26,12 +26,12 @@
         HoldPattern[{Repeated[_, {++evaluationCount, 2}]}],
         HoldPattern[{RepeatedNull[_, {0, ++evaluationCount}]}]},
 
-      (* Fails on WL versions newer than the version gate in sequencePatternLengthRange, as a reminder to raise it and
-         to check the "Multiset System Pattern Constructs" tests there. *)
+      (* Fails on WL versions newer than the version gate in patternSequenceLengthBounds, as a reminder to raise it and
+         to check the "PatternLengthBounds Pattern Constructs" tests there. *)
       VerificationTest[patternLengthBounds[{v[a_], v[b_]}], {2, 2}]
     }
   |>,
-  "Multiset System Pattern Constructs" -> <|
+  "PatternLengthBounds Pattern Constructs" -> <|
     "init" -> (
       Global`patternLengthBounds = SetReplace`PackageScope`patternLengthBounds;
 
