@@ -1462,7 +1462,152 @@
         VerificationTest[
           WolframModel[timeConstraintRule, timeConstraintInit, 100, "FinalState", Method -> #, TimeConstraint -> 0.1],
           $Aborted
+        ] & /@ $SetReplaceMethods,
+
+        (*** The timeout should not turn into a user abort that escapes TimeConstrained (CheckAbort in WL 13.2+). ***)
+        VerificationTest[
+          TimeConstrained[
+            WolframModel[timeConstraintRule, timeConstraintInit, 100, "FinalState", Method -> #], 0.1, "timedOut"],
+          "timedOut"
         ] & /@ $SetReplaceMethods
+      }],
+
+      (** MemoryConstrained **)
+
+      (*** Same as above, the abort should reach MemoryConstrained. The evolution itself needs less than 8 MiB. ***)
+      VerificationTest[
+        Module[{count = 0, buffer},
+          MemoryConstrained[
+            WolframModel[
+              <|"PatternRules" -> {{a_, b_}} /; (If[++count == 5, buffer = Range[2^22]]; True) :> {{a, b}, {b, a}}|>,
+              {{1, 2}},
+              12,
+              "FinalState"],
+            2^23,
+            "outOfMemory"]],
+        "outOfMemory"
+      ],
+
+      (** User aborts **)
+
+      (*** A user abort gives a partial evolution object, and aborts the evaluation if a property is requested. ***)
+      VerificationTest[
+        Module[{count = 0},
+          WolframModel[
+              <|"PatternRules" -> {{a_, b_}} /; (If[++count == 5, Abort[]]; True) :> {{a, b}, {b, a}}|>, {{1, 2}}, 10][
+            "TerminationReason"]],
+        "Aborted"
+      ],
+
+      VerificationTest[
+        Module[{count = 0},
+          CheckAbort[
+            WolframModel[
+              <|"PatternRules" -> {{a_, b_}} /; (If[++count == 5, Abort[]]; True) :> {{a, b}, {b, a}}|>,
+              {{1, 2}},
+              10,
+              "FinalState"],
+            "abortPropagated"]],
+        "abortPropagated"
+      ],
+
+      (*** The same if the abort comes while the Symbolic method computes the max complete generation. With no events
+           allowed, only that computation evaluates the rule's condition. ***)
+      With[{rule = <|"PatternRules" -> {{a_, b_}} /; (Abort[]; True) :> {{a, b}}|>}, {
+        VerificationTest[
+          WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, Method -> "Symbolic"]["CompleteGenerationsCount"],
+          Missing["Unknown", $Aborted]
+        ],
+
+        VerificationTest[
+          CheckAbort[
+            {WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "FinalState", Method -> "Symbolic"], "next"},
+            "abortPropagated"],
+          "abortPropagated"
+        ],
+
+        VerificationTest[
+          CheckAbort[
+            {SetReplace[{{1, 2}}, {{a_, b_}} /; (Abort[]; True) :> {{a, b}}, 0, Method -> "Symbolic"], "next"},
+            "abortPropagated"],
+          "abortPropagated"
+        ],
+
+        (*** An abort that the caller holds in AbortProtect should reach the caller once AbortProtect ends. ***)
+        VerificationTest[
+          CheckAbort[
+            AbortProtect[
+              WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "FinalState", Method -> "Symbolic"];
+              "afterWolframModel"],
+            "abortPropagated"],
+          "abortPropagated"
+        ]
+      }],
+
+      (*** An abort that the caller holds in AbortProtect doesn't stop WolframModel. It should give $Aborted instead of
+           a final state, and the abort should reach the caller once AbortProtect ends. ***)
+      VerificationTest[
+        Module[{finalState},
+          {CheckAbort[
+            AbortProtect[
+              Abort[];
+              finalState =
+                WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, "FinalState", Method -> "LowLevel"]],
+            "abortPropagated"],
+          finalState}],
+        {"abortPropagated", $Aborted}
+      ],
+
+      (*** If the evolution object is requested, the same abort should give a partial result instead. ***)
+      VerificationTest[
+        CheckAbort[
+          AbortProtect[
+            Abort[];
+            {#["EventsCount"], #["TerminationReason"]} & @
+              WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, Method -> "LowLevel"]],
+          "abortPropagated"],
+        {0, "Aborted"}
+      ],
+
+      (*** A held MemoryConstrained abort should leave a valid evolution object, whose properties evaluate. Range[2^22]
+           takes 32 MB, over the 8 MB limit. ***)
+      VerificationTest[
+        Module[{evolution},
+          MemoryConstrained[
+            AbortProtect[
+              Range[2^22];
+              evolution = WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{0, 0}}, 8, Method -> "LowLevel"]],
+            2^23];
+          evolution["CompleteGenerationsCount"]],
+        _Integer | _Missing,
+        SameTest -> MatchQ
+      ],
+
+      (*** The same with the Symbolic method, where the abort comes while the max complete generation is computed: with
+           no events allowed, only that computation evaluates the rule's condition, which takes 32 MB. ***)
+      With[{rule = <|"PatternRules" -> {{a_, b_}} /; (Range[2^22]; True) :> {{a, b}}|>}, {
+        VerificationTest[
+          Module[{evolution},
+            MemoryConstrained[
+              AbortProtect[evolution = WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, Method -> "Symbolic"]],
+              2^23];
+            evolution["CompleteGenerationsCount"]],
+          _Integer | _Missing,
+          SameTest -> MatchQ
+        ],
+
+        (*** A property should then give $Aborted, or its value if the abort didn't stop the computation. ***)
+        VerificationTest[
+          Module[{maxCompleteGeneration},
+            MemoryConstrained[
+              AbortProtect[
+                maxCompleteGeneration =
+                  WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "MaxCompleteGeneration", Method -> "Symbolic"]],
+              2^23];
+            maxCompleteGeneration],
+          _Integer | $Aborted,
+          SameTest -> MatchQ
+        ]
       }],
 
       (** MaxCompleteGeneration **)

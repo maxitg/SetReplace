@@ -177,7 +177,10 @@ setSubstitutionSystem$cpp[
     IntegerDigits[RandomInteger[{0, $maxUInt32}], 2^16, 2]
   ];
 
-  CheckAbort[
+  (* Record aborts. One that the caller holds in AbortProtect runs the handler without stopping this function, so
+     without the record, the evolution would look complete although it didn't finish. *)
+  abortedQ = False;
+  checkAbort[
     cpp$setReplace[
       setID,
       stepSpec /@ {
@@ -185,20 +188,29 @@ setSubstitutionSystem$cpp[
         {Infinity | (_ ? MissingQ) -> $unset},
       timeConstraint /. Infinity -> $unset]
   ,
-    If[!returnOnAbortQ, Abort[]]
+    abortedQ = True
+  ,
+    PropagateAborts -> If[returnOnAbortQ, Automatic, True]
   ];
 
-  terminationReason = $terminationReasonCodes[cpp$terminationReason[setID]];
-  If[(terminationReason === $timeConstraint) && !returnOnAbortQ, Return @ $Aborted];
+  terminationReason = If[abortedQ, $Aborted, $terminationReasonCodes[cpp$terminationReason[setID]]];
+  If[MemberQ[{$timeConstraint, $Aborted}, terminationReason] && !returnOnAbortQ, Return @ $Aborted];
   terminationReason = Replace[terminationReason, $notTerminated -> $timeConstraint];
 
   numericAtomLists = decodeAtomLists[cpp$setExpressions[setID]];
   events = decodeEvents[cpp$setEvents[setID]];
-  maxCompleteGeneration = CheckAbort[
-    Replace[cpp$maxCompleteGeneration[setID], LibraryFunctionError[___] -> Missing["Unknown", $Aborted]]
+  (* Assign in the handler and return after CheckAbort, as CheckAbort gives $Aborted instead of the handler's value when
+     it passes on an abort that the caller holds in AbortProtect. *)
+  checkAbort[
+    maxCompleteGeneration =
+      Replace[cpp$maxCompleteGeneration[setID], LibraryFunctionError[___] -> Missing["Unknown", $Aborted]]
   ,
-    If[!returnOnAbortQ, Abort[], Missing["Unknown", $Aborted]]
+    maxCompleteGeneration = Missing["Unknown", $Aborted];
+    abortedQ = True
+  ,
+    PropagateAborts -> If[returnOnAbortQ, Automatic, True]
   ];
+  If[abortedQ && !returnOnAbortQ, Return @ $Aborted];
 
   resultAtoms = Union[Catenate[numericAtomLists]];
   inversePartialGlobalMap = Association[Reverse /@ Normal @ globalIndex];
