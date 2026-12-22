@@ -32,7 +32,8 @@ patternLengthBounds[Verbatim[HoldPattern][p_]] := patternLengthBounds[p];
 patternLengthBounds[p_List] := patternLengthBounds[HoldPattern[p]];
 patternLengthBounds[Verbatim[Alternatives][patterns__]] :=
   MinMax[ReleaseHold @ Map[patternLengthBounds, Hold[{patterns}], {2}]];
-patternLengthBounds[(Verbatim[Condition] | Verbatim[PatternTest])[p_, _]] := patternLengthBounds[p];
+(* Condition can have several tests, which all have to hold. *)
+patternLengthBounds[Verbatim[Condition][p_, __] | Verbatim[PatternTest][p_, _]] := patternLengthBounds[p];
 patternLengthBounds[Verbatim[Pattern][_, obj_]] := patternLengthBounds[obj];
 patternLengthBounds[Verbatim[Except][_, p_]] := patternLengthBounds[p];
 patternLengthBounds[Verbatim[Verbatim][p_List]] := ConstantArray[Length[Unevaluated[p]], 2];
@@ -104,7 +105,7 @@ patternSequenceLengthBounds[Verbatim[HoldPattern][___]] := {Infinity, 0};
 
 patternSequenceLengthBounds[_KeyValuePattern] := {1, 1};
 
-patternSequenceLengthBounds[Verbatim[Condition][p_, _]] := patternSequenceLengthBounds[p];
+patternSequenceLengthBounds[Verbatim[Condition][p_, __]] := patternSequenceLengthBounds[p];
 patternSequenceLengthBounds[Verbatim[Condition][___]] := {Infinity, 0};
 
 patternSequenceLengthBounds[Verbatim[PatternTest][p_, _]] := patternSequenceLengthBounds[p];

@@ -31,6 +31,7 @@
         {x : {_, _}, {2, 2}},
         {{x_} ? (Length[#] > 0 &), {1, 1}},
         {Except[{1, 2}, {a_, b_}] /; a < b, {2, 2}},
+        {Condition[{x_, y_}, x > 0, y > 0], {2, 2}},
         {Verbatim[{_, __}], {2, 2}},
         {HoldPattern[{a_, b_} /; a < b], {2, 2}},
         {HoldPattern[x : {_, _}], {2, 2}},
@@ -51,6 +52,7 @@
       VerificationTest[PatternLengthBounds[#1], #2] & @@@ {
         {{x_, y_ : 0}, {1, 2}},
         {{Longest[x__, 1], Shortest[y_, 2]}, {2, Infinity}},
+        {{Condition[x_, x > 0, x < 5], Condition[y__, True, True]}, {2, Infinity}},
         {{Repeated[_, {0, 2}], RepeatedNull[_, {3}]}, {3, 5}},
         {{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}, {2, Infinity}},
         {HoldPattern[{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}], {2, Infinity}},
@@ -138,7 +140,8 @@
         Hold[_, {0, 2}], Hold[_, {2}], Hold[_, {0}], Hold[_, {1, 3}], Hold[__, 2], Hold[__, {0, 2}], Hold[___, {2}],
         Hold[x__, 2], Hold[_, _], Hold[__, __], Hold[_, __], Hold[__, _], Hold[_, ___], Hold[___, _], Hold[x_, x_],
         Hold[_, 1], Hold[__, 1], Hold[1, _], Hold[1, __], Hold[__, "s"], Hold["s", __], Hold[x, __], Hold[__, x],
-        Hold[__, trueQ], Hold[trueQ, __], Hold[_, trueQ], Hold[x__, True], Hold[{_}, {__}], Hold[__, {}],
+        Hold[__, trueQ], Hold[trueQ, __], Hold[_, trueQ], Hold[x__, True], Hold[_, True, True], Hold[__, True, True],
+        Hold[{_}, {__}], Hold[__, {}],
         Hold[_, _, _], Hold[__, __, __], Hold[_, __, 2], Hold[__, 2, 3], Hold[x, _, __], Hold[_, _, _, _],
         Hold[Integer], Hold[Symbol], Hold[String], Hold[List], Hold[Rule]};
       $contextArgumentForms = {
