@@ -45,7 +45,8 @@ patternLengthBounds[_] := {0, Infinity};
 Attributes[patternSequenceLengthBounds] := {HoldAllComplete};
 
 (* Here we enumerate all possible WL pattern constructs from https://reference.wolfram.com/language/guide/Patterns.html.
-   If a pattern construct has incorrect syntax, we return {Infinity, 0}, which means nothing can be matched. *)
+   If a pattern construct has incorrect syntax, we return {Infinity, 0}, as if it matched nothing. The matcher gives a
+   message for it and matches it to itself, which we treat as a weed. *)
 
 patternSequenceLengthBounds[Verbatim[Pattern][_, obj_]] := patternSequenceLengthBounds[obj];
 patternSequenceLengthBounds[Verbatim[Pattern][___]] := {Infinity, 0};
@@ -64,8 +65,8 @@ zeroPreferenceProduct[{a_, b_}, {c_, d_}] := {zeroPreferenceProduct[a, c], zeroP
 
 patternSequenceLengthBounds[Verbatim[Repeated][p_]] := {Min @ patternSequenceLengthBounds[p], Infinity};
 patternSequenceLengthBounds[Verbatim[RepeatedNull][_]] := {0, Infinity};
-(* Only non-negative integer and Infinity counts: the matcher doesn't evaluate counts, and matches nothing with other
-   ones, which get {Infinity, 0} below. Infinity is a symbol in a held pattern. *)
+(* Only non-negative integer and Infinity counts: the matcher doesn't evaluate counts, and other ones are incorrect
+   syntax, which gets {Infinity, 0} below. Infinity is a symbol in a held pattern. *)
 (* Held, as _Integer also matches unevaluated expressions such as Integer[++c]. *)
 Attributes[nonNegativeIntegerQ] = {HoldAllComplete};
 nonNegativeIntegerQ[n_] := IntegerQ[Unevaluated[n]] && NonNegative[n];
