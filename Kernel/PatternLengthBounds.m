@@ -4,6 +4,8 @@ PackageImport["GeneralUtilities`"]
 
 PackageExport["PatternLengthBounds"]
 
+PackageScope["$knownSystemSymbols"]
+
 (* Documentation *)
 
 SetUsage @ "
@@ -126,7 +128,21 @@ patternSequenceLengthBounds[Verbatim[IgnoringInactive][___]] := {Infinity, 0};
 patternSequenceLengthBounds[Verbatim[Literal][p_]] := patternSequenceLengthBounds[p];
 patternSequenceLengthBounds[Verbatim[Literal][___]] := {Infinity, 0};
 
-(* Since we have enumerated all pattern constructs above, this case does not correspond to a pattern.
-   However, the completeness of checks above needs to be checked for every new WL version: raise the version here, and
-   check that the "PatternLengthBounds Pattern Constructs" tests pass. Before that, they pass trivially. *)
-patternSequenceLengthBounds[_] := If[$VersionNumber <= 15.0, {1, 1}, {0, Infinity}];
+(* Other expressions match a single element, as every pattern construct is a compound expression with a System` head,
+   and the "PatternLengthBounds Pattern Constructs" tests check that the constructs among the known System` symbols are
+   enumerated above. A System` symbol that isn't known, such as one added in a later WL version, might be a new pattern
+   construct, so its expressions get the bounds of any sequence. *)
+patternSequenceLengthBounds[head_Symbol[___]] /; unknownSystemSymbolQ[head] := {0, Infinity};
+patternSequenceLengthBounds[_] := {1, 1};
+
+Attributes[unknownSystemSymbolQ] = {HoldAllComplete};
+unknownSystemSymbolQ[symbol_] :=
+  Context[symbol] === "System`" && !KeyExistsQ[$knownSystemSymbols, SymbolName[Unevaluated[symbol]]];
+
+(* The names of the System` symbols of WL 15.0, from scripts/updateKnownSystemSymbols.wls, which writes the characters
+   outside of ASCII as hexadecimal escapes *)
+$knownSystemSymbols = AssociationThread[
+  StringReplace[
+    ReadList[FileNameJoin[{$packageRoot, "Kernel", "knownSystemSymbols.txt"}], String],
+    ("\\:" ~~ code : Repeated[HexadecimalCharacter, {4}]) | ("\\|" ~~ code : Repeated[HexadecimalCharacter, {6}]) :>
+      FromCharacterCode[FromDigits[code, 16]]] -> True];

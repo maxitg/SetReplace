@@ -11,6 +11,12 @@
       (* Bounds that match nothing, in any of the forms that adding {Infinity, 0} to other bounds gives *)
       noMatchBounds = {min : _Integer ? NonNegative | Infinity, max : _Integer ? NonNegative | Infinity} /;
         min === Infinity || min > max;
+      definedSymbolQ = Function[
+        symbol,
+        !MemberQ[Attributes[Unevaluated[symbol]], Temporary] && AnyTrue[
+          {Attributes, OwnValues, DownValues, UpValues, SubValues, FormatValues, NValues, DefaultValues, Options},
+          #[Unevaluated[symbol]] =!= {} &],
+        HoldAllComplete];
     ),
     "tests" -> {
       (* Symbol Leak *)
@@ -129,17 +135,26 @@
       (* A Sequence that the caller keeps unevaluated is one argument. *)
       VerificationTest[PatternLengthBounds[Unevaluated[Sequence[1, 2]]], {_, _}, SameTest -> MatchQ],
 
-      (* Fails on WL versions newer than the version gate in patternSequenceLengthBounds, as a reminder to raise it and
-         to check the "PatternLengthBounds Pattern Constructs" tests there. *)
-      VerificationTest[PatternLengthBounds[{v[a_], v[b_]}], {2, 2}]
+      (* Fails on WL versions with System` symbols that aren't known, and names them. Add them with
+         scripts/updateKnownSystemSymbols.wls, and check them with the "PatternLengthBounds Pattern Constructs" tests.
+         Local variables (with the attribute Temporary) and symbols without attributes, values or options are left out,
+         as pattern constructs are built-in symbols with attributes. WL creates such System` symbols that a fresh kernel
+         doesn't have, a WL weed: on 15.0.1, NearestFailure in WolframAlphaClient, SingularValues in Interpreter, and
+         the local variable \[FormalX]$ during RulePlot's tests. The names are printed in ASCII, as many System` names
+         are private-use characters that don't show in a terminal. *)
+      VerificationTest[
+        ToString[#, InputForm, CharacterEncoding -> "PrintableASCII"] & /@ Select[
+          Complement[Names["System`*"], Keys[SetReplace`PackageScope`$knownSystemSymbols]],
+          ToExpression["System`" <> #, InputForm, definedSymbolQ] &],
+        {}]
     }
   |>,
   "PatternLengthBounds Pattern Constructs" -> <|
     "init" -> (
       (* Compare the computed bounds with the pattern matcher for every System` symbol s, in {s[args]} and
          {s[_], s[args]}. A violation shows the pattern, the list lengths the matcher matched and the bounds computed
-         for it. On WL versions newer than the version gate, symbols that are not handled as patterns get
-         {0, Infinity}, so this only checks a version once the gate is raised. *)
+         for it. Symbols that aren't known (see scripts/updateKnownSystemSymbols.wls) get {0, Infinity} unless they are
+         handled as pattern constructs, so this only checks them once they are known. *)
       trueQ[___] := True;
       $patternArgumentForms = {
         Hold[], Hold[_], Hold[__], Hold[___], Hold[x__], Hold[x___], Hold[_.], Hold[x_.], Hold[_Integer],
