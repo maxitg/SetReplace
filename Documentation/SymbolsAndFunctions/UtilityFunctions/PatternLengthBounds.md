@@ -11,7 +11,7 @@ Out[] = {2, Infinity}
 ```
 
 The bounds are not always tight, but no expression that matches the pattern has a length outside of them, except where
-the Wolfram Language pattern matcher has bugs. For example, it matches `{Except[1] | PatternSequence[_, _]}` to `{}`,
+the Wolfram Language pattern matcher has weeds. For example, it matches `{Except[1] | PatternSequence[_, _]}` to `{}`,
 although each alternative takes one or two elements.
 
 [`MultisetSubstitutionSystem`](/Documentation/Systems/MultisetSubstitutionSystem.md) uses the bounds to skip the subsets
