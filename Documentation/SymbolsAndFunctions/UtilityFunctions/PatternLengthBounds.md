@@ -54,7 +54,8 @@ In[] := PatternLengthBounds[{Alternatives[]}]
 Out[] = {Infinity, 0}
 ```
 
-Patterns of expressions other than lists get the bounds that hold for any expression:
+Patterns of expressions other than lists are not supported yet, so they get the bounds that hold for any expression,
+even where tighter ones exist. For example, every expression that matches `f[x_]` has length 1:
 
 ```wl
 In[] := PatternLengthBounds[f[x_]]
