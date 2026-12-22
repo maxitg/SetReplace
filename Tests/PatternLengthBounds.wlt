@@ -79,6 +79,7 @@
         HoldPattern[{IgnoringInactive[Evaluate[++evaluationCount]]}],
         HoldPattern[{Literal[Evaluate[++evaluationCount]]}],
         HoldPattern[{Repeated[_, ++evaluationCount]}],
+        HoldPattern[{Repeated[_, {++evaluationCount}]}],
         HoldPattern[{RepeatedNull[_, {++evaluationCount}]}],
         HoldPattern[{Repeated[_, {++evaluationCount, 2}]}],
         HoldPattern[{RepeatedNull[_, {0, ++evaluationCount}]}],
@@ -101,18 +102,6 @@
           {++evaluationCount} | {++evaluationCount, ++evaluationCount},
           Verbatim[{++evaluationCount, ++evaluationCount}],
           (x : Verbatim[{++evaluationCount}] | {++evaluationCount}) /; True]],
-
-      (* The count of Repeated in a rule input used to be evaluated. *)
-      VerificationTest[
-        Block[{c = 0},
-          Module[{rule, init = {1, 2}, bounds},
-            rule = HoldPattern[{Repeated[_, {++c}]}] :> {};
-            bounds = PatternLengthBounds[rule[[1]]];
-            {init, bounds, c}
-          ]
-        ],
-        {{1, 2}, {Infinity, 0}, 0}
-      ],
 
       (* Fails on WL versions newer than the version gate in patternSequenceLengthBounds, as a reminder to raise it and
          to check the "PatternLengthBounds Pattern Constructs" tests there. *)
