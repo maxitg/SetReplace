@@ -48,7 +48,7 @@
         {a_ -> b_, {2, 2}}},
 
       VerificationTest[PatternLengthBounds[#1], #2] & @@@ {
-        {{x_, y_.}, {1, 2}},
+        {{x_, y_ : 0}, {1, 2}},
         {{Longest[x__, 1], Shortest[y_, 2]}, {2, Infinity}},
         {{Repeated[_, {0, 2}], RepeatedNull[_, {3}]}, {3, 5}},
         {{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}, {2, Infinity}},
@@ -69,9 +69,11 @@
         {RepeatedNull[_, {0, -1}], ___},
         {Alternatives[], _}},
 
-      (* Alternatives with a branch that matches nothing get looser bounds than the other branches for now. *)
-      VerificationTest[
-        PatternLengthBounds[{_} | {Alternatives[]}], boundsBetween[{1, 1}, {0, Infinity}], SameTest -> MatchQ],
+      (* Looser bounds for now: for Alternatives with a branch that matches nothing, and for an implicit default, which
+         can't be omitted in a list, as List has no default value *)
+      VerificationTest[PatternLengthBounds[#1], boundsBetween[#2, #3], SameTest -> MatchQ] & @@@ {
+        {{_} | {Alternatives[]}, {1, 1}, {0, Infinity}},
+        {{x_, y_.}, {2, 2}, {1, 2}}},
 
       (* The bounds are inferred without evaluating the pattern. *)
       VerificationTest[Block[{evaluationCount = 0}, PatternLengthBounds[#]; evaluationCount], 0] & /@ {

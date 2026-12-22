@@ -35,7 +35,7 @@ Pattern constructs such as [`Optional`](https://reference.wolfram.com/language/r
 [`Repeated`](https://reference.wolfram.com/language/ref/Repeated.html) can match several lengths:
 
 ```wl
-In[] := PatternLengthBounds[{x_, y_., Repeated[z_, {2, 3}]}]
+In[] := PatternLengthBounds[{x_, y_ : 0, Repeated[z_, {2, 3}]}]
 Out[] = {3, 5}
 ```
 
