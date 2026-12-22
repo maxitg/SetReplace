@@ -55,6 +55,7 @@
         {HoldPattern[{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}], {2, Infinity}},
         (* The matcher matches nothing with a count that is not a non-negative integer or Infinity. *)
         {HoldPattern[{Repeated[_, 1 + 1]}], {Infinity, 0}},
+        {HoldPattern[{Repeated[_, Integer[1]]}], {Infinity, 0}},
         {{Repeated[_, -1]}, {Infinity, 0}},
         {{IgnoringInactive[_], IgnoringInactive[__]}, {2, Infinity}},
         {{Literal[x__]}, {1, Infinity}}},
@@ -83,6 +84,11 @@
         HoldPattern[{RepeatedNull[_, {++evaluationCount}]}],
         HoldPattern[{Repeated[_, {++evaluationCount, 2}]}],
         HoldPattern[{RepeatedNull[_, {0, ++evaluationCount}]}],
+        HoldPattern[{Repeated[_, Integer[++evaluationCount]]}],
+        HoldPattern[{RepeatedNull[_, Integer[++evaluationCount]]}],
+        HoldPattern[{Repeated[_, {Integer[++evaluationCount]}]}],
+        HoldPattern[{RepeatedNull[_, {Integer[++evaluationCount], 2}]}],
+        HoldPattern[{Repeated[_, {0, Integer[++evaluationCount]}]}],
         HoldPattern[{++evaluationCount} | {++evaluationCount, ++evaluationCount}],
         HoldPattern[x : Verbatim[{++evaluationCount}] /; ++evaluationCount > 0]},
 
