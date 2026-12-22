@@ -9,7 +9,8 @@
       boundsBetween[{trueMin_, trueMax_}, {looseMin_, looseMax_}] :=
         {min_ /; looseMin <= min <= trueMin, max_ /; trueMax <= max <= looseMax};
       (* Bounds that match nothing, in any of the forms that adding {Infinity, 0} to other bounds gives *)
-      noMatchBounds = {min_, max_} /; min === Infinity || min > max;
+      noMatchBounds = {min : _Integer ? NonNegative | Infinity, max : _Integer ? NonNegative | Infinity} /;
+        min === Infinity || min > max;
     ),
     "tests" -> {
       (* Symbol Leak *)
@@ -74,6 +75,13 @@
       VerificationTest[PatternLengthBounds[#1], boundsBetween[#2, #3], SameTest -> MatchQ] & @@@ {
         {{_} | {Alternatives[]}, {1, 1}, {0, Infinity}},
         {{x_, y_.}, {2, 2}, {1, 2}}},
+
+      (* The argument is evaluated, as patterns in MatchQ are, unless it is held: the evaluated Sequence takes two
+         elements. *)
+      VerificationTest[
+        {PatternLengthBounds[{a_, Sequence[b_, c_]} /; True],
+         PatternLengthBounds[HoldPattern[{a_, Sequence[b_, c_]} /; True]]},
+        {{3, 3}, {2, 2}}],
 
       (* The bounds are inferred without evaluating the pattern. *)
       VerificationTest[Block[{evaluationCount = 0}, PatternLengthBounds[#]; evaluationCount], 0] & /@ {
