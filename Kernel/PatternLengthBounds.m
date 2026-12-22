@@ -14,12 +14,12 @@ match pattern$.
 (* SyntaxInformation *)
 SyntaxInformation[PatternLengthBounds] = {"ArgumentsPattern" -> {pattern_}};
 
+(* main, first, as the argument count check would evaluate parts of an argument that the caller keeps unevaluated *)
+PatternLengthBounds[pattern_] := patternLengthBounds[pattern];
+
 (* Argument count *)
 PatternLengthBounds[args___] := 0 /;
   !Developer`CheckArgumentCount[PatternLengthBounds[args], 1, 1] && False;
-
-(* main *)
-PatternLengthBounds[pattern_] := patternLengthBounds[pattern];
 
 (* Implementation *)
 
