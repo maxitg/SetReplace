@@ -4,6 +4,12 @@
       Attributes[Global`testUnevaluated] = Attributes[Global`testSymbolLeak] = {HoldAll};
       Global`testUnevaluated[args___] := SetReplace`PackageScope`testUnevaluated[VerificationTest, args];
       Global`testSymbolLeak[args___] := SetReplace`PackageScope`testSymbolLeak[VerificationTest, args];
+      (* Bounds between the true ones and the looser ones that the implementation gives for now, so that the tests keep
+         passing once the bounds get tighter *)
+      boundsBetween[{trueMin_, trueMax_}, {looseMin_, looseMax_}] :=
+        {min_ /; looseMin <= min <= trueMin, max_ /; trueMax <= max <= looseMax};
+      (* Bounds that match nothing, in any of the forms that adding {Infinity, 0} to other bounds gives *)
+      noMatchBounds = {min_, max_} /; min === Infinity || min > max;
     ),
     "tests" -> {
       (* Symbol Leak *)
@@ -30,8 +36,16 @@
         {HoldPattern[{a_} | {b_, c_}], {1, 2}},
         {HoldPattern[HoldPattern[{_}]], {1, 1}}},
 
-      (* Patterns of other expressions get a bound that holds for any expression. *)
-      VerificationTest[PatternLengthBounds[#], {0, Infinity}] & /@ {_, x_, __, ___, 1, "s", f[x_], a_ -> b_},
+      (* Patterns of other expressions are not supported yet, and get {0, Infinity}, which holds for any expression. *)
+      VerificationTest[PatternLengthBounds[#1], boundsBetween[#2, {0, Infinity}], SameTest -> MatchQ] & @@@ {
+        {_, {0, Infinity}},
+        {x_, {0, Infinity}},
+        {__, {0, Infinity}},
+        {___, {0, Infinity}},
+        {1, {0, 0}},
+        {"s", {0, 0}},
+        {f[x_], {1, 1}},
+        {a_ -> b_, {2, 2}}},
 
       VerificationTest[PatternLengthBounds[#1], #2] & @@@ {
         {{x_, y_.}, {1, 2}},
@@ -42,13 +56,21 @@
         (* The matcher matches nothing with a count that is not a non-negative integer or Infinity. *)
         {HoldPattern[{Repeated[_, 1 + 1]}], {Infinity, 0}},
         {{Repeated[_, -1]}, {Infinity, 0}},
-        {{Repeated[__, -1], __}, {Infinity, Infinity}},
-        {{RepeatedNull[__, -1], __}, {Infinity, Infinity}},
-        {{RepeatedNull[__, {-1}], __}, {Infinity, Infinity}},
-        {{Repeated[_, {-1, 2}], ___}, {Infinity, Infinity}},
-        {{RepeatedNull[_, {0, -1}], ___}, {Infinity, Infinity}},
         {{IgnoringInactive[_], IgnoringInactive[__]}, {2, Infinity}},
         {{Literal[x__]}, {1, Infinity}}},
+
+      (* A list matches nothing if one of its elements matches nothing. *)
+      VerificationTest[PatternLengthBounds[#], noMatchBounds, SameTest -> MatchQ] & /@ {
+        {Repeated[__, -1], __},
+        {RepeatedNull[__, -1], __},
+        {RepeatedNull[__, {-1}], __},
+        {Repeated[_, {-1, 2}], ___},
+        {RepeatedNull[_, {0, -1}], ___},
+        {Alternatives[], _}},
+
+      (* Alternatives with a branch that matches nothing get looser bounds than the other branches for now. *)
+      VerificationTest[
+        PatternLengthBounds[{_} | {Alternatives[]}], boundsBetween[{1, 1}, {0, Infinity}], SameTest -> MatchQ],
 
       (* The bounds are inferred without evaluating the pattern. *)
       VerificationTest[Block[{evaluationCount = 0}, PatternLengthBounds[#]; evaluationCount], 0] & /@ {
