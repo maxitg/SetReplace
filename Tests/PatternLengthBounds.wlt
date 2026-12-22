@@ -55,6 +55,8 @@
         {{Condition[x_, x > 0, x < 5], Condition[y__, True, True]}, {2, Infinity}},
         {{Repeated[_, {0, 2}], RepeatedNull[_, {3}]}, {3, 5}},
         {{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}, {2, Infinity}},
+        {{Repeated[___, {Infinity}], RepeatedNull[_ | PatternSequence[], {Infinity, Infinity}]}, {0, Infinity}},
+        {HoldPattern[{Repeated[___, {Infinity}], RepeatedNull[___, {Infinity, Infinity}]}], {0, Infinity}},
         {HoldPattern[{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}], {2, Infinity}},
         (* The matcher matches nothing with a count that is not a non-negative integer or Infinity. *)
         {HoldPattern[{Repeated[_, 1 + 1]}], {Infinity, 0}},
@@ -69,6 +71,7 @@
         {RepeatedNull[__, -1], __},
         {RepeatedNull[__, {-1}], __},
         {Repeated[_, {-1, 2}], ___},
+        {Repeated[_, {Infinity}], ___},
         {RepeatedNull[_, {0, -1}], ___},
         {Alternatives[], _}},
 
@@ -138,6 +141,7 @@
         Hold[__Integer], Hold[1], Hold[2], Hold[0], Hold["s"], Hold[{}], Hold[{_}], Hold[{__}], Hold[x], Hold[_ -> _],
         Hold[trueQ], Hold[True], Hold[Infinity], Hold[PatternSequence[_, _]], Hold[_, 2], Hold[_, 0], Hold[_, Infinity],
         Hold[_, {0, 2}], Hold[_, {2}], Hold[_, {0}], Hold[_, {1, 3}], Hold[__, 2], Hold[__, {0, 2}], Hold[___, {2}],
+        Hold[___, {Infinity}], Hold[___, {Infinity, Infinity}], Hold[_, {Infinity}],
         Hold[x__, 2], Hold[_, _], Hold[__, __], Hold[_, __], Hold[__, _], Hold[_, ___], Hold[___, _], Hold[x_, x_],
         Hold[_, 1], Hold[__, 1], Hold[1, _], Hold[1, __], Hold[__, "s"], Hold["s", __], Hold[x, __], Hold[__, x],
         Hold[__, trueQ], Hold[trueQ, __], Hold[_, trueQ], Hold[x__, True], Hold[_, True, True], Hold[__, True, True],

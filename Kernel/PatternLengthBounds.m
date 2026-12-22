@@ -75,10 +75,14 @@ patternSequenceLengthBounds[Verbatim[Repeated][
 patternSequenceLengthBounds[Verbatim[RepeatedNull][
     p_, max : _Integer ? nonNegativeIntegerQ | Infinity | DirectedInfinity[1]]] :=
   {0, zeroPreferenceProduct[max, Max @ patternSequenceLengthBounds[p]]};
-patternSequenceLengthBounds[(Verbatim[Repeated] | Verbatim[RepeatedNull])[
-    p_, {min_Integer ? nonNegativeIntegerQ, max : _Integer ? nonNegativeIntegerQ | Infinity | DirectedInfinity[1]}]] :=
+(* An infinite minimum is allowed too: infinitely many repetitions of a pattern that can match nothing match any
+   sequence. *)
+patternSequenceLengthBounds[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {
+    min : _Integer ? nonNegativeIntegerQ | Infinity | DirectedInfinity[1],
+    max : _Integer ? nonNegativeIntegerQ | Infinity | DirectedInfinity[1]}]] :=
   zeroPreferenceProduct[{min, max}, patternSequenceLengthBounds[p]];
-patternSequenceLengthBounds[(Verbatim[Repeated] | Verbatim[RepeatedNull])[p_, {n_Integer ? nonNegativeIntegerQ}]] :=
+patternSequenceLengthBounds[(Verbatim[Repeated] | Verbatim[RepeatedNull])[
+    p_, {n : _Integer ? nonNegativeIntegerQ | Infinity | DirectedInfinity[1]}]] :=
   zeroPreferenceProduct[{n, n}, patternSequenceLengthBounds[p]];
 patternSequenceLengthBounds[Verbatim[Repeated][___]] := {Infinity, 0};
 patternSequenceLengthBounds[Verbatim[RepeatedNull][___]] := {Infinity, 0};
