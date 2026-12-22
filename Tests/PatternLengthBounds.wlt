@@ -58,7 +58,7 @@
         {{Repeated[___, {Infinity}], RepeatedNull[_ | PatternSequence[], {Infinity, Infinity}]}, {0, Infinity}},
         {HoldPattern[{Repeated[___, {Infinity}], RepeatedNull[___, {Infinity, Infinity}]}], {0, Infinity}},
         {HoldPattern[{Repeated[_, {2, Infinity}], RepeatedNull[_, Infinity]}], {2, Infinity}},
-        (* The matcher matches nothing with a count that is not a non-negative integer or Infinity. *)
+        (* A count that is not a non-negative integer or Infinity is incorrect syntax. *)
         {HoldPattern[{Repeated[_, 1 + 1]}], {Infinity, 0}},
         {HoldPattern[{Repeated[_, Integer[1]]}], {Infinity, 0}},
         {{Repeated[_, -1]}, {Infinity, 0}},
