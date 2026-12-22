@@ -113,8 +113,10 @@
           pattern,
           VerificationTest[
             Block[{evaluationCount = 0}, PatternLengthBounds[Unevaluated[pattern]]; evaluationCount], 0],
-          HoldAll],
-        Hold[
+          HoldAllComplete],
+        HoldComplete[
+          Evaluate[++evaluationCount],
+          {Evaluate[++evaluationCount]},
           {Repeated[_, {++evaluationCount}]} /; True,
           {++evaluationCount, ++evaluationCount} /; True,
           {x_, ++evaluationCount} ? ListQ,
@@ -123,6 +125,9 @@
           {++evaluationCount} | {++evaluationCount, ++evaluationCount},
           Verbatim[{++evaluationCount, ++evaluationCount}],
           (x : Verbatim[{++evaluationCount}] | {++evaluationCount}) /; True]],
+
+      (* A Sequence that the caller keeps unevaluated is one argument. *)
+      VerificationTest[PatternLengthBounds[Unevaluated[Sequence[1, 2]]], {_, _}, SameTest -> MatchQ],
 
       (* Fails on WL versions newer than the version gate in patternSequenceLengthBounds, as a reminder to raise it and
          to check the "PatternLengthBounds Pattern Constructs" tests there. *)
