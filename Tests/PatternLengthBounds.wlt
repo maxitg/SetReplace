@@ -172,7 +172,7 @@
           $Aborted],
         5];
       patternBoundsViolation[pattern_] := With[{
-          lengths = matchedListLengths[pattern], bounds = Quiet @ PatternLengthBounds[pattern]},
+          lengths = matchedListLengths[pattern], bounds = PatternLengthBounds[pattern]},
         If[lengths === $Aborted || lengths =!= {} && (Min[lengths] < First[bounds] || Max[lengths] > Last[bounds]),
           <|"Pattern" -> Extract[pattern, {1}, HoldForm], "MatchedLengths" -> lengths, "ComputedBounds" -> bounds|>
         ,
