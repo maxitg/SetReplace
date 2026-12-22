@@ -135,6 +135,30 @@
       (* A Sequence that the caller keeps unevaluated is one argument. *)
       VerificationTest[PatternLengthBounds[Unevaluated[Sequence[1, 2]]], {_, _}, SameTest -> MatchQ],
 
+      (* Elements that aren't pattern constructs match one element each: atoms, lists, and expressions whose head isn't
+         a System` symbol, or is a known one *)
+      VerificationTest[PatternLengthBounds[#1], #2] & @@@ {
+        {{v[a_], v[b_]}, {2, 2}},
+        {{1, "s", 2.5, x, {}, {_, __}}, {6, 6}},
+        {{f[1][x_], _[y__], (h : _)[z___]}, {3, 3}},
+        {{x_ + y_, z_ ^ 2, a_ -> b_, Hold[c__], Infinity}, {5, 5}},
+        {First @ ToPatternRules[{{1, 2}, {2, 3}} -> {{1, 3}}], {2, 2}}},
+
+      (* An element whose head is a System` symbol that isn't known gets the bounds of any sequence, as the symbol might
+         be a pattern construct of a later WL version. These are the intended bounds, not loose ones that may get
+         tighter. The symbol is created for the test, as every System` symbol of the running WL version should be
+         known. *)
+      VerificationTest[
+        Internal`WithLocalSettings[
+          Null,
+          PatternLengthBounds[#1[Symbol["System`PatternLengthBoundsTestSymbol"]]],
+          Remove["System`PatternLengthBoundsTestSymbol"]],
+        #2] & @@@ {
+        {{#[x_]} &, {0, Infinity}},
+        {{#[x_], y_} &, {1, Infinity}},
+        {{#, y_} &, {2, 2}},
+        {{#[x_][y_], z_} &, {2, 2}}},
+
       (* Fails on WL versions with System` symbols that aren't known, and names them. Add them with
          scripts/updateKnownSystemSymbols.wls, and check them with the "PatternLengthBounds Pattern Constructs" tests.
          Local variables (with the attribute Temporary) and symbols without attributes, values or options are left out,
