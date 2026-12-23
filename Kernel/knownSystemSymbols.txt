@@ -6217,6 +6217,7 @@ SingleLetterStyle
 SingularValueDecomposition
 SingularValueList
 SingularValuePlot
+SingularValues
 Sinh
 SinhIntegral
 SinIntegral
