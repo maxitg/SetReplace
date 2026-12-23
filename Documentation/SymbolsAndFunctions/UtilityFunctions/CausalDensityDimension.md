@@ -58,5 +58,5 @@ sprinkledGraph = BlockRandom[Module[{coordinates, causalSet},
 
 ```wl
 In[] := CausalDensityDimension[sprinkledGraph, {1, 50}]
-Out[] := 1.92705
+Out[] = 1.92705
 ```

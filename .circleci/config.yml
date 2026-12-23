@@ -17,7 +17,7 @@ jobs:
           name: Install Required Tools
           command: |
             apt-get update
-            apt-get install -y g++ git python3
+            apt-get install -y g++ git curl python3
 
       - run:
           name: Test CPU Limit Wrapper

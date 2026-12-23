@@ -112,7 +112,7 @@ Other properties of the evolution object describe the relationships between edge
   to support multiway systems. Version 1 does not have the `"Version"` key. The objects of older versions are
   automatically migrated when they are evaluated.
 - `"Rules"` is an exact copy of the corresponding `WolframModel` argument.
-- `"MaxCompleteGenerations"` shows the largest generation in which no matches are possible that only involve expressions
+- `"MaxCompleteGeneration"` shows the largest generation in which no matches are possible that only involve expressions
   of this or earlier generations. In this particular case, it is the same as the largest generation of any edge, but it
   might be different if a more elaborate [step specification](#step-limiters) is used.
 - `"TerminationReason"` shows the reason evaluation was stopped. See
@@ -226,7 +226,7 @@ Out[] = {"AllEventsCount", "AllEventsDistinctElementsCount",
 Multiple properties can also be specified in a list (only in `WolframModel`, not in `WolframModelEvolutionObject`):
 
 ```wl
-In[] = WolframModel[{{1, 2, 3}, {2, 4, 5}} ->
+In[] := WolframModel[{{1, 2, 3}, {2, 4, 5}} ->
   {{5, 6, 1}, {6, 4, 2}, {4, 5, 3}},
  {{1, 2, 3}, {2, 4, 5}, {4, 6, 7}}, 10,
  {"EdgeCountList", "VertexCountList"}]
