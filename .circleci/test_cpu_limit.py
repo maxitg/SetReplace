@@ -180,7 +180,6 @@ def test_selection_never_widens_affinity(
 def test_selection_rotates_within_noncontiguous_affinity(
     monkeypatch: pytest.MonkeyPatch,
     affinity: Mock,
-    capsys: pytest.CaptureFixture[str],
     offset: int,
     selected: list[int],
 ) -> None:
@@ -188,7 +187,6 @@ def test_selection_rotates_within_noncontiguous_affinity(
     monkeypatch.setattr(random.SystemRandom, "randrange", Mock(return_value=offset))
     withCpuLimit.limitCpus()
     affinity.assert_called_once_with(0, selected)
-    assert "selected IDs: " + ",".join(map(str, selected)) in capsys.readouterr().out
 
 
 def test_detection_failure_does_not_run_command(monkeypatch: pytest.MonkeyPatch) -> None:

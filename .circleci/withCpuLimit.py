@@ -90,13 +90,11 @@ def limitCpus() -> None:
         offset = random.SystemRandom().randrange(len(allowed))
         selected = sorted((allowed + allowed)[offset : offset + count])
         os.sched_setaffinity(0, selected)
-    quotaText = "no finite visible limit" if quota is None else str(quota)
-    print(
-        "CPU affinity: {} -> {} CPUs; cgroup CPU quota: {}; selected IDs: {}".format(
-            len(allowed), len(selected), quotaText, ",".join(map(str, selected))
-        ),
-        flush=True,
-    )
+    if os.environ.get("CI") == "true":
+        if quota is None:
+            print(f"CPU limit: {len(allowed)} CPUs (no finite cgroup quota)", flush=True)
+        else:
+            print(f"CPU limit: {len(allowed)} -> {len(selected)} CPUs (cgroup quota: {quota})", flush=True)
 
 
 def main() -> int:

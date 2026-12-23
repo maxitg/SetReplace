@@ -33,9 +33,6 @@ Check[
   Exit[1];
 ];
 
-Print["Wolfram runtime: ", $Version, "; system ", $SystemID, "; processors ", $ProcessorCount];
-Print["Wolfram thread settings: ", SystemOptions["ParallelOptions"]];
-
 (* make it possible to disable parallelization, which for very short tests saves quite a lot of time. *)
 If[tryPopFlag["--disable-parallelization", "-dp"],
   $allowParallelization = False;
@@ -54,7 +51,12 @@ If[tryPopFlag["--disable-parallelization", "-dp"],
   With[{entryPoint = $localSetReplaceEntryPoint}, ParallelEvaluate[Get[entryPoint]]];
 ];
 
-Print["Launched subkernels: ", Length[Kernels[]]];
+With[{threadOptions = Association["ParallelOptions" /. SystemOptions["ParallelOptions"]]},
+  Print["Wolfram ", First[StringSplit[$Version]], " (", $SystemID, "): ",
+    $ProcessorCount, " CPUs, ", Length[Kernels[]], " subkernels, threads: parallel=",
+    Lookup[threadOptions, "ParallelThreadNumber", "unavailable"],
+    If[KeyExistsQ[threadOptions, "MKLThreadNumber"], ", MKL=" <> ToString[threadOptions["MKLThreadNumber"]], ""]];
+];
 
 Needs["GeneralUtilities`"];
 
