@@ -13,8 +13,9 @@
         min === Infinity || min > max;
       definedSymbolQ = Function[
         symbol,
-        !MemberQ[Attributes[Unevaluated[symbol]], Temporary] && AnyTrue[
-          {Attributes, OwnValues, DownValues, UpValues, SubValues, FormatValues, NValues, DefaultValues, Options},
+        AtomQ[Unevaluated[symbol]] && !MemberQ[Attributes[Unevaluated[symbol]], Temporary] && AnyTrue[
+          {Attributes, OwnValues, DownValues, UpValues, SubValues, FormatValues, NValues, DefaultValues, Options,
+           Messages},
           #[Unevaluated[symbol]] =!= {} &],
         HoldAllComplete];
     ),
@@ -172,12 +173,13 @@
 
       (* Fails on WL versions with System` symbols that aren't known, and names them. Add them with
          scripts/updateKnownSystemSymbols.wls, and check them with the "PatternLengthBounds Pattern Constructs" tests.
-         Local variables (with the attribute Temporary) and symbols without attributes, values or options are left out,
-         as pattern constructs are built-in symbols with attributes. WL creates such System` symbols that a fresh kernel
-         doesn't have, a WL weed: on 15.0.1, NearestFailure in WolframAlphaClient, SingularValues in Interpreter, and
-         the local variable \[FormalX]$ during RulePlot's tests. The names are printed in ASCII, as many System` names
-         are private-use characters that don't show in a terminal. Names runs with only System` on the context path, as
-         it gives the full name of a System` symbol that another context shadows. *)
+         Local variables (with the attribute Temporary) and symbols without attributes, values, options or messages are
+         left out, as built-in symbols, pattern constructs among them, have some of these. WL creates such System`
+         symbols that a fresh kernel doesn't have, a WL weed: on 15.0.1, NearestFailure in WolframAlphaClient,
+         SingularValues in Interpreter, and the local variable \[FormalX]$ during RulePlot's tests. The names are
+         printed in ASCII, as many System` names are private-use characters that don't show in a terminal. Names runs
+         with only System` on the context path, as it gives the full name of a System` symbol that another context
+         shadows. *)
       VerificationTest[
         ToString[#, InputForm, CharacterEncoding -> "PrintableASCII"] & /@ Select[
           Complement[
