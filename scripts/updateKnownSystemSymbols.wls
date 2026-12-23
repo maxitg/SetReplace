@@ -8,8 +8,9 @@
    In a new user base, start a kernel once before running this, as the names it adds stay in the list: the first start
    in a new user base creates System` symbols that later fresh kernels don't have, a WL weed, e.g., NearestFailure. *)
 
-(* Read first, as loading packages creates such symbols as well *)
-$newNames = Names["System`*"];
+(* Read first, as loading packages creates such symbols as well, and with only System` on the context path, as Names
+   gives the full name of a System` symbol that another context shadows *)
+$newNames = Block[{$ContextPath = {"System`"}}, Names["System`*"]];
 
 (* Characters outside of ASCII, such as \[FormalA], as the hexadecimal escapes of InputForm, which any WL version can
    decode, even if it doesn't know the character *)

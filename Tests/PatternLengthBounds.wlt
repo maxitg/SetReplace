@@ -166,10 +166,12 @@
          as pattern constructs are built-in symbols with attributes. WL creates such System` symbols that a fresh kernel
          doesn't have, a WL weed: on 15.0.1, NearestFailure in WolframAlphaClient, SingularValues in Interpreter, and
          the local variable \[FormalX]$ during RulePlot's tests. The names are printed in ASCII, as many System` names
-         are private-use characters that don't show in a terminal. *)
+         are private-use characters that don't show in a terminal. Names runs with only System` on the context path, as
+         it gives the full name of a System` symbol that another context shadows. *)
       VerificationTest[
         ToString[#, InputForm, CharacterEncoding -> "PrintableASCII"] & /@ Select[
-          Complement[Names["System`*"], Keys[SetReplace`PackageScope`$knownSystemSymbols]],
+          Complement[
+            Block[{$ContextPath = {"System`"}}, Names["System`*"]], Keys[SetReplace`PackageScope`$knownSystemSymbols]],
           ToExpression["System`" <> #, InputForm, definedSymbolQ] &],
         {}]
     }
@@ -232,7 +234,11 @@
     "tests" -> {
       (* One test per System` symbol, so that a failure names the construct. *)
       With[{name = #}, VerificationTest[symbolPatternBoundsViolations[name], {}]] & /@
-        Select[Names["System`*"], MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
+        (* Names runs with only System` on the context path, as it gives the full name of a System` symbol that another
+           context shadows. *)
+        Select[
+          Block[{$ContextPath = {"System`"}}, Names["System`*"]],
+          MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
     }
   |>
 |>
