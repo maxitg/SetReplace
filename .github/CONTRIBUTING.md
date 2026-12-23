@@ -651,7 +651,9 @@ and pytest and its dependencies are pinned in `pyproject.toml` and `uv.lock`. CI
 only; to invoke it locally, use `uv run --locked ./.circleci/withCpuLimit.py COMMAND`.
 
 Write pytest tests with typed fixtures and parametrization, and use modern Python annotations such as `list[str]` and
-`Fraction | None`. Ruff and mypy target Python 3.15. Trunk runs the linters in its own supported Python 3.14 runtime.
+`Fraction | None`. Ruff and mypy target Python 3.15. Trunk also runs its Python tools on 3.15.3, using an explicit
+download definition in `.trunk/trunk.yaml` until the plugin's runtime catalog includes that version.
+Checkov's native dependencies also need a C compiler; on macOS, install the Xcode command-line tools.
 
 ### Wolfram Language
 
