@@ -1,5 +1,4 @@
-# Ruff's oldest target is 3.7; the Wolfram CI image runs the wrapper tests on 3.6.
-target-version = "py37"
+target-version = "py315"
 line-length = 120
 
 [lint]

@@ -644,10 +644,14 @@ actions:
 Trunk runs Ruff for Python formatting and linting, including import sorting, and mypy in strict mode for type checking.
 Annotate functions in both scripts and tests, use four-space indentation, and keep line widths within 120 characters.
 
-The Wolfram 12.3 CI image still runs Python 3.6. Keep the CPU-limit wrapper and its tests compatible with that version,
-including using `typing.Optional`, `typing.List`, and similar annotations instead of newer syntax. Trunk runs the tools
-on its own newer Python runtime; their oldest supported targets are 3.7 for Ruff and 3.10 for mypy. The wrapper tests
-also run in the Wolfram image in CI to check Python 3.6 compatibility.
+Use Python 3.15.3 and uv 0.14.0. Run `uv sync --locked --managed-python` to install the pinned interpreter and test
+dependencies, then `uv run --locked pytest` to run the Python tests. The interpreter version is in `.python-version`,
+and pytest and its dependencies are pinned in `pyproject.toml` and `uv.lock`. CI creates the same `.venv` using
+`.circleci/setupPython.sh`, independently of the Wolfram image's system Python. The CPU wrapper remains standard-library
+only; to invoke it locally, use `uv run --locked ./.circleci/withCpuLimit.py COMMAND`.
+
+Write pytest tests with typed fixtures and parametrization, and use modern Python annotations such as `list[str]` and
+`Fraction | None`. Ruff and mypy target Python 3.15. Trunk runs the linters in its own supported Python 3.14 runtime.
 
 ### Wolfram Language
 

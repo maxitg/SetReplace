@@ -16,6 +16,8 @@ runtimes:
     - python@3.14.4
 tools:
   definitions:
+    - name: mypy
+      extra_packages: [pytest==9.2.0]
     - name: cpplint
       runtime: python
       package: cpplint

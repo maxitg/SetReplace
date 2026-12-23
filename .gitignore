@@ -5,6 +5,8 @@
 # Python environments
 
 .venv/
+__pycache__/
+.pytest_cache/
 
 # Sublime text
 

@@ -15,13 +15,21 @@ jobs:
 
       - run:
           name: Install Required Tools
+          environment:
+            DEBIAN_FRONTEND: noninteractive
           command: |
             apt-get update
-            apt-get install -y g++ git curl python3
+            apt-get install -y g++ git curl ca-certificates
+
+      - run:
+          name: Set Up Python
+          command: |
+            ./.circleci/setupPython.sh
+            printf 'export PATH="%s/.venv/bin:$PATH"\n' "$PWD" >> "$BASH_ENV"
 
       - run:
           name: Test CPU Limit Wrapper
-          command: python3 -B .circleci/test_cpu_limit.py
+          command: python -m pytest
 
       - run:
           name: Activate Wolfram Engine

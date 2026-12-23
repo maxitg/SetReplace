@@ -6,16 +6,15 @@ import re
 import sys
 from fractions import Fraction
 from pathlib import Path
-from typing import Dict, List, Optional, Set
 
 
 def unescapeMountPath(value: str) -> str:
     return re.sub(r"\\([0-7]{3})", lambda match: chr(int(match[1], 8)), value)
 
 
-def cpuQuota(proc: Path = Path("/proc/self")) -> Optional[Fraction]:
+def cpuQuota(proc: Path = Path("/proc/self")) -> Fraction | None:
     """Find the tightest CPU bandwidth limit in the visible cgroup hierarchy."""
-    groups: Dict[str, Path] = {}
+    groups: dict[str, Path] = {}
     for line in (proc / "cgroup").read_text().splitlines():
         hierarchy, controllers, groupPath = line.split(":", 2)
         if hierarchy == "0" and not controllers:
@@ -27,9 +26,9 @@ def cpuQuota(proc: Path = Path("/proc/self")) -> Optional[Fraction]:
     if "cgroup" in groups:
         groups.pop("cgroup2", None)
 
-    limits: List[Fraction] = []
-    matched: Set[str] = set()
-    value: Optional[str]
+    limits: list[Fraction] = []
+    matched: set[str] = set()
+    value: str | None
     for line in (proc / "mountinfo").read_text().splitlines():
         mount, filesystem = line.split(" - ", 1)
         if filesystem.split(maxsplit=1)[0] not in groups:

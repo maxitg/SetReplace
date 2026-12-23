@@ -1,24 +1,19 @@
-import contextlib
-import io
 import os
 import random
 import subprocess
 import sys
-import tempfile
-import unittest
 from fractions import Fraction
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock
 
+import pytest
 import withCpuLimit
 
 
-class CpuQuotaTests(unittest.TestCase):
-    def setUp(self) -> None:
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
-        self.proc = self.root / "proc"
+class CgroupFixture:
+    def __init__(self, root: Path):
+        self.root = root
+        self.proc = root / "proc"
         self.proc.mkdir()
 
     def hierarchy(
@@ -34,174 +29,202 @@ class CpuQuotaTests(unittest.TestCase):
         (self.proc / "cgroup").write_text("0::" + group if version == 2 else "3:" + controllers + ":" + group)
         escaped = str(point).replace(" ", r"\040")
         filesystem = "cgroup2 none rw" if version == 2 else "cgroup cgroup rw," + controllers
-        (self.proc / "mountinfo").write_text("30 20 0:1 {} {} rw shared:1 - {}\n".format(root, escaped, filesystem))
+        (self.proc / "mountinfo").write_text(f"30 20 0:1 {root} {escaped} rw shared:1 - {filesystem}\n")
         (point / Path(group).relative_to(root)).mkdir(parents=True, exist_ok=True)
         return point
 
-    def v1Quota(self, directory: Path, quota: int, period: int = 100000) -> None:
+    @staticmethod
+    def v1_quota(directory: Path, quota: int, period: int = 100000) -> None:
         directory.mkdir(parents=True, exist_ok=True)
         (directory / "cpu.cfs_quota_us").write_text(str(quota))
         (directory / "cpu.cfs_period_us").write_text(str(period))
 
-    def testV2ContainerRoot(self) -> None:
-        point = self.hierarchy()
-        (point / "cpu.max").write_text("200000 100000\n")
-        self.assertEqual(withCpuLimit.cpuQuota(self.proc), 2)
 
-    def testV2TightestVisibleAncestor(self) -> None:
-        point = self.hierarchy(group="/parent/job")
-        (point / "cpu.max").write_text("max 100000")
-        (point / "parent/cpu.max").write_text("150000 100000")
-        (point / "parent/job/cpu.max").write_text("400000 100000")
-        self.assertEqual(withCpuLimit.cpuQuota(self.proc), Fraction(3, 2))
-
-    def testV2BindMountAndUnlimitedChild(self) -> None:
-        point = self.hierarchy(group="/docker/job/child", root="/docker/job")
-        (point / "cpu.max").write_text("50000 100000")
-        (point / "child/cpu.max").write_text("max 100000")
-        (self.root / "cpu.max").write_text("1000 100000")
-        self.assertEqual(withCpuLimit.cpuQuota(self.proc), Fraction(1, 2))
-
-    def testV1CombinedControllerMount(self) -> None:
-        point = self.hierarchy(version=1, group="/docker/job", root="/docker")
-        self.v1Quota(point, 200000)
-        self.v1Quota(point / "job", -1)
-        self.assertEqual(withCpuLimit.cpuQuota(self.proc), 2)
-
-    def testV1ChildQuota(self) -> None:
-        point = self.hierarchy(version=1, group="/job", controllers="cpu")
-        self.v1Quota(point, -1)
-        self.v1Quota(point / "job", 300000, 200000)
-        self.assertEqual(withCpuLimit.cpuQuota(self.proc), Fraction(3, 2))
-
-    def testHybridUsesV1CpuControllerWithoutUnifiedMount(self) -> None:
-        point = self.hierarchy(version=1)
-        self.v1Quota(point, 200000)
-        cgroup = self.proc / "cgroup"
-        v1 = cgroup.read_text()
-        for groups in [v1 + "\n0::/unified", "0::/unified\n" + v1]:
-            with self.subTest(groups=groups):
-                cgroup.write_text(groups)
-                self.assertEqual(withCpuLimit.cpuQuota(self.proc), 2)
-
-    def testHybridStillRequiresV1CpuMount(self) -> None:
-        self.hierarchy()
-        (self.proc / "cgroup").write_text("3:cpu:/\n0::/")
-        with self.assertRaises(ValueError):
-            withCpuLimit.cpuQuota(self.proc)
-
-    def testNoCpuController(self) -> None:
-        self.hierarchy(version=1, controllers="cpuacct")
-        self.assertIsNone(withCpuLimit.cpuQuota(self.proc))
-
-    def testMissingAndUnlimitedQuotas(self) -> None:
-        point = self.hierarchy()
-        self.assertIsNone(withCpuLimit.cpuQuota(self.proc))
-        (point / "cpu.max").write_text("max 100000")
-        self.assertIsNone(withCpuLimit.cpuQuota(self.proc))
-
-    def testMalformedQuotaFails(self) -> None:
-        point = self.hierarchy()
-        for value in ["broken", "0 100000", "200000 0", "-1 100000"]:
-            with self.subTest(value=value):
-                (point / "cpu.max").write_text(value)
-                with self.assertRaises(ValueError):
-                    withCpuLimit.cpuQuota(self.proc)
-
-    def testMissingV1PeriodFails(self) -> None:
-        point = self.hierarchy(version=1)
-        (point / "cpu.cfs_quota_us").write_text("200000")
-        with self.assertRaises(FileNotFoundError):
-            withCpuLimit.cpuQuota(self.proc)
-
-    def testUnrelatedMountIsNotUsed(self) -> None:
-        point = self.hierarchy(group="/job")
-        (point / "cpu.max").write_text("200000 100000")
-        mountinfo = self.proc / "mountinfo"
-        mountinfo.write_text(mountinfo.read_text().replace("0:1 / ", "0:1 /other "))
-        with self.assertRaises(ValueError):
-            withCpuLimit.cpuQuota(self.proc)
-
-    def testUnrelatedMountWithEmptySourceIsIgnored(self) -> None:
-        point = self.hierarchy()
-        (point / "cpu.max").write_text("200000 100000")
-        mountinfo = self.proc / "mountinfo"
-        mountinfo.write_text("31 20 0:2 / /x rw - fuse  rw\n" + mountinfo.read_text())
-        self.assertEqual(withCpuLimit.cpuQuota(self.proc), 2)
+@pytest.fixture
+def cgroups(tmp_path: Path) -> CgroupFixture:
+    return CgroupFixture(tmp_path)
 
 
-class AffinityTests(unittest.TestCase):
-    def testSelectionNeverWidensAffinity(self) -> None:
-        for quota, selected in [
-            (Fraction(2), [3, 7]),
-            (Fraction(5, 2), [3, 7]),
-            (Fraction(1, 2), [3]),
-            (Fraction(8), [3, 7, 11]),
-            (None, [3, 7, 11]),
-        ]:
-            with self.subTest(quota=quota), patch.object(withCpuLimit, "cpuQuota", return_value=quota), patch.object(
-                os, "sched_getaffinity", return_value={3, 7, 11}, create=True
-            ), patch.object(os, "sched_setaffinity", create=True) as setter, patch.object(
-                random.SystemRandom, "randrange", return_value=0
-            ) as chooseOffset, contextlib.redirect_stdout(io.StringIO()):
-                withCpuLimit.limitCpus()
-                if len(selected) < 3:
-                    setter.assert_called_once_with(0, selected)
-                    chooseOffset.assert_called_once_with(3)
-                else:
-                    setter.assert_not_called()
-                    chooseOffset.assert_not_called()
-
-    def testSelectionRotatesWithinNoncontiguousAffinity(self) -> None:
-        for offset, selected in enumerate([[3, 7], [7, 11], [3, 11]]):
-            with self.subTest(offset=offset), patch.object(
-                withCpuLimit, "cpuQuota", return_value=Fraction(2)
-            ), patch.object(os, "sched_getaffinity", return_value={3, 7, 11}, create=True), patch.object(
-                os, "sched_setaffinity", create=True
-            ) as setter, patch.object(
-                random.SystemRandom, "randrange", return_value=offset
-            ), contextlib.redirect_stdout(io.StringIO()) as output:
-                withCpuLimit.limitCpus()
-                setter.assert_called_once_with(0, selected)
-                self.assertIn("selected IDs: " + ",".join(map(str, selected)), output.getvalue())
-
-    def testDetectionFailureDoesNotRunCommand(self) -> None:
-        with patch.object(sys, "argv", ["withCpuLimit.py", "command"]), patch.object(
-            withCpuLimit, "limitCpus", side_effect=ValueError("unreadable quota")
-        ), patch.object(os, "execvp") as execute, contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(withCpuLimit.main(), 1)
-            execute.assert_not_called()
-
-    @unittest.skipUnless(hasattr(os, "sched_getaffinity"), "Linux affinity required")
-    def testExecPreservesArgumentsEnvironmentAndStatus(self) -> None:
-        wrapper = str(Path(withCpuLimit.__file__))
-        code = "import os,sys; print(repr(sys.argv[1:])); print(os.getenv('CPU_LIMIT_TEST')); sys.exit(23)"
-        result = subprocess.run(
-            [sys.executable, wrapper, sys.executable, "-c", code, "space here", "$(literal)"],
-            env=dict(os.environ, CPU_LIMIT_TEST="inherited"),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            universal_newlines=True,
-        )
-        self.assertEqual(result.returncode, 23, result.stderr)
-        self.assertIn("['space here', '$(literal)']", result.stdout)
-        self.assertIn("inherited", result.stdout)
-
-    @unittest.skipUnless(hasattr(os, "sched_getaffinity"), "Linux affinity required")
-    def testChildInheritsExistingNarrowAffinity(self) -> None:
-        cpu = max(os.sched_getaffinity(0))
-        wrapper = str(Path(withCpuLimit.__file__))
-        code = "import os; print(sorted(os.sched_getaffinity(0)))"
-        result = subprocess.run(
-            [sys.executable, wrapper, sys.executable, "-c", code],
-            preexec_fn=lambda: os.sched_setaffinity(0, {cpu}),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            universal_newlines=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines()[-1], str([cpu]))
+def test_v2_container_root(cgroups: CgroupFixture) -> None:
+    point = cgroups.hierarchy()
+    (point / "cpu.max").write_text("200000 100000\n")
+    assert withCpuLimit.cpuQuota(cgroups.proc) == 2
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_v2_tightest_visible_ancestor(cgroups: CgroupFixture) -> None:
+    point = cgroups.hierarchy(group="/parent/job")
+    (point / "cpu.max").write_text("max 100000")
+    (point / "parent/cpu.max").write_text("150000 100000")
+    (point / "parent/job/cpu.max").write_text("400000 100000")
+    assert withCpuLimit.cpuQuota(cgroups.proc) == Fraction(3, 2)
+
+
+def test_v2_bind_mount_and_unlimited_child(cgroups: CgroupFixture) -> None:
+    point = cgroups.hierarchy(group="/docker/job/child", root="/docker/job")
+    (point / "cpu.max").write_text("50000 100000")
+    (point / "child/cpu.max").write_text("max 100000")
+    (cgroups.root / "cpu.max").write_text("1000 100000")
+    assert withCpuLimit.cpuQuota(cgroups.proc) == Fraction(1, 2)
+
+
+def test_v1_combined_controller_mount(cgroups: CgroupFixture) -> None:
+    point = cgroups.hierarchy(version=1, group="/docker/job", root="/docker")
+    cgroups.v1_quota(point, 200000)
+    cgroups.v1_quota(point / "job", -1)
+    assert withCpuLimit.cpuQuota(cgroups.proc) == 2
+
+
+def test_v1_child_quota(cgroups: CgroupFixture) -> None:
+    point = cgroups.hierarchy(version=1, group="/job", controllers="cpu")
+    cgroups.v1_quota(point, -1)
+    cgroups.v1_quota(point / "job", 300000, 200000)
+    assert withCpuLimit.cpuQuota(cgroups.proc) == Fraction(3, 2)
+
+
+@pytest.mark.parametrize("v2_first", [False, True])
+def test_hybrid_uses_v1_cpu_controller_without_unified_mount(cgroups: CgroupFixture, v2_first: bool) -> None:
+    point = cgroups.hierarchy(version=1)
+    cgroups.v1_quota(point, 200000)
+    cgroup = cgroups.proc / "cgroup"
+    groups = [cgroup.read_text(), "0::/unified"]
+    cgroup.write_text("\n".join(reversed(groups) if v2_first else groups))
+    assert withCpuLimit.cpuQuota(cgroups.proc) == 2
+
+
+def test_hybrid_still_requires_v1_cpu_mount(cgroups: CgroupFixture) -> None:
+    cgroups.hierarchy()
+    (cgroups.proc / "cgroup").write_text("3:cpu:/\n0::/")
+    with pytest.raises(ValueError, match="Cannot locate"):
+        withCpuLimit.cpuQuota(cgroups.proc)
+
+
+def test_no_cpu_controller(cgroups: CgroupFixture) -> None:
+    cgroups.hierarchy(version=1, controllers="cpuacct")
+    assert withCpuLimit.cpuQuota(cgroups.proc) is None
+
+
+@pytest.mark.parametrize("value", [None, "max 100000"])
+def test_missing_and_unlimited_quotas(cgroups: CgroupFixture, value: str | None) -> None:
+    point = cgroups.hierarchy()
+    if value is not None:
+        (point / "cpu.max").write_text(value)
+    assert withCpuLimit.cpuQuota(cgroups.proc) is None
+
+
+@pytest.mark.parametrize("value", ["broken", "0 100000", "200000 0", "-1 100000"])
+def test_malformed_quota_fails(cgroups: CgroupFixture, value: str) -> None:
+    point = cgroups.hierarchy()
+    (point / "cpu.max").write_text(value)
+    with pytest.raises(ValueError):
+        withCpuLimit.cpuQuota(cgroups.proc)
+
+
+def test_missing_v1_period_fails(cgroups: CgroupFixture) -> None:
+    point = cgroups.hierarchy(version=1)
+    (point / "cpu.cfs_quota_us").write_text("200000")
+    with pytest.raises(FileNotFoundError):
+        withCpuLimit.cpuQuota(cgroups.proc)
+
+
+def test_unrelated_mount_is_not_used(cgroups: CgroupFixture) -> None:
+    point = cgroups.hierarchy(group="/job")
+    (point / "cpu.max").write_text("200000 100000")
+    mountinfo = cgroups.proc / "mountinfo"
+    mountinfo.write_text(mountinfo.read_text().replace("0:1 / ", "0:1 /other "))
+    with pytest.raises(ValueError, match="Cannot locate"):
+        withCpuLimit.cpuQuota(cgroups.proc)
+
+
+def test_unrelated_mount_with_empty_source_is_ignored(cgroups: CgroupFixture) -> None:
+    point = cgroups.hierarchy()
+    (point / "cpu.max").write_text("200000 100000")
+    mountinfo = cgroups.proc / "mountinfo"
+    mountinfo.write_text("31 20 0:2 / /x rw - fuse  rw\n" + mountinfo.read_text())
+    assert withCpuLimit.cpuQuota(cgroups.proc) == 2
+
+
+@pytest.fixture
+def affinity(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    monkeypatch.setattr(os, "sched_getaffinity", lambda pid: {3, 7, 11}, raising=False)
+    setter = Mock()
+    monkeypatch.setattr(os, "sched_setaffinity", setter, raising=False)
+    return setter
+
+
+@pytest.mark.parametrize(
+    ("quota", "selected"),
+    [
+        (Fraction(2), [3, 7]),
+        (Fraction(5, 2), [3, 7]),
+        (Fraction(1, 2), [3]),
+        (Fraction(8), [3, 7, 11]),
+        (None, [3, 7, 11]),
+    ],
+)
+def test_selection_never_widens_affinity(
+    monkeypatch: pytest.MonkeyPatch, affinity: Mock, quota: Fraction | None, selected: list[int]
+) -> None:
+    monkeypatch.setattr(withCpuLimit, "cpuQuota", lambda: quota)
+    choose_offset = Mock(return_value=0)
+    monkeypatch.setattr(random.SystemRandom, "randrange", choose_offset)
+    withCpuLimit.limitCpus()
+    if len(selected) < 3:
+        affinity.assert_called_once_with(0, selected)
+        choose_offset.assert_called_once_with(3)
+    else:
+        affinity.assert_not_called()
+        choose_offset.assert_not_called()
+
+
+@pytest.mark.parametrize(("offset", "selected"), [(0, [3, 7]), (1, [7, 11]), (2, [3, 11])])
+def test_selection_rotates_within_noncontiguous_affinity(
+    monkeypatch: pytest.MonkeyPatch,
+    affinity: Mock,
+    capsys: pytest.CaptureFixture[str],
+    offset: int,
+    selected: list[int],
+) -> None:
+    monkeypatch.setattr(withCpuLimit, "cpuQuota", lambda: Fraction(2))
+    monkeypatch.setattr(random.SystemRandom, "randrange", Mock(return_value=offset))
+    withCpuLimit.limitCpus()
+    affinity.assert_called_once_with(0, selected)
+    assert "selected IDs: " + ",".join(map(str, selected)) in capsys.readouterr().out
+
+
+def test_detection_failure_does_not_run_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["withCpuLimit.py", "command"])
+    monkeypatch.setattr(withCpuLimit, "limitCpus", Mock(side_effect=ValueError("unreadable quota")))
+    execute = Mock()
+    monkeypatch.setattr(os, "execvp", execute)
+    assert withCpuLimit.main() == 1
+    execute.assert_not_called()
+
+
+@pytest.mark.skipif(not hasattr(os, "sched_getaffinity"), reason="Linux affinity required")
+def test_exec_preserves_arguments_environment_and_status() -> None:
+    wrapper = str(Path(withCpuLimit.__file__))
+    code = "import os,sys; print(repr(sys.argv[1:])); print(os.getenv('CPU_LIMIT_TEST')); sys.exit(23)"
+    result = subprocess.run(
+        [sys.executable, wrapper, sys.executable, "-c", code, "space here", "$(literal)"],
+        env=dict(os.environ, CPU_LIMIT_TEST="inherited"),
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 23, result.stderr
+    assert "['space here', '$(literal)']" in result.stdout
+    assert "inherited" in result.stdout
+
+
+@pytest.mark.skipif(not hasattr(os, "sched_getaffinity"), reason="Linux affinity required")
+def test_child_inherits_existing_narrow_affinity() -> None:
+    cpu = max(os.sched_getaffinity(0))
+    wrapper = str(Path(withCpuLimit.__file__))
+    code = "import os; print(sorted(os.sched_getaffinity(0)))"
+    result = subprocess.run(
+        [sys.executable, wrapper, sys.executable, "-c", code],
+        preexec_fn=lambda: os.sched_setaffinity(0, {cpu}),
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[-1] == str([cpu])
