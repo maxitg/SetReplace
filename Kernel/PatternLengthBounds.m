@@ -135,9 +135,10 @@ patternSequenceLengthBounds[Verbatim[Literal][___]] := {Infinity, 0};
 patternSequenceLengthBounds[head_Symbol[___]] /; unknownSystemSymbolQ[head] := {0, Infinity};
 patternSequenceLengthBounds[_] := {1, 1};
 
+(* AtomQ, as _Symbol also matches an unevaluated Symbol["name"] *)
 Attributes[unknownSystemSymbolQ] = {HoldAllComplete};
-unknownSystemSymbolQ[symbol_] :=
-  Context[symbol] === "System`" && !KeyExistsQ[$knownSystemSymbols, SymbolName[Unevaluated[symbol]]];
+unknownSystemSymbolQ[symbol_] := AtomQ[Unevaluated[symbol]] && Context[symbol] === "System`" &&
+  !KeyExistsQ[$knownSystemSymbols, SymbolName[Unevaluated[symbol]]];
 
 (* The names of the System` symbols of WL 15.0, from scripts/updateKnownSystemSymbols.wls, which writes the characters
    outside of ASCII as hexadecimal escapes *)
