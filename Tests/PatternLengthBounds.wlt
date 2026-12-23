@@ -147,18 +147,28 @@
 
       (* An element whose head is a System` symbol that isn't known gets the bounds of any sequence, as the symbol might
          be a pattern construct of a later WL version. These are the intended bounds, not loose ones that may get
-         tighter. The symbol is created for the test, as every System` symbol of the running WL version should be
-         known. *)
+         tighter. The symbol is created for the test, as every System` symbol of the running WL version should be known,
+         and registered as unknown, as only the symbols that exist when SetReplace loads are looked up. *)
       VerificationTest[
         Internal`WithLocalSettings[
           Null,
-          PatternLengthBounds[#1[Symbol["System`PatternLengthBoundsTestSymbol"]]],
+          With[{symbol = Symbol["System`PatternLengthBoundsTestSymbol"]},
+            Block[{SetReplace`PackageScope`$unknownSystemSymbols = <|HoldComplete[symbol] -> True|>},
+              PatternLengthBounds[#1[symbol]]]],
           Remove["System`PatternLengthBoundsTestSymbol"]],
         #2] & @@@ {
         {{#[x_]} &, {0, Infinity}},
         {{#[x_], y_} &, {1, Infinity}},
         {{#, y_} &, {2, 2}},
         {{#[x_][y_], z_} &, {2, 2}}},
+
+      (* The lookup doesn't run code that a user attaches to Context or SymbolName with upvalues. *)
+      VerificationTest[
+        Block[{evaluationCount = 0, symbol},
+          symbol /: HoldPattern[Context[symbol]] := (++evaluationCount; "System`");
+          symbol /: HoldPattern[SymbolName[symbol]] := (++evaluationCount; "PatternLengthBoundsTestSymbol");
+          {PatternLengthBounds[HoldPattern[{symbol[x_]}]], evaluationCount}],
+        {{1, 1}, 0}],
 
       (* Fails on WL versions with System` symbols that aren't known, and names them. Add them with
          scripts/updateKnownSystemSymbols.wls, and check them with the "PatternLengthBounds Pattern Constructs" tests.

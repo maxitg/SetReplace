@@ -5,6 +5,7 @@ PackageImport["GeneralUtilities`"]
 PackageExport["PatternLengthBounds"]
 
 PackageScope["$knownSystemSymbols"]
+PackageScope["$unknownSystemSymbols"]
 
 (* Documentation *)
 
@@ -135,10 +136,9 @@ patternSequenceLengthBounds[Verbatim[Literal][___]] := {Infinity, 0};
 patternSequenceLengthBounds[head_Symbol[___]] /; unknownSystemSymbolQ[head] := {0, Infinity};
 patternSequenceLengthBounds[_] := {1, 1};
 
-(* AtomQ, as _Symbol also matches an unevaluated Symbol["name"] *)
+(* A structural lookup, as Context and SymbolName would run code that a user attaches to them with upvalues *)
 Attributes[unknownSystemSymbolQ] = {HoldAllComplete};
-unknownSystemSymbolQ[symbol_] := AtomQ[Unevaluated[symbol]] && Context[symbol] === "System`" &&
-  !KeyExistsQ[$knownSystemSymbols, SymbolName[Unevaluated[symbol]]];
+unknownSystemSymbolQ[symbol_] := KeyExistsQ[$unknownSystemSymbols, HoldComplete[symbol]];
 
 (* The names of the System` symbols of WL 15.0, from scripts/updateKnownSystemSymbols.wls, which writes the characters
    outside of ASCII as hexadecimal escapes *)
@@ -147,3 +147,13 @@ $knownSystemSymbols = AssociationThread[
     ReadList[FileNameJoin[{$packageRoot, "Kernel", "knownSystemSymbols.txt"}], String],
     ("\\:" ~~ code : Repeated[HexadecimalCharacter, {4}]) | ("\\|" ~~ code : Repeated[HexadecimalCharacter, {6}]) :>
       FromCharacterCode[FromDigits[code, 16]]] -> True];
+
+(* The System` symbols of the running WL version that aren't known, as keys HoldComplete[symbol]. Built-in symbols,
+   pattern constructs among them, exist from the start, so the ones that exist when SetReplace loads are enough. They
+   can include stray symbols that WL creates in System`, such as NearestFailure, which only loosens their bounds. Names
+   runs with only System` on the context path, as it gives the full name of a System` symbol that another context
+   shadows. *)
+$unknownSystemSymbols = AssociationMap[
+  True &,
+  ToExpression["System`" <> #, InputForm, HoldComplete] & /@
+    Select[Block[{$ContextPath = {"System`"}}, Names["System`*"]], !KeyExistsQ[$knownSystemSymbols, #] &]];
