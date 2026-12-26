@@ -52,7 +52,8 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
     (* Data structures are modified in-place. If the system runs out of matches, it throws an exception. *)
     terminationReason = Catch[
       Do[
-        evaluateSingleEvent[rules, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs],
+        evaluateSingleEvent[
+          rules, ruleInputCountBounds, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs],
           Replace[maxEvents, Infinity -> 2^63 - 1]];
       "MaxEvents"
     ,
@@ -78,14 +79,17 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
 (* Evaluation *)
 
 evaluateSingleEvent[
-    rules_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEventInputs_] := ModuleScope[
-  {ruleIndex, matchedExpressions} = findMatch[rules, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs];
+    rules_, ruleInputCountBounds_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEventInputs_] :=
+    ModuleScope[
+  {ruleIndex, matchedExpressions} =
+    findMatch[rules, ruleInputCountBounds, maxGeneration, maxDestroyerEvents, minEventInputs, maxEventInputs];
   createEvent[ruleIndex, matchedExpressions]
 ];
 
 (* Matching *)
 
-findMatch[rules_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEventInputs_] := ModuleScope[
+findMatch[rules_, ruleInputCountBounds_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEventInputs_] :=
+    ModuleScope[
   If[minEventInputs === Infinity || minEventInputs > maxEventInputs, Throw["Complete", $$terminationReason]];
   eventInputsCountRange = {minEventInputs, Min[maxEventInputs, expressions["Length"]]};
   subsetCount = With[{n = expressions["Length"], a = eventInputsCountRange[[1]], b = eventInputsCountRange[[2]]},
@@ -108,7 +112,10 @@ findMatch[rules_, maxGeneration_, maxDestroyerEvents_, minEventInputs_, maxEvent
         which currently uses unnecessarily large amount of memory by storing each tried match individually. *)
   ScopeVariable[subsetIndex, possibleMatch, ruleIndex];
   Do[
-    If[Lookup[instantiationCounts, Key[{ruleIndex, possibleMatch}], 0] =!= All &&
+    (* Each rule only for subsets within its own bounds, so that the bounds of other rules don't let it match the
+       lengths outside of them that pattern matcher weeds allow, and so that its matching is skipped there *)
+    If[ruleInputCountBounds[[ruleIndex, 1]] <= Length[possibleMatch] <= ruleInputCountBounds[[ruleIndex, 2]] &&
+        Lookup[instantiationCounts, Key[{ruleIndex, possibleMatch}], 0] =!= All &&
         AllTrue[expressionDestroyerEventCounts["Part", #] & /@ possibleMatch, # < maxDestroyerEvents &] &&
         AllTrue[possibleMatch, eventGenerations["Part", expressionCreatorEvents["Part", #]] < maxGeneration &] &&
         createInstantiationsIfPossible[rules][ruleIndex, possibleMatch],
