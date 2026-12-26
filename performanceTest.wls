@@ -193,7 +193,8 @@ Check[
     ]
   ];
 
-  $oldSHA = commitSHA[If[Length @ $ScriptCommandLine >= 2, $ScriptCommandLine[[2]], "master"]];
+  (* The branch, as a tag named master would take precedence over it *)
+  $oldSHA = commitSHA[If[Length @ $ScriptCommandLine >= 2, $ScriptCommandLine[[2]], "refs/heads/master"]];
   $newSHA = If[Length @ $ScriptCommandLine >= 3, commitSHA @ $ScriptCommandLine[[3]], $startSHA];
 
   $oldResults = runTests[$oldSHA, tests, Quiet];
