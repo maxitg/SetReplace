@@ -193,11 +193,13 @@
         {{{{Pattern[1, _], v2_}} :> {}, {{Pattern[2, _], v1_}} :> Module[{v2}, {v2}]},
          {{{Pattern[Pattern[a, _], _], v2_}} :> {}, {{Pattern[2, _], v1_}} :> Module[{v2}, {v2}]}},
 
-      (* Invalid counts give a message. Negative ones used to give Indeterminate bounds instead, which dropped the
-         events of the other rules. *)
-      testUnevaluated[
-          GenerateMultihistory[MultisetSubstitutionSystem[{#, {a_, b_} :> {a + b}}], MaxGeneration -> 1] @ {1, 2},
-          {Repeated::range, GenerateMultihistory::ruleInstantiationMessage}] & /@
+      (* A rule with an invalid count matches nothing, and the other rules give the same events as without it.
+         Negative counts used to give Indeterminate bounds, which dropped the events of the other rules. *)
+      VerificationTest[
+        eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{#, {a_, b_} :> {a + b}}], MaxGeneration -> 1] @
+          {1, 2},
+        eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], MaxGeneration -> 1] @ {1, 2}
+      ] & /@
         {{Repeated[__, -1], __} :> {}, {Repeated[__, {-1}], __} :> {}, {Repeated[__, 1.5], __} :> {}}
     }
   |>,
@@ -211,6 +213,16 @@
       allExpressions[Multihistory[_, data_]] := Normal @ data["Expressions"];
     ),
     "tests" -> {
+      (* A rule is only tried on subsets within its own bounds, so a rule that never fires doesn't change the matches of
+         another. The matcher matches {} to {Except[1] | PatternSequence[_, _]}, a weed, as each alternative takes one
+         or two elements, so the empty subset would match if the second rule's bounds let it be tried. *)
+      VerificationTest[
+        allExpressions @ GenerateMultihistory[MultisetSubstitutionSystem[#], MaxEvents -> 1] @ {},
+        {}
+      ] & /@ {
+        HoldPattern[{Except[1] | PatternSequence[_, _]} /; True] :> {99},
+        {HoldPattern[{Except[1] | PatternSequence[_, _]} /; True] :> {99}, HoldPattern[{} /; False] :> {}}},
+
       Function[{rule, parameters, init, expectedCreatedExpressions},
         VerificationTest[allExpressions @ GenerateMultihistory[MultisetSubstitutionSystem[rule], parameters] @ init,
                          Join[init, expectedCreatedExpressions]]
