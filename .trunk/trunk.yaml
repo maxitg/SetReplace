@@ -9,13 +9,58 @@ plugins:
     - id: trunk
       ref: v1.11.0
       uri: https://github.com/trunk-io/plugins
+# Extend the plugin's Python downloads until its catalog includes 3.15.3.
+downloads:
+  - name: python
+    downloads:
+      - version: 3.15.3
+        os:
+          linux: unknown-linux-gnu
+          macos: apple-darwin
+          windows: pc-windows-msvc
+        cpu:
+          x86_64: x86_64
+          arm_64: aarch64
+        url: https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-${version}+20261215-${cpu}-${os}-install_only.tar.gz
+        strip_components: 1
 # Many linters and tools depend on runtimes - configure them here. (https://docs.trunk.io/runtimes)
 runtimes:
+  definitions:
+    - type: python
+      runtime_environment:
+        # This list replaces the plugin's list, so retain its platform/proxy/certificate settings.
+        - name: HOME
+          value: ${env.HOME:-}
+        - name: SYSTEMROOT
+          value: ${env.SYSTEMROOT}
+          optional: true
+        # Source dependencies (e.g. Checkov's pycares) need the host compiler.
+        # On macOS, cc locates the SDK; the standalone Python's build-time clang path does not.
+        - name: CC
+          value: ${env.CC:-cc}
+        - name: PATH
+          list: ["${runtime}/bin", "${runtime}", "${env.PATH}"]
+        - name: http_proxy
+          value: ${env.http_proxy}
+          optional: true
+        - name: https_proxy
+          value: ${env.https_proxy}
+          optional: true
+        - name: REQUESTS_CA_BUNDLE
+          value: ${env.REQUESTS_CA_BUNDLE}
+          optional: true
+        - name: PIP_CERT
+          value: ${env.PIP_CERT}
+          optional: true
+        - name: PYTHONUTF8
+          value: 1
   enabled:
     - node@22.16.0
-    - python@3.14.4
+    - python@3.15.3
 tools:
   definitions:
+    - name: mypy
+      extra_packages: [pytest==9.2.0]
     - name: cpplint
       runtime: python
       package: cpplint
@@ -31,6 +76,15 @@ lint:
       extensions: [cfg, in]
       filenames: [.clang-format, .gitignore, .shellcheckrc, LICENSE]
   definitions:
+    - name: mypy
+      commands:
+        - name: lint
+          # Check imports as well as annotations; avoid the plugin's missing-import suppression.
+          run: mypy --show-error-codes --show-column-numbers --no-incremental ${target}
+    - name: ruff
+      commands:
+        - name: format
+          enabled: true
     # shfmt ignores .editorconfig if any formatting flags are passed, and Trunk passes -s, so set the indentation here
     - name: shfmt
       commands:
@@ -91,8 +145,10 @@ lint:
     - git-diff-check
     - line-width
     - markdownlint@0.50.1
+    - mypy@2.4.1
     - oxipng@10.2.1
     - prettier@3.10.1
+    - ruff@0.17.6
     - shellcheck@0.11.0
     - shfmt@3.14.1
     - trufflehog@3.100.1

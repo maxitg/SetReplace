@@ -639,6 +639,23 @@ actions:
     - trunk-fmt-pre-commit # or trunk-check-pre-push
 ```
 
+### Python
+
+Trunk runs Ruff for Python formatting and linting, including import sorting, and mypy in strict mode for type checking.
+Annotate functions in both scripts and tests, use four-space indentation, and keep line widths within 120 characters.
+
+Use the Python version pinned in [.python-version](../.python-version) and the uv version declared by
+`tool.uv.required-version` in [pyproject.toml](../pyproject.toml). Run `uv sync --locked --managed-python` to install the
+pinned interpreter and test dependencies, then `uv run --locked pytest` to run the Python tests. Pytest and its
+dependencies are locked in [uv.lock](../uv.lock). CI creates the same `.venv` using
+`.circleci/setupPython.sh`, independently of the Wolfram image's system Python. The CPU wrapper remains standard-library
+only; to invoke it locally, use `uv run --locked ./.circleci/withCpuLimit.py COMMAND`.
+
+Write pytest tests with typed fixtures and parametrization, and use modern Python annotations such as `list[str]` and
+`Fraction | None`. Ruff and mypy target the project's Python version. Trunk's Python runtime is pinned in
+[.trunk/trunk.yaml](../.trunk/trunk.yaml), which also supplies downloads missing from the plugin's runtime catalog.
+Checkov's native dependencies also need a C compiler; on macOS, install the Xcode command-line tools.
+
 ### Wolfram Language
 
 Unfortunately, there are no established style guidelines for Wolfram Language code. Here, the best rule is to try to be

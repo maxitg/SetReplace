@@ -51,6 +51,13 @@ If[tryPopFlag["--disable-parallelization", "-dp"],
   With[{entryPoint = $localSetReplaceEntryPoint}, ParallelEvaluate[Get[entryPoint]]];
 ];
 
+With[{threadOptions = Association["ParallelOptions" /. SystemOptions["ParallelOptions"]]},
+  Print["Wolfram ", First[StringSplit[$Version]], " (", $SystemID, "): ",
+    $ProcessorCount, " CPUs, ", Length[Kernels[]], " subkernels, threads: parallel=",
+    Lookup[threadOptions, "ParallelThreadNumber", "unavailable"],
+    If[KeyExistsQ[threadOptions, "MKLThreadNumber"], ", MKL=" <> ToString[threadOptions["MKLThreadNumber"]], ""]];
+];
+
 Needs["GeneralUtilities`"];
 
 $successQ = True;

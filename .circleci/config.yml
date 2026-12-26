@@ -15,9 +15,21 @@ jobs:
 
       - run:
           name: Install Required Tools
+          environment:
+            DEBIAN_FRONTEND: noninteractive
           command: |
             apt-get update
-            apt-get install -y g++ git curl # curl checks the activation server if activation fails
+            apt-get install -y g++ git curl ca-certificates
+
+      - run:
+          name: Set Up Python
+          command: |
+            ./.circleci/setupPython.sh
+            printf 'export PATH="%s/.venv/bin:$PATH"\n' "$PWD" >> "$BASH_ENV"
+
+      - run:
+          name: Test CPU Limit Wrapper
+          command: python -m pytest
 
       - run:
           name: Activate Wolfram Engine
@@ -25,7 +37,7 @@ jobs:
 
       - run:
           name: Build
-          command: ./build.wls
+          command: ./.circleci/withCpuLimit.py ./build.wls
 
       - store_artifacts:
           path: ./LibraryResources/
@@ -39,25 +51,26 @@ jobs:
 
       - run:
           name: Install
-          command: ./install.wls
+          command: ./.circleci/withCpuLimit.py ./install.wls
 
       - store_artifacts:
           path: ./BuiltPaclets/
 
       - run:
           name: Reinstall
-          command: ./install.wls
+          command: ./.circleci/withCpuLimit.py ./install.wls
 
       - run:
           name: Test
-          command: ./.circleci/test.sh # This assumes parallelism: 4 and would not run all tests otherwise
+          # This assumes parallelism: 4 and would not run all tests otherwise.
+          command: ./.circleci/withCpuLimit.py ./.circleci/test.sh
 
       - run:
           name: Performance Test
           command: |
             if [ $CIRCLE_NODE_INDEX -eq 0 ]
             then
-              ./performanceTest.wls master HEAD 2
+              ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 2
             fi
 
   lint:
