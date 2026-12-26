@@ -31,6 +31,12 @@
         (* an empty file named git without execute permission *)
         $gitTestNonExecutable = CreateDirectory[FileNameJoin[{$gitTestDirectory, "nonexecutable"}]];
         Put[FileNameJoin[{$gitTestNonExecutable, "git"}]];
+        (* a script named git with only the group execute bit, which the current user can't run unless it is root, and
+        which fails if run *)
+        $gitTestGroupExecutable = CreateDirectory[FileNameJoin[{$gitTestDirectory, "groupexecutable"}]];
+        Export[FileNameJoin[{$gitTestGroupExecutable, "git"}], "#!/bin/sh\nexit 1\n", "String"];
+        If[$OperatingSystem =!= "Windows",
+          RunProcess[{"/bin/chmod", "610", FileNameJoin[{$gitTestGroupExecutable, "git"}]}]];
         $gitTestEnvironment = Association @ Select[Normal @ GetEnvironment[], !StringStartsQ[First[#], "GIT_"] &];
 
         git::failed = "`1` failed: `2`";
@@ -93,6 +99,7 @@
             cloneHeadSHA = $gitTestCloneHeadSHA,
             home = $gitTestHome,
             nonExecutable = $gitTestNonExecutable,
+            groupExecutable = $gitTestGroupExecutable,
             environmentToRestore = $gitTestEnvironmentToRestore}, {
           VerificationTest[
             SetReplaceDevUtils`GitSHAWithDirtyStar[clone],
@@ -134,6 +141,21 @@
               SetEnvironment[environmentToRestore]
             ],
             cloneHeadSHA
+          ],
+
+          (* so is one that the current user can't run, although it has an execute bit *)
+          If[$OperatingSystem =!= "Windows",
+            VerificationTest[
+              Internal`WithLocalSettings[
+                SetEnvironment["PATH" -> groupExecutable <> ":" <> Environment["PATH"]]
+              ,
+                SetReplaceDevUtils`GitSHAWithDirtyStar[clone]
+              ,
+                SetEnvironment[environmentToRestore]
+              ],
+              cloneHeadSHA
+            ],
+            Nothing
           ],
 
           (* a git directory in the current directory, such as ~/git in a notebook started in the home directory: a
