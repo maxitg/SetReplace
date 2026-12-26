@@ -34,7 +34,8 @@ def cpuQuota(proc: Path = Path("/proc/self")) -> Fraction | None:
         mount, filesystem = line.split(" - ", 1)
         if filesystem.split(maxsplit=1)[0] not in groups:
             continue
-        kind, _, options = filesystem.split()
+        # Preserve an empty mount-source field between the filesystem type and options.
+        kind, _, options = filesystem.split(" ", 2)
         if kind == "cgroup" and "cpu" not in options.split(","):
             continue
         fields = mount.split()

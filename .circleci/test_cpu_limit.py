@@ -24,12 +24,15 @@ class CgroupFixture:
         root: str = "/",
         name: str = "cpu group",
         controllers: str = "cpu,cpuacct",
+        source: str | None = None,
     ) -> Path:
         point = self.root / name
         point.mkdir()
         (self.proc / "cgroup").write_text("0::" + group if version == 2 else "3:" + controllers + ":" + group)
         escaped = str(point).replace(" ", r"\040")
-        filesystem = "cgroup2 none rw" if version == 2 else "cgroup cgroup rw," + controllers
+        if source is None:
+            source = "none" if version == 2 else "cgroup"
+        filesystem = f"cgroup2 {source} rw" if version == 2 else f"cgroup {source} rw,{controllers}"
         (self.proc / "mountinfo").write_text(f"30 20 0:1 {root} {escaped} rw shared:1 - {filesystem}\n")
         (point / Path(group).relative_to(root)).mkdir(parents=True, exist_ok=True)
         return point
@@ -49,6 +52,16 @@ def cgroups(tmp_path: Path) -> CgroupFixture:
 def test_v2_container_root(cgroups: CgroupFixture) -> None:
     point = cgroups.hierarchy()
     (point / "cpu.max").write_text("200000 100000\n")
+    assert withCpuLimit.cpuQuota(cgroups.proc) == 2
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_cpu_mount_with_empty_source(cgroups: CgroupFixture, version: int) -> None:
+    point = cgroups.hierarchy(version=version, source="")
+    if version == 2:
+        (point / "cpu.max").write_text("200000 100000")
+    else:
+        cgroups.v1_quota(point, 200000)
     assert withCpuLimit.cpuQuota(cgroups.proc) == 2
 
 
