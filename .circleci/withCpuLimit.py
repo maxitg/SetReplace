@@ -3,6 +3,7 @@
 import os
 import random
 import re
+import signal
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -106,7 +107,12 @@ def main() -> int:
     except (OSError, ValueError, AttributeError) as error:
         print("Cannot determine/apply the Linux CPU limit: " + str(error), file=sys.stderr)
         return 1
-    # Replace this process so exit status and signals, as well as affinity, are preserved.
+    # Match subprocess's restore_signals behavior before replacing the Python process.
+    for signalName in ("SIGPIPE", "SIGXFZ", "SIGXFSZ"):
+        signalNumber = getattr(signal, signalName, None)
+        if signalNumber is not None:
+            signal.signal(signalNumber, signal.SIG_DFL)
+    # Replace this process so exit status and affinity are preserved.
     try:
         os.execvp(sys.argv[1], sys.argv[1:])
     except OSError as error:

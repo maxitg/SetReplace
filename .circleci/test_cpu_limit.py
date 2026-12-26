@@ -1,5 +1,6 @@
 import os
 import random
+import signal
 import subprocess
 import sys
 from fractions import Fraction
@@ -226,3 +227,28 @@ def test_child_inherits_existing_narrow_affinity() -> None:
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.splitlines()[-1] == str([cpu])
+
+
+@pytest.mark.skipif(not hasattr(os, "sched_getaffinity"), reason="Linux affinity required")
+@pytest.mark.parametrize("signal_name", [name for name in ("SIGPIPE", "SIGXFZ", "SIGXFSZ") if hasattr(signal, name)])
+def test_exec_restores_python_ignored_signals(signal_name: str) -> None:
+    wrapper = str(Path(withCpuLimit.__file__))
+    command = ["/bin/sh", "-c", f"ulimit -c 0; kill -{signal_name[3:]} $$; printf survived"]
+    direct = subprocess.run(command, capture_output=True, text=True)
+    wrapped = subprocess.run([sys.executable, wrapper, *command], capture_output=True, text=True)
+    assert direct.returncode == -getattr(signal, signal_name), direct.stderr
+    assert wrapped.returncode == direct.returncode, wrapped.stderr
+    assert "survived" not in wrapped.stdout
+
+
+@pytest.mark.skipif(not hasattr(os, "sched_getaffinity"), reason="Linux affinity required")
+def test_exec_preserves_other_ignored_signals() -> None:
+    wrapper = str(Path(withCpuLimit.__file__))
+    result = subprocess.run(
+        [sys.executable, wrapper, "/bin/sh", "-c", "kill -USR1 $$; printf survived"],
+        preexec_fn=lambda: signal.signal(signal.SIGUSR1, signal.SIG_IGN),
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.endswith("survived")
