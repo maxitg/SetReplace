@@ -10,8 +10,8 @@ PackageExport["CalculateMinorVersionNumber"]
 SyntaxInformation[GitExecutable] = {"ArgumentsPattern" -> {}};
 
 SetUsage @ "
-GitExecutable[] gives the absolute path of the first executable git program on the PATH, or Missing['NotFound'] \
-if there is none.
+GitExecutable[] gives the absolute path of the first git program on the PATH that can be run, or \
+Missing['NotFound'] if there is none.
 * git is run by this path to work around a RunProcess weed: RunProcess looks in the current directory before the PATH \
 and takes a directory, such as ~/git in a notebook started in the home directory, for the program.
 ";
@@ -23,7 +23,7 @@ GitExecutable[] := Replace[
       DeleteCases[
         StringSplit[Replace[Environment["PATH"], Except[_String] -> ""], If[$OperatingSystem === "Windows", ";", ":"]],
         ""],
-    executableFileQ,
+    executableFileQ[#] && runnableQ[#] &,
     Missing["NotFound"]],
   path_String :> ExpandFileName[path]];
 
@@ -32,6 +32,12 @@ versions, so then the file is used *)
 executableFileQ[path_] := FileType[path] === File && Or[
   $OperatingSystem === "Windows",
   Replace[Quiet @ FileInformation[path, "Permissions"], {p_Integer :> BitAnd[p, 8^^111] =!= 0, _ -> True}]];
+
+(* a file is also skipped if it doesn't run as git, as a shell would skip one that the current user can't execute: the
+execute bits don't tell, as they include those of other users and groups *)
+runnableQ[path_] := MatchQ[
+  Quiet @ RunProcess[{ExpandFileName[path], "--version"}, ProcessEnvironment -> GitProcessEnvironment[]],
+  KeyValuePattern[{"ExitCode" -> 0, "StandardOutput" -> _String ? (StringStartsQ["git version"])}]];
 
 (* variables such as GIT_DIR, which git sets for hooks and git rebase --exec, would make git read another repository
 than the one given with -C (this is the list from git rev-parse --local-env-vars) *)
@@ -51,7 +57,7 @@ GitProcessEnvironment[] :=
   Association @ DeleteCases[Normal @ GetEnvironment[], Rule[Alternatives @@ $localGitEnvironmentVariables, _]];
 
 General::gitfailed = "git `1` failed in `2` with exit code `3`: `4`";
-General::gitnotfound = "Could not run git `1` in `2`, because git is not on the PATH, which is `3`.";
+General::gitnotfound = "Could not run git `1` in `2`, because no git on the PATH, which is `3`, can be run.";
 General::gitnotrun = "Could not run `3` `1` in `2`.";
 
 (* gives the output of git, or a Failure for gitMessage *)
