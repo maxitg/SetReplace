@@ -91,6 +91,12 @@
         {a | b, 3}
       ],
 
+      (* The second rule fires first because its input a | b is the oldest expression. *)
+      VerificationTest[
+        SetReplace[{a | b, 1}, {{x_Integer} :> {x + 1}, {x_Alternatives} :> {g[x]}}, Method -> "Symbolic"],
+        {1, g[a | b]}
+      ],
+
       VerificationTest[
         SetReplace[{a | b, c | d, e | f}, {x_, y_} :> {g[x, y]}, 2, Method -> "Symbolic"],
         {g[e | f, g[a | b, c | d]]}
