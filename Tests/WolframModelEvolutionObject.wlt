@@ -573,15 +573,17 @@
       ],
 
       VerificationTest[
-        Table[
-          With[{evolution = WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}},
-                                         {{1, 1}},
-                                         <|"MaxEvents" -> 42|>,
-                                         "EventOrderingFunction" -> "Random"]},
-            {Length[#], Total[#]} & @ evolution["GenerationEventsCountList"] ===
-              evolution /@ {"TotalGenerationsCount", "AllEventsCount"}
-          ],
-          10],
+        BlockRandom[
+          Table[
+            With[{evolution = WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}},
+                                           {{1, 1}},
+                                           <|"MaxEvents" -> 42|>,
+                                           "EventOrderingFunction" -> "Random"]},
+              {Length[#], Total[#]} & @ evolution["GenerationEventsCountList"] ===
+                evolution /@ {"TotalGenerationsCount", "AllEventsCount"}
+            ],
+            10],
+          RandomSeeding -> 1],
         ConstantArray[True, 10]
       ],
 
@@ -653,20 +655,22 @@
       ],
 
       VerificationTest[
-        Table[
-          With[{evolution = WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}},
-                                         {{1, 1}},
-                                         <|"MaxEvents" -> 42|>,
-                                         "EventOrderingFunction" -> "Random"]},
-            With[{
-                eventGenerations = AssociationThread[
-                  evolution["AllEventsList"] -> evolution["AllEventsGenerationsList"]]},
-              {Union /@ Map[eventGenerations, evolution["GenerationEventsList"], {2}],
-                  Length[Catenate[evolution["GenerationEventsList"]]]} ===
-                {List /@ Range[evolution["TotalGenerationsCount"]], evolution["AllEventsCount"]}
-            ]
-          ],
-          10],
+        BlockRandom[
+          Table[
+            With[{evolution = WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}},
+                                           {{1, 1}},
+                                           <|"MaxEvents" -> 42|>,
+                                           "EventOrderingFunction" -> "Random"]},
+              With[{
+                  eventGenerations = AssociationThread[
+                    evolution["AllEventsList"] -> evolution["AllEventsGenerationsList"]]},
+                {Union /@ Map[eventGenerations, evolution["GenerationEventsList"], {2}],
+                    Length[Catenate[evolution["GenerationEventsList"]]]} ===
+                  {List /@ Range[evolution["TotalGenerationsCount"]], evolution["AllEventsCount"]}
+              ]
+            ],
+            10],
+          RandomSeeding -> 1],
         ConstantArray[True, 10]
       ],
 
