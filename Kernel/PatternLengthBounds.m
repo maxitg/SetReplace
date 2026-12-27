@@ -145,7 +145,7 @@ unknownSystemSymbolQ[symbol_] := KeyExistsQ[$unknownSystemSymbols, HoldComplete[
 $knownSystemSymbols = AssociationThread[
   StringReplace[
     ReadList[FileNameJoin[{$packageRoot, "Kernel", "knownSystemSymbols.txt"}], String],
-    (* A rule for each form, as 12.3 ignores, with a message, a restriction on a pattern variable after its first use *)
+    (* A rule for each escape form, \:xxxx and \|xxxxxx *)
     {"\\:" ~~ code : Repeated[HexadecimalCharacter, {4}] :> FromCharacterCode[FromDigits[code, 16]],
      "\\|" ~~ code : Repeated[HexadecimalCharacter, {6}] :> FromCharacterCode[FromDigits[code, 16]]}] -> True];
 
