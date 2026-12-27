@@ -199,8 +199,9 @@ TEST(HypergraphSubstitutionSystem, eventDeduplicationAbort) {
   for (int i = 1; i <= 10; ++i) {
     rules.push_back({{{-1}}, std::vector<AtomsVector>(i, {-2}), EventSelectionFunction::All});
   }
-  // Request an abort once the matching is done, so that only deduplication can see it
-  expectDeduplicationAbort(rules, 0);
+  // Request an abort once the matching and the first of the 45 comparisons are done, so that deduplication must see it
+  // between comparisons, not only after the last one
+  expectDeduplicationAbort(rules, 1);
 }
 
 TEST(HypergraphSubstitutionSystem, eventDeduplicationAbortAfterLastComparison) {
