@@ -131,12 +131,14 @@
 
       (* Rules with non-isomorphic outputs are not merged in random evolution *)
       VerificationTest[
-        Count[Table[First[WolframModel[{{{1}} -> {{1}}, {{1}} -> {{2}}},
-                                       {{1}},
-                                       <|"MaxEvents" -> 1|>,
-                                       "EventOrderingFunction" -> {},
-                                       "EventDeduplication" -> "SameInputSetIsomorphicOutputs"][
-                                        "AllEventsRuleIndices"]], 1000], 2] > 300
+        300 < BlockRandom[
+          Count[Table[First[WolframModel[{{{1}} -> {{1}}, {{1}} -> {{2}}},
+                                         {{1}},
+                                         <|"MaxEvents" -> 1|>,
+                                         "EventOrderingFunction" -> {},
+                                         "EventDeduplication" -> "SameInputSetIsomorphicOutputs"][
+                                          "AllEventsRuleIndices"]], 1000], 2],
+          RandomSeeding -> 1] < 700
       ]
     }
   |>
