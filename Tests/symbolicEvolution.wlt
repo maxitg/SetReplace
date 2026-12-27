@@ -79,7 +79,7 @@
           Not @* Negative]
       ],
 
-      (** Expressions that do not match themselves as patterns **)
+      (** Expressions that contain patterns **)
 
       VerificationTest[
         SetReplace[{a | b, c}, {x_, y_} :> {f[x, y]}, Method -> "Symbolic"],
