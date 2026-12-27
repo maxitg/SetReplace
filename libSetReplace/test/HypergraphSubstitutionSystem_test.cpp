@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <functional>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -386,5 +388,47 @@ TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleOutputAtoms) {
   const auto tokens = system.tokens();
   ASSERT_EQ(tokens.size(), 2);
   EXPECT_NE(tokens[1][0], 2);
+}
+
+// The error that a function throws, or nothing if it does not throw one.
+std::optional<HypergraphSubstitutionSystem::Error> thrownError(const std::function<void()>& function) {
+  try {
+    function();
+  } catch (const HypergraphSubstitutionSystem::Error& error) {
+    return error;
+  }
+  return std::nullopt;
+}
+
+TEST(HypergraphSubstitutionSystem, newAtomsStartAfterLargestAtom) {
+  HypergraphSubstitutionSystem system({{{{-1}}, {{-2}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replaceOnce(doNotAbort), 1);
+  EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{1}, {2}}));
+}
+
+TEST(HypergraphSubstitutionSystem, largestAtomValueThrows) {
+  // New atoms are numbered above the largest atom, so the largest value leaves no room for them.
+  EXPECT_EQ(thrownError([]() {
+              HypergraphSubstitutionSystem(
+                  {{{{-1}}, {{-2}}}}, {{max64int}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+            }),
+            HypergraphSubstitutionSystem::Error::AtomCountOverflow);
+  EXPECT_EQ(thrownError([]() {
+              HypergraphSubstitutionSystem(
+                  {{{{-1}}, {{-2, max64int}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+            }),
+            HypergraphSubstitutionSystem::Error::AtomCountOverflow);
+}
+
+TEST(HypergraphSubstitutionSystem, newAtomsUpToLargestAtomValue) {
+  HypergraphSubstitutionSystem system(
+      {{{{-1}}, {{-2}}}}, {{max64int - 1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replaceOnce(doNotAbort), 1);
+  EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{max64int - 1}, {max64int}}));
+  // No atom is left for the second event, which is not added.
+  EXPECT_EQ(thrownError([&system]() { system.replaceOnce(doNotAbort); }),
+            HypergraphSubstitutionSystem::Error::AtomCountOverflow);
+  EXPECT_EQ(system.events().size(), 2);
+  EXPECT_EQ(system.tokens().size(), 2);
 }
 }  // namespace SetReplace
