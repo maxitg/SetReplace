@@ -356,35 +356,35 @@ TEST(HypergraphSubstitutionSystem, abortKeepsNoMatchesOfRemovedTokens) {
 }
 
 TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleAtoms) {
-  // Explicit atoms 3 (input of the second rule) and 4 (its output) are not in the initial state. The atom created by
-  // the first rule must differ from both: as 3, it would make the second rule match the new token, and as 4, it would
+  // Explicit atoms 2 (input of the second rule) and 3 (its output) are not in the initial state. The atom created by
+  // the first rule must differ from both: as 2, it would make the second rule match the new token, and as 3, it would
   // be the same vertex as the output literal.
   HypergraphSubstitutionSystem system(
-      {{{{-1}}, {{-2, -2}}}, {{{3, 3}}, {{4}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+      {{{{-1}}, {{-2, -2}}}, {{{2, 2}}, {{3}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
   EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
   const auto tokens = system.tokens();
   ASSERT_EQ(tokens.size(), 2);
   EXPECT_EQ(tokens[1][0], tokens[1][1]);
-  EXPECT_GT(tokens[1][0], 4);
+  EXPECT_GT(tokens[1][0], 3);
 }
 
 TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleInputAtoms) {
-  // Explicit atom 3 only in a rule input. As 3, the new atom would make the second rule fire.
+  // Explicit atom 2 only in a rule input. As 2, the new atom would make the second rule fire.
   HypergraphSubstitutionSystem system(
-      {{{{-1}}, {{-2, -2}}}, {{{3, 3}}, {}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+      {{{{-1}}, {{-2, -2}}}, {{{2, 2}}, {}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
   EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
   const auto tokens = system.tokens();
   ASSERT_EQ(tokens.size(), 2);
-  EXPECT_NE(tokens[1][0], 3);
+  EXPECT_NE(tokens[1][0], 2);
 }
 
 TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleOutputAtoms) {
-  // Explicit atom 3 only in a rule output. As 3, the new atom would be the same vertex as that literal.
+  // Explicit atom 2 only in a rule output. As 2, the new atom would be the same vertex as that literal.
   HypergraphSubstitutionSystem system(
-      {{{{-1}}, {{-2, 3}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+      {{{{-1}}, {{-2, 2}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
   EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
   const auto tokens = system.tokens();
   ASSERT_EQ(tokens.size(), 2);
-  EXPECT_NE(tokens[1][0], 3);
+  EXPECT_NE(tokens[1][0], 2);
 }
 }  // namespace SetReplace

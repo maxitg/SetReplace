@@ -73,9 +73,11 @@
         SameTest -> MatchQ
       ],
 
+      (* As "a", the new vertex would make the second rule fire. Initial vertices and literals are numbered together
+         in sorted order, so "a" gets 2, the first number after the initial state. *)
       VerificationTest[
         WolframModel[
-          <|"PatternRules" -> {{{x_}} :> Module[{n}, {{n, n}}], {{"t", "t"}} :> {{"boom"}}}|>,
+          <|"PatternRules" -> {{{x_}} :> Module[{n}, {{n, n}}], {{"a", "a"}} :> {{"boom"}}}|>,
           {{1}},
           Infinity,
           "EventsCount",
@@ -84,11 +86,10 @@
         1
       ] & /@ {"GlobalSpacelike", None},
 
-      (* Literals only in rule inputs. As "t", the new vertex would make the third rule fire.
-         Without "s", "t" would be numbered 2, which new vertices skip anyway. *)
+      (* Literals only in rule inputs. As "a", the new vertex would make the second rule fire. *)
       VerificationTest[
         WolframModel[
-          <|"PatternRules" -> {{{x_}} :> Module[{n}, {{n, n}}], {{"s"}} :> {}, {{"t", "t"}} :> {}}|>,
+          <|"PatternRules" -> {{{x_}} :> Module[{n}, {{n, n}}], {{"a", "a"}} :> {}}|>,
           {{1}},
           Infinity,
           "EventsCount",
