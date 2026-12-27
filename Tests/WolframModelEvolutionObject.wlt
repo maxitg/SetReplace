@@ -661,13 +661,9 @@
                                            {{1, 1}},
                                            <|"MaxEvents" -> 42|>,
                                            "EventOrderingFunction" -> "Random"]},
-              With[{
-                  eventGenerations = AssociationThread[
-                    evolution["AllEventsList"] -> evolution["AllEventsGenerationsList"]]},
-                {Union /@ Map[eventGenerations, evolution["GenerationEventsList"], {2}],
-                    Length[Catenate[evolution["GenerationEventsList"]]]} ===
-                  {List /@ Range[evolution["TotalGenerationsCount"]], evolution["AllEventsCount"]}
-              ]
+              evolution["GenerationEventsList"] ===
+                (Pick[evolution["AllEventsList"], evolution["AllEventsGenerationsList"], #] & /@
+                  Range[evolution["TotalGenerationsCount"]])
             ],
             10],
           RandomSeeding -> 1],
