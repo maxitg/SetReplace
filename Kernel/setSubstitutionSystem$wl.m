@@ -369,9 +369,7 @@ setSubstitutionSystem$wl[
     maxCompleteGenerationResult = Missing["Unknown", $Aborted];
     abortedQ = True
   ,
-    (* Automatic before 13.2, as there the emulation of True would turn a MemoryConstrained abort into a user abort
-       that escapes MemoryConstrained. #771 removes the version check. *)
-    PropagateAborts -> If[returnOnAbortQ || $VersionNumber < 13.2, Automatic, True]
+    PropagateAborts -> If[returnOnAbortQ, Automatic, True]
   ];
   If[abortedQ && !returnOnAbortQ, Return[$Aborted]];
 

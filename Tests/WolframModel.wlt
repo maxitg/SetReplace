@@ -1489,14 +1489,13 @@
       ],
 
       (*** The same if the memory runs out while the Symbolic method computes the max complete generation. With no
-           events allowed, only that computation evaluates the rule's condition. Before 13.2, the abort gives $Aborted
-           there instead, as with earlier versions of SetReplace. #771 removes the version check. ***)
+           events allowed, only that computation evaluates the rule's condition. ***)
       VerificationTest[
         MemoryConstrained[
           {SetReplace[{{1, 2}}, {{a_, b_}} /; (Range[2^22]; True) :> {{a, b}}, 0, Method -> "Symbolic"], "next"},
           2^23,
           "outOfMemory"],
-        If[$VersionNumber < 13.2, {$Aborted, "next"}, "outOfMemory"]
+        "outOfMemory"
       ],
 
       (** User aborts **)
@@ -1523,8 +1522,7 @@
       ],
 
       (*** The same if the abort comes while the Symbolic method computes the max complete generation. With no events
-           allowed, only that computation evaluates the rule's condition. Before 13.2, that computation absorbs the
-           abort, so these checks are skipped there. #771 removes the skip. ***)
+           allowed, only that computation evaluates the rule's condition. ***)
       With[{rule = <|"PatternRules" -> {{a_, b_}} /; (Abort[]; True) :> {{a, b}}|>}, {
         VerificationTest[
           WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, Method -> "Symbolic"]["CompleteGenerationsCount"],
@@ -1532,32 +1530,26 @@
         ],
 
         VerificationTest[
-          If[$VersionNumber < 13.2,
-            "abortPropagated",
-            CheckAbort[
-              {WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "FinalState", Method -> "Symbolic"], "next"},
-              "abortPropagated"]],
+          CheckAbort[
+            {WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "FinalState", Method -> "Symbolic"], "next"},
+            "abortPropagated"],
           "abortPropagated"
         ],
 
         VerificationTest[
-          If[$VersionNumber < 13.2,
-            "abortPropagated",
-            CheckAbort[
-              {SetReplace[{{1, 2}}, {{a_, b_}} /; (Abort[]; True) :> {{a, b}}, 0, Method -> "Symbolic"], "next"},
-              "abortPropagated"]],
+          CheckAbort[
+            {SetReplace[{{1, 2}}, {{a_, b_}} /; (Abort[]; True) :> {{a, b}}, 0, Method -> "Symbolic"], "next"},
+            "abortPropagated"],
           "abortPropagated"
         ],
 
         (*** An abort that the caller holds in AbortProtect should reach the caller once AbortProtect ends. ***)
         VerificationTest[
-          If[$VersionNumber < 13.2,
-            "abortPropagated",
-            CheckAbort[
-              AbortProtect[
-                WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "FinalState", Method -> "Symbolic"];
-                "afterWolframModel"],
-              "abortPropagated"]],
+          CheckAbort[
+            AbortProtect[
+              WolframModel[rule, {{1, 2}}, <|"MaxEvents" -> 0|>, "FinalState", Method -> "Symbolic"];
+              "afterWolframModel"],
+            "abortPropagated"],
           "abortPropagated"
         ]
       }],
