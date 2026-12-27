@@ -605,6 +605,8 @@ class HypergraphMatcher::Implementation {
         ++newMatchIt;
       }
     }
+    // Poll after the last comparison too, so that the evolution does not apply an event after an abort during it
+    if (abortRequested()) throw Error::Aborted;
   }
 
   // Checks if the input token IDs in the match are the same as referenceInputTokens
