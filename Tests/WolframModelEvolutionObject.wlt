@@ -636,11 +636,17 @@
 
       VerificationTest[
         WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 1}}, 3, "EventOrderingFunction" -> "NewestEdge"][
-          "GenerationEventsList"],
-        {{{1, {1} -> {2, 3}}},
-         {{1, {3} -> {4, 5}}, {1, {2} -> {10, 11}}},
-         {{1, {5} -> {6, 7}}, {1, {4} -> {8, 9}}, {1, {11} -> {12, 13}}, {1, {10} -> {14, 15}}}}
-      ],
+          "GenerationEventsList", "IncludeBoundaryEvents" -> #],
+        Join[
+          #2,
+          {{{1, {1} -> {2, 3}}},
+           {{1, {3} -> {4, 5}}, {1, {2} -> {10, 11}}},
+           {{1, {5} -> {6, 7}}, {1, {4} -> {8, 9}}, {1, {11} -> {12, 13}}, {1, {10} -> {14, 15}}}},
+          #3]
+      ] & @@@ {{None, {}, {}},
+               {"Initial", {{{0, {} -> {1}}}}, {}},
+               {"Final", {}, {{{Infinity, {6, 7, 8, 9, 12, 13, 14, 15} -> {}}}}},
+               {All, {{{0, {} -> {1}}}}, {{{Infinity, {6, 7, 8, 9, 12, 13, 14, 15} -> {}}}}}},
 
       (* "RuleOrdering" breaks the tie between the last two events, which "NewestEdge" alone orders at random. *)
       VerificationTest[
