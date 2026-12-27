@@ -119,6 +119,18 @@
           {"EventsCount", "FinalState"},
           Method -> #] & /@ {"LowLevel", "Symbolic"},
         ConstantArray[{3, {{0}, {HoldPattern[2], 1}}}, 2]
+      ],
+
+      (* The final state {HoldPattern[1]} must not be read as a pattern when complete generations are counted. *)
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {x_} :> {HoldPattern[x]}|>,
+          {1},
+          1,
+          {"CompleteGenerationsCount", "FinalState"},
+          "IncludePartialGenerations" -> False,
+          Method -> "Symbolic"],
+        {1, {HoldPattern[1]}}
       ]
     }
   |>
