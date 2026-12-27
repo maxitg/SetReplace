@@ -106,7 +106,7 @@ setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstr
   previousResult = set;
   Catch[
     TimeConstrained[
-      CheckAbort[
+      checkAbort[
         {FixedPoint[
           AbortProtect[Module[{newResult, deletedExpressions, events},
             If[eventsCount++ == Lookup[stepSpec, $maxEvents, Infinity],
@@ -131,11 +131,8 @@ setReplace$wl[set_, rules_, stepSpec_, vertexIndex_, returnOnAbortQ_, timeConstr
             Map[Sow[#, $$events] &, events, {2}];
             previousResult = newResult]] &,
           List @@ set], $fixedPoint},
-        If[returnOnAbortQ,
-          {previousResult, $Aborted}
-        ,
-          Abort[]
-        ]],
+        {previousResult, $Aborted},
+        PropagateAborts -> If[returnOnAbortQ, Automatic, True]],
       timeConstraint,
       If[returnOnAbortQ,
         {previousResult, $timeConstraint}
@@ -361,13 +358,21 @@ setSubstitutionSystem$wl[
   initialEvent = {0, {} -> initWithMetadata[[All, 1]], 0};
   allEvents = Join[{initialEvent}, If[outputWithMetadata[[2, 2]] == {}, {}, outputWithMetadata[[2, 2, 1]]]];
   generationsCount = Max[allEvents[[All, 3]], 0];
-  maxCompleteGenerationResult = CheckAbort[
-    Min[maxCompleteGeneration[outputWithMetadata[[1, 1]], renamedRules], generationsCount],
-    If[returnOnAbortQ,
-      Missing["Unknown", $Aborted]
-    ,
-      Return[$Aborted]
-    ]];
+  (* Assign in the handler and return after CheckAbort, as CheckAbort gives $Aborted instead of the handler's value when
+     it passes on an abort that the caller holds in AbortProtect. *)
+  abortedQ = False;
+  checkAbort[
+    maxCompleteGenerationResult =
+      Min[maxCompleteGeneration[outputWithMetadata[[1, 1]], renamedRules], generationsCount]
+  ,
+    maxCompleteGenerationResult = Missing["Unknown", $Aborted];
+    abortedQ = True
+  ,
+    (* Automatic before 13.2, as there the emulation of True would turn a MemoryConstrained abort into a user abort
+       that escapes MemoryConstrained. #771 removes the version check. *)
+    PropagateAborts -> If[returnOnAbortQ || $VersionNumber < 13.2, Automatic, True]
+  ];
+  If[abortedQ && !returnOnAbortQ, Return[$Aborted]];
 
   WolframModelEvolutionObject[<|
     $version -> 2,
