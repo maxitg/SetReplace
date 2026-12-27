@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "AtomsIndex.hpp"
 #include "HypergraphMatcher.hpp"
 #include "Rule.hpp"
 
@@ -270,20 +271,52 @@ TEST(HypergraphSubstitutionSystem, eventDeduplicationLargeAtoms) {
   EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{m, m + 1}}), (std::vector<int64_t>{2, 2}));
 }
 
+// Counts the matches of the rules to the initial tokens that deduplication keeps, for both orders of the rules, like
+// deduplicatedEventCounts. Unlike it, this applies no events, so it creates no atoms, which lets rule outputs have
+// atoms up to max64int even if new atoms are numbered above the explicit atoms of the rules.
+std::vector<size_t> deduplicatedMatchCounts(const Rule& firstRule,
+                                            const Rule& secondRule,
+                                            const std::vector<AtomsVector>& initialTokens) {
+  const GetAtomsVectorFunc getAtomsVector = [&initialTokens](const TokenID& tokenID) -> const AtomsVector& {
+    return initialTokens.at(tokenID);
+  };
+  // Token separations only matter for spacelike rules
+  const GetTokenSeparationFunc getTokenSeparation = [](const TokenID&, const TokenID&) -> SeparationType {
+    return SeparationType::Unknown;
+  };
+  std::vector<TokenID> tokenIDs;
+  for (TokenID i = 0; i < static_cast<TokenID>(initialTokens.size()); ++i) tokenIDs.push_back(i);
+
+  std::vector<size_t> matchCounts;
+  for (const auto& rules : {std::vector<Rule>{firstRule, secondRule}, std::vector<Rule>{secondRule, firstRule}}) {
+    AtomsIndex atomsIndex(getAtomsVector);
+    atomsIndex.addTokens(tokenIDs);
+    HypergraphMatcher matcher(rules,
+                              &atomsIndex,
+                              getAtomsVector,
+                              getTokenSeparation,
+                              {},
+                              HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs);
+    matcher.addMatchesInvolvingTokens(tokenIDs, doNotAbort);
+    matchCounts.push_back(matcher.allMatches().size());
+  }
+  return matchCounts;
+}
+
 TEST(HypergraphSubstitutionSystem, eventDeduplicationAtomsNearMaximum) {
   // The outputs {{-2, -3, -3, -4, max64int - 1}} and {{-2, -3, -4, -4, max64int - 1}} are not isomorphic, so both
-  // events must stay. Temporary atoms above max64int - 1 would overflow to negative atoms, which the matcher treats as
+  // matches must stay. Temporary atoms above max64int - 1 would overflow to negative atoms, which the matcher treats as
   // patterns that match any atom.
   const Rule firstRule = {{{-1}}, {{-2, -3, -3, -4, max64int - 1}}, EventSelectionFunction::All};
   const Rule secondRule = {{{-1}}, {{-2, -3, -4, -4, max64int - 1}}, EventSelectionFunction::All};
-  EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{1}}), (std::vector<int64_t>{2, 2}));
+  EXPECT_EQ(deduplicatedMatchCounts(firstRule, secondRule, {{1}}), (std::vector<size_t>{2, 2}));
 
   // The outputs {{-2, 1}} and {{-2, max64int}} are not isomorphic either. Only one of them has max64int, and the
-  // temporary atoms of the other one must not overflow because of it. With overflowing temporary atoms, both events
+  // temporary atoms of the other one must not overflow because of it. With overflowing temporary atoms, both matches
   // still stay here, because 1 never matches max64int, so this case fails only under UBSan, which CI does not run. It
   // documents the case, and the first pair catches the overflow.
   const Rule thirdRule = {{{-1}}, {{-2, 1}}, EventSelectionFunction::All};
   const Rule fourthRule = {{{-1}}, {{-2, max64int}}, EventSelectionFunction::All};
-  EXPECT_EQ(deduplicatedEventCounts(thirdRule, fourthRule, {{1}}), (std::vector<int64_t>{2, 2}));
+  EXPECT_EQ(deduplicatedMatchCounts(thirdRule, fourthRule, {{1}}), (std::vector<size_t>{2, 2}));
 }
 }  // namespace SetReplace
