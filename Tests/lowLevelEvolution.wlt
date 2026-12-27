@@ -33,7 +33,19 @@
         {"hypergraphSubstitutionSystemEvents", {Integer}, {Integer, 1}},
         {"hypergraphSubstitutionSystemMaxCompleteGeneration", {Integer}, Integer},
         {"hypergraphSubstitutionSystemTerminationReason", {Integer}, Integer}
-      }
+      },
+
+      (** A failed initialization should make WolframModel return unevaluated with a message instead of using the
+          uninitialized system. It is simulated because the only public input known to cause it is a weed (#710). **)
+      VerificationTest[
+        Block[{SetReplace`setSubstitutionSystem$cpp`PackagePrivate`cpp$setInitialize =
+            (LibraryFunctionError["LIBRARY_FUNCTION_ERROR", 6] &)},
+          WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]
+        ],
+        HoldPattern[WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]],
+        {WolframModel::lowLevelInitFailed},
+        SameTest -> MatchQ
+      ]
     }
   |>
 |>
