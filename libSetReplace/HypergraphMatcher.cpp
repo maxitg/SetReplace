@@ -589,6 +589,8 @@ class HypergraphMatcher::Implementation {
 
       bool matchAppearedBefore = false;
       for (const auto& addedMatch : addedSameInputMatches) {
+        // Poll here too, because isomorphic() only polls if it gets to run the matcher
+        if (abortRequested()) throw Error::Aborted;
         if (sameOutcomeAssumingSameInputs(*newMatchIt, addedMatch, abortRequested)) {
           matchAppearedBefore = true;
           break;
