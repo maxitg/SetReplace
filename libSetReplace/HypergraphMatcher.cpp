@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
-#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -641,10 +640,10 @@ class HypergraphMatcher::Implementation {
 
     // Require equal pattern atom counts. The matcher below only checks that the second hypergraph is an instance of the
     // first one, i.e., it allows a pattern atom to match an explicit atom, and different pattern atoms to match the
-    // same atom. Equal numbers of distinct pattern atoms make such a match an isomorphism: the pattern atoms of the
-    // second hypergraph become fresh explicit atoms below, which only pattern atoms of the first one can match, so they
-    // match one-to-one. Comparing the numbers of pattern atom occurrences is only a cheap pre-check, which isomorphic
-    // hypergraphs always pass.
+    // same atom. Equal numbers of distinct pattern atoms make such a match an isomorphism: below, the pattern atoms of
+    // the second hypergraph become explicit atoms that neither hypergraph has, which only pattern atoms of the first
+    // one can match, so they match one-to-one. Comparing the numbers of pattern atom occurrences is only a cheap
+    // pre-check, which isomorphic hypergraphs always pass.
     if (patternAtomCounts(firstHypergraph) != patternAtomCounts(secondHypergraph)) return false;
 
     // HypergraphMatcher does not support disconnected rules, so append the same atom to each token to ensure
@@ -659,9 +658,12 @@ class HypergraphMatcher::Implementation {
     // If the two hypergraphs are isomorphic, the rule will match. Note, it cannot match to a subhypergraph because the
     // number of tokens (hyperedges) is the same, and multiple parts of the rule input cannot match to the same token.
     auto connectedSecondHypergraph = appendAtomToEveryToken(secondHypergraph, connectingAtom);
-    // Name the patterns above all explicit atoms, so that explicit atoms of the rule only match explicit atoms
-    instantiatePatternAtoms(&connectedSecondHypergraph,
-                            std::max(largestAtom(connectedFirstHypergraph), largestAtom(connectedSecondHypergraph)));
+    // Name the patterns with the smallest positive atoms that neither hypergraph has, so that explicit atoms of the
+    // rule only match explicit atoms. Unlike atoms above the largest one, these cannot overflow.
+    std::unordered_set<Atom> usedAtoms;
+    for (const auto& token : connectedFirstHypergraph) usedAtoms.insert(token.begin(), token.end());
+    for (const auto& token : connectedSecondHypergraph) usedAtoms.insert(token.begin(), token.end());
+    instantiatePatternAtoms(&connectedSecondHypergraph, usedAtoms);
     const GetAtomsVectorFunc getAtomsVector =
         [&connectedSecondHypergraph](const TokenID& tokenID) -> const AtomsVector& {
       return connectedSecondHypergraph.at(tokenID);
@@ -700,15 +702,6 @@ class HypergraphMatcher::Implementation {
     return {occurrences, distinctPatternAtoms.size()};
   }
 
-  // Finds the largest atom in a set of tokens
-  static Atom largestAtom(const std::vector<AtomsVector>& set) {
-    Atom result = std::numeric_limits<Atom>::min();
-    for (const auto& token : set) {
-      result = std::max(result, *std::max_element(token.begin(), token.end()));
-    }
-    return result;
-  }
-
   // Appends the same specified atom to every token in the given set
   static std::vector<AtomsVector> appendAtomToEveryToken(const std::vector<AtomsVector>& set, const Atom atom) {
     auto result = set;
@@ -718,15 +711,16 @@ class HypergraphMatcher::Implementation {
     return result;
   }
 
-  // Renames all pattern (negative) atoms in a given set to new atoms above largestUsedAtom
-  static void instantiatePatternAtoms(std::vector<AtomsVector>* set, const Atom largestUsedAtom) {
-    Atom maxAtom = largestUsedAtom;
+  // Renames all pattern (negative) atoms in a given set to the smallest positive atoms that are not in usedAtoms
+  static void instantiatePatternAtoms(std::vector<AtomsVector>* set, const std::unordered_set<Atom>& usedAtoms) {
+    Atom nextAtom = 1;
     std::unordered_map<Atom, Atom> patternToAtom;
     for (auto& token : *set) {
       for (auto& atom : token) {
         if (atom < 0) {
           if (!patternToAtom.count(atom)) {
-            patternToAtom[atom] = ++maxAtom;
+            while (usedAtoms.count(nextAtom)) ++nextAtom;
+            patternToAtom[atom] = nextAtom++;
           }
           atom = patternToAtom[atom];
         }
