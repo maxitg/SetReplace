@@ -193,4 +193,19 @@ TEST(HypergraphSubstitutionSystem, eventDeduplicationAbort) {
   EXPECT_EQ(system.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Aborted);
   EXPECT_EQ(system.events().size(), 1u);  // only the initial event
 }
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationLargeAtoms) {
+  // Above the atom that isomorphic() appends to every token, so that its temporary atoms can equal m + 1
+  constexpr Atom m = 1'000'000'000'000'000'000;
+  const Rule firstRule = {{{-1, -2}}, {{-3, -1}}, EventSelectionFunction::All};
+  const Rule secondRule = {{{-1, -2}}, {{-2, -3}}, EventSelectionFunction::All};
+  HypergraphSubstitutionSystem::StepSpecification stepSpec;
+  stepSpec.maxGenerationsLocal = 1;
+  for (const auto& rules : {std::vector<Rule>{firstRule, secondRule}, std::vector<Rule>{secondRule, firstRule}}) {
+    HypergraphSubstitutionSystem system(
+        rules, {{m, m + 1}}, max64int, {}, HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs, 0);
+    // The outputs {{-3, m}} and {{m + 1, -3}} are not isomorphic, so both events must stay
+    EXPECT_EQ(system.replace(stepSpec, doNotAbort), 2);
+  }
+}
 }  // namespace SetReplace
