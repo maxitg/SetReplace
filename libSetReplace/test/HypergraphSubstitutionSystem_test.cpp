@@ -367,4 +367,24 @@ TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleAtoms) {
   EXPECT_EQ(tokens[1][0], tokens[1][1]);
   EXPECT_GT(tokens[1][0], 4);
 }
+
+TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleInputAtoms) {
+  // Explicit atom 3 only in a rule input. As 3, the new atom would make the second rule fire.
+  HypergraphSubstitutionSystem system(
+      {{{{-1}}, {{-2, -2}}}, {{{3, 3}}, {}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
+  const auto tokens = system.tokens();
+  ASSERT_EQ(tokens.size(), 2);
+  EXPECT_NE(tokens[1][0], 3);
+}
+
+TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleOutputAtoms) {
+  // Explicit atom 3 only in a rule output. As 3, the new atom would be the same vertex as that literal.
+  HypergraphSubstitutionSystem system(
+      {{{{-1}}, {{-2, 3}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
+  const auto tokens = system.tokens();
+  ASSERT_EQ(tokens.size(), 2);
+  EXPECT_NE(tokens[1][0], 3);
+}
 }  // namespace SetReplace
