@@ -639,11 +639,11 @@ class HypergraphMatcher::Implementation {
     if (firstHypergraph.size() != secondHypergraph.size()) return false;
     if (firstHypergraph.size() == 0) return true;
 
-    // The matcher below only checks that the second hypergraph is an instance of the first one, i.e., it allows a
-    // pattern atom to match an explicit atom, and different pattern atoms to match the same atom.
-    // Equal numbers of distinct pattern atoms make such a match an isomorphism: the pattern atoms of the second
-    // hypergraph become fresh explicit atoms below, which only pattern atoms of the first one can match, so they match
-    // one-to-one. Comparing the numbers of pattern atom occurrences is only a cheap pre-check, which isomorphic
+    // Require equal pattern atom counts. The matcher below only checks that the second hypergraph is an instance of the
+    // first one, i.e., it allows a pattern atom to match an explicit atom, and different pattern atoms to match the
+    // same atom. Equal numbers of distinct pattern atoms make such a match an isomorphism: the pattern atoms of the
+    // second hypergraph become fresh explicit atoms below, which only pattern atoms of the first one can match, so they
+    // match one-to-one. Comparing the numbers of pattern atom occurrences is only a cheap pre-check, which isomorphic
     // hypergraphs always pass.
     if (patternAtomCounts(firstHypergraph) != patternAtomCounts(secondHypergraph)) return false;
 
