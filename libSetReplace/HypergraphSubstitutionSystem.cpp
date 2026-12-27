@@ -204,7 +204,8 @@ class HypergraphSubstitutionSystem::Implementation {
         incrementNextAtom();
       }
     }
-    // Explicit (positive) atoms in the rules might not appear in the initial state. New atoms must not reuse them.
+    // Advance nextAtom_ past explicit (positive) rule atoms,
+    // which may not be in the initial tokens and must not be reused.
     for (const auto& rule : rules_) {
       for (const auto* ruleTokens : {&rule.inputs, &rule.outputs}) {
         for (const auto& token : *ruleTokens) {
