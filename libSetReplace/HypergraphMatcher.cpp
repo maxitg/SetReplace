@@ -641,8 +641,10 @@ class HypergraphMatcher::Implementation {
 
     // The matcher below only checks that the second hypergraph is an instance of the first one, i.e., it allows a
     // pattern atom to match an explicit atom, and different pattern atoms to match the same atom.
-    // Such a match is an isomorphism if and only if it maps pattern atoms one-to-one onto pattern atoms, which is the
-    // case if both hypergraphs have the same numbers of pattern atom occurrences and of distinct pattern atoms.
+    // Equal numbers of distinct pattern atoms make such a match an isomorphism: the pattern atoms of the second
+    // hypergraph become fresh explicit atoms below, which only pattern atoms of the first one can match, so they match
+    // one-to-one. Comparing the numbers of pattern atom occurrences is only a cheap pre-check, which isomorphic
+    // hypergraphs always pass.
     if (patternAtomCounts(firstHypergraph) != patternAtomCounts(secondHypergraph)) return false;
 
     // HypergraphMatcher does not support disconnected rules, so append the same atom to each token to ensure
