@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <unordered_map>
 #include <vector>
@@ -162,5 +163,34 @@ TEST(HypergraphSubstitutionSystem, multiruleSeeding) {
     ++replacedTokenCounts[system.events()[1].inputTokens[0]];
   }
   EXPECT_EQ(std::max(replacedTokenCounts[0], replacedTokenCounts[1]), trialCount);
+}
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationAbort) {
+  // Outputs {{-2}}, {{-2, -2}}, ... have different numbers of pattern atom occurrences, so deduplication compares
+  // them without running the nested matcher, which polls for aborts on its own.
+  std::vector<Rule> rules;
+  for (int i = 1; i <= 10; ++i) {
+    rules.push_back({{{-1}}, {AtomsVector(i, -2)}, EventSelectionFunction::All});
+  }
+  HypergraphSubstitutionSystem::StepSpecification stepSpec;
+  stepSpec.maxEvents = 1;
+
+  // Count the polls of the matching itself, which deduplication does not change
+  std::atomic<int> matchingPollCount{0};
+  HypergraphSubstitutionSystem systemWithoutDeduplication(
+      rules, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  systemWithoutDeduplication.replace(stepSpec, [&matchingPollCount]() {
+    ++matchingPollCount;
+    return false;
+  });
+
+  // Request an abort once the matching is done, so that only deduplication can see it
+  std::atomic<int> pollCount{0};
+  HypergraphSubstitutionSystem system(
+      rules, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs, 0);
+  EXPECT_THROW(system.replace(stepSpec, [&pollCount, &matchingPollCount]() { return ++pollCount > matchingPollCount; }),
+               HypergraphMatcher::Error);
+  EXPECT_EQ(system.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Aborted);
+  EXPECT_EQ(system.events().size(), 1u);  // only the initial event
 }
 }  // namespace SetReplace
