@@ -232,12 +232,36 @@ TEST(HypergraphSubstitutionSystem, eventDeduplicationIsomorphicOutputs) {
   EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{1}}), (std::vector<int64_t>{1, 1}));
 }
 
+TEST(HypergraphSubstitutionSystem, eventDeduplicationSmallAtoms) {
+  // The outputs {{-3, 1}} and {{2, -3}} are not isomorphic, so both events must stay. 1, which only the first output
+  // has, is the smallest positive atom that the second output lacks.
+  const Rule firstRule = {{{-1, -2}}, {{-3, -1}}, EventSelectionFunction::All};
+  const Rule secondRule = {{{-1, -2}}, {{-2, -3}}, EventSelectionFunction::All};
+  EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{1, 2}}), (std::vector<int64_t>{2, 2}));
+}
+
 TEST(HypergraphSubstitutionSystem, eventDeduplicationLargeAtoms) {
-  // Above the atom that isomorphic() appends to every token, so that its temporary atoms can equal m + 1
+  // Above the atom that isomorphic() appends to every token
   constexpr Atom m = 1'000'000'000'000'000'000;
-  // The outputs {{-3, m}} and {{m + 1, -3}} are not isomorphic, so both events must stay
+  // The outputs {{-3, m}} and {{m + 1, -3}} are not isomorphic, so both events must stay. m + 1, which only the second
+  // output has, is the smallest atom above the first output.
   const Rule firstRule = {{{-1, -2}}, {{-3, -1}}, EventSelectionFunction::All};
   const Rule secondRule = {{{-1, -2}}, {{-2, -3}}, EventSelectionFunction::All};
   EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{m, m + 1}}), (std::vector<int64_t>{2, 2}));
+}
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationAtomsNearMaximum) {
+  // The outputs {{-2, -3, -3, -4, max64int - 1}} and {{-2, -3, -4, -4, max64int - 1}} are not isomorphic, so both
+  // events must stay. Temporary atoms above max64int - 1 would overflow to negative atoms, which the matcher treats as
+  // patterns that match any atom.
+  const Rule firstRule = {{{-1}}, {{-2, -3, -3, -4, max64int - 1}}, EventSelectionFunction::All};
+  const Rule secondRule = {{{-1}}, {{-2, -3, -4, -4, max64int - 1}}, EventSelectionFunction::All};
+  EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{1}}), (std::vector<int64_t>{2, 2}));
+
+  // The outputs {{-2, 1}} and {{-2, max64int}} are not isomorphic either. Only one of them has max64int, and the
+  // temporary atoms of the other one must not overflow because of it.
+  const Rule thirdRule = {{{-1}}, {{-2, 1}}, EventSelectionFunction::All};
+  const Rule fourthRule = {{{-1}}, {{-2, max64int}}, EventSelectionFunction::All};
+  EXPECT_EQ(deduplicatedEventCounts(thirdRule, fourthRule, {{1}}), (std::vector<int64_t>{2, 2}));
 }
 }  // namespace SetReplace
