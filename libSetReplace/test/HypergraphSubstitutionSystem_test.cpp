@@ -165,13 +165,10 @@ TEST(HypergraphSubstitutionSystem, multiruleSeeding) {
   EXPECT_EQ(std::max(replacedTokenCounts[0], replacedTokenCounts[1]), trialCount);
 }
 
-TEST(HypergraphSubstitutionSystem, eventDeduplicationAbort) {
-  // Outputs {{-2}}, {{-2}, {-2}}, ... have different numbers of tokens, so deduplication compares them without running
-  // the nested matcher, which polls for aborts on its own.
-  std::vector<Rule> rules;
-  for (int i = 1; i <= 10; ++i) {
-    rules.push_back({{{-1}}, std::vector<AtomsVector>(i, {-2}), EventSelectionFunction::All});
-  }
+// Tries to apply one event of the rules to {{1}} with deduplication, and requests an abort once the matching and the
+// given number of comparisons of outputs are done. Deduplication polls for aborts before each comparison and after the
+// last one, so it must see the abort before the event is applied.
+void expectDeduplicationAbort(const std::vector<Rule>& rules, const int comparisonCount) {
   HypergraphSubstitutionSystem::StepSpecification stepSpec;
   stepSpec.maxEvents = 1;
 
@@ -184,14 +181,36 @@ TEST(HypergraphSubstitutionSystem, eventDeduplicationAbort) {
     return false;
   });
 
-  // Request an abort once the matching is done, so that only deduplication can see it
+  const int lastPollWithoutAbort = matchingPollCount + comparisonCount;
   std::atomic<int> pollCount{0};
   HypergraphSubstitutionSystem system(
       rules, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs, 0);
-  EXPECT_THROW(system.replace(stepSpec, [&pollCount, &matchingPollCount]() { return ++pollCount > matchingPollCount; }),
-               HypergraphMatcher::Error);
+  EXPECT_THROW(
+      system.replace(stepSpec, [&pollCount, lastPollWithoutAbort]() { return ++pollCount > lastPollWithoutAbort; }),
+      HypergraphMatcher::Error);
   EXPECT_EQ(system.terminationReason(), HypergraphSubstitutionSystem::TerminationReason::Aborted);
   EXPECT_EQ(system.events().size(), 1u);  // only the initial event
+}
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationAbort) {
+  // Outputs {{-2}}, {{-2}, {-2}}, ... have different numbers of tokens, so deduplication compares them without running
+  // the nested matcher, which polls for aborts on its own.
+  std::vector<Rule> rules;
+  for (int i = 1; i <= 10; ++i) {
+    rules.push_back({{{-1}}, std::vector<AtomsVector>(i, {-2}), EventSelectionFunction::All});
+  }
+  // Request an abort once the matching is done, so that only deduplication can see it
+  expectDeduplicationAbort(rules, 0);
+}
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationAbortAfterLastComparison) {
+  // The outputs {{-2}} and {{-2}, {-2}} have different numbers of tokens, so their only comparison does not run the
+  // nested matcher.
+  const std::vector<Rule> rules = {{{{-1}}, {{-2}}, EventSelectionFunction::All},
+                                   {{{-1}}, {{-2}, {-2}}, EventSelectionFunction::All}};
+  // Request an abort once the comparison is done, as if the time constraint ran out during it, so that only a poll
+  // after the last comparison can see it
+  expectDeduplicationAbort(rules, 1);
 }
 
 // Counts the events of one multiway generation with deduplication, for both orders of the rules, because the
