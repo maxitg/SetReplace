@@ -143,6 +143,12 @@
           "IncludePartialGenerations" -> False,
           Method -> "Symbolic"],
         {1, {HoldPattern[1]}}
+      ],
+
+      (* x_ is not an input of the only event, but it is one when complete generations are counted. *)
+      VerificationTest[
+        SetReplace[{1, x_}, {u_} :> {f[u]}, Method -> "Symbolic"],
+        {x_, f[1]}
       ]
     }
   |>
