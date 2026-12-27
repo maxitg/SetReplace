@@ -573,6 +573,13 @@
       ],
 
       VerificationTest[
+        (#["GenerationEventsCountList"] &) @
+          SetReplaceTypeConvert[WolframModelEvolutionObject] @
+            GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], MaxEvents -> 10] @ {1, 2, 3},
+        {6, 4}
+      ],
+
+      VerificationTest[
         BlockRandom[
           Table[
             With[{evolution = WolframModel[{{1, 2}} -> {{1, 3}, {1, 3}, {3, 2}},
