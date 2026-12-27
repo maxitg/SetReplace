@@ -45,6 +45,27 @@
         HoldPattern[WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]],
         {WolframModel::lowLevelInitFailed},
         SameTest -> MatchQ
+      ],
+
+      (** An initialization that really fails should make the evolution return $Failed with a message. These tests call
+          the internal function because WolframModel rejects these arguments before the initialization. **)
+      (* -1 is not an ordering function code, so the C++ code throws, and LibraryLink gives no message. *)
+      VerificationTest[
+        SetReplace`PackageScope`setSubstitutionSystem$cpp[
+          WolframModel, {{1, 2}} -> {{1, 2}}, {{1, 2}}, <|SetReplace`PackageScope`$maxEvents -> 1|>, False, Infinity,
+          {{-1, SetReplace`PackageScope`$forward}}, SetReplace`PackageScope`$globalSpacelike, None],
+        $Failed,
+        {WolframModel::lowLevelInitFailed}
+      ],
+
+      (* LibraryLink rejects the deduplication argument, which is not an integer, so the C++ code doesn't run. *)
+      VerificationTest[
+        SetReplace`PackageScope`setSubstitutionSystem$cpp[
+          WolframModel, {{1, 2}} -> {{1, 2}}, {{1, 2}}, <|SetReplace`PackageScope`$maxEvents -> 1|>, False, Infinity,
+          {{SetReplace`PackageScope`$ruleIndex, SetReplace`PackageScope`$forward}},
+          SetReplace`PackageScope`$globalSpacelike, "invalid"],
+        $Failed,
+        {LibraryFunction::cfsa, WolframModel::lowLevelInitFailed}
       ]
     }
   |>
