@@ -650,14 +650,16 @@ class HypergraphMatcher::Implementation {
     constexpr Atom connectingAtom = 943106676560858694;
 
     // We will use the same hypergraph as an input to a rule
-    const std::vector<Rule> rules = {
-        {appendAtomToEveryToken(firstHypergraph, connectingAtom), {}, EventSelectionFunction::All}};
+    const auto connectedFirstHypergraph = appendAtomToEveryToken(firstHypergraph, connectingAtom);
+    const std::vector<Rule> rules = {{connectedFirstHypergraph, {}, EventSelectionFunction::All}};
 
     // And the second hypergraph as an initial state (with patterns instantiated)
     // If the two hypergraphs are isomorphic, the rule will match. Note, it cannot match to a subhypergraph because the
     // number of tokens (hyperedges) is the same, and multiple parts of the rule input cannot match to the same token.
     auto connectedSecondHypergraph = appendAtomToEveryToken(secondHypergraph, connectingAtom);
-    instantiatePatternAtoms(&connectedSecondHypergraph);
+    // Name the patterns above all explicit atoms, so that explicit atoms of the rule only match explicit atoms
+    instantiatePatternAtoms(&connectedSecondHypergraph,
+                            std::max(largestAtom(connectedFirstHypergraph), largestAtom(connectedSecondHypergraph)));
     const GetAtomsVectorFunc getAtomsVector =
         [&connectedSecondHypergraph](const TokenID& tokenID) -> const AtomsVector& {
       return connectedSecondHypergraph.at(tokenID);
@@ -714,9 +716,9 @@ class HypergraphMatcher::Implementation {
     return result;
   }
 
-  // Selects names and renames all pattern (negative) atoms in a given set
-  static void instantiatePatternAtoms(std::vector<AtomsVector>* set) {
-    Atom maxAtom = largestAtom(*set);
+  // Renames all pattern (negative) atoms in a given set to new atoms above largestUsedAtom
+  static void instantiatePatternAtoms(std::vector<AtomsVector>* set, const Atom largestUsedAtom) {
+    Atom maxAtom = largestUsedAtom;
     std::unordered_map<Atom, Atom> patternToAtom;
     for (auto& token : *set) {
       for (auto& atom : token) {
