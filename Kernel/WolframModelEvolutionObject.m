@@ -364,7 +364,7 @@ propertyEvaluate[True, includeBoundaryEvents : includeBoundaryEventsPattern][
 
 (* GenerationEventsCountList *)
 
-(* Events are only sorted by generation for some event orderings, so they need to be grouped rather than split. *)
+(* Group by generation, as events are not always sorted by generation. *)
 
 propertyEvaluate[True, includeBoundaryEvents : includeBoundaryEventsPattern][
     obj : WolframModelEvolutionObject[_ ? evolutionDataQ], "GenerationEventsCountList"] :=
