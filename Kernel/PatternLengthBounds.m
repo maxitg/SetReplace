@@ -145,8 +145,9 @@ unknownSystemSymbolQ[symbol_] := KeyExistsQ[$unknownSystemSymbols, HoldComplete[
 $knownSystemSymbols = AssociationThread[
   StringReplace[
     ReadList[FileNameJoin[{$packageRoot, "Kernel", "knownSystemSymbols.txt"}], String],
-    ("\\:" ~~ code : Repeated[HexadecimalCharacter, {4}]) | ("\\|" ~~ code : Repeated[HexadecimalCharacter, {6}]) :>
-      FromCharacterCode[FromDigits[code, 16]]] -> True];
+    (* A rule for each form, as 12.3 ignores, with a message, a restriction on a pattern variable after its first use *)
+    {"\\:" ~~ code : Repeated[HexadecimalCharacter, {4}] :> FromCharacterCode[FromDigits[code, 16]],
+     "\\|" ~~ code : Repeated[HexadecimalCharacter, {6}] :> FromCharacterCode[FromDigits[code, 16]]}] -> True];
 
 (* The System` symbols of the running WL version that aren't known, as keys HoldComplete[symbol]. Built-in symbols,
    pattern constructs among them, exist from the start, so the ones that exist when SetReplace loads are enough. They
