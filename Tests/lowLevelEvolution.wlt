@@ -82,7 +82,19 @@
           Method -> "LowLevel",
           "EventSelectionFunction" -> #],
         1
-      ] & /@ {"GlobalSpacelike", None}
+      ] & /@ {"GlobalSpacelike", None},
+
+      (* Literals only in rule inputs. As "t", the new vertex would make the third rule fire.
+         Without "s", "t" would be numbered 2, which new vertices skip anyway. *)
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{{x_}} :> Module[{n}, {{n, n}}], {{"s"}} :> {}, {{"t", "t"}} :> {}}|>,
+          {{1}},
+          Infinity,
+          "EventsCount",
+          Method -> "LowLevel"],
+        1
+      ]
     }
   |>
 |>
