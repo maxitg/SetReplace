@@ -279,7 +279,9 @@ TEST(HypergraphSubstitutionSystem, eventDeduplicationAtomsNearMaximum) {
   EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{1}}), (std::vector<int64_t>{2, 2}));
 
   // The outputs {{-2, 1}} and {{-2, max64int}} are not isomorphic either. Only one of them has max64int, and the
-  // temporary atoms of the other one must not overflow because of it.
+  // temporary atoms of the other one must not overflow because of it. With overflowing temporary atoms, both events
+  // still stay here, because 1 never matches max64int, so this case fails only under UBSan, which CI does not run. It
+  // documents the case, and the first pair catches the overflow.
   const Rule thirdRule = {{{-1}}, {{-2, 1}}, EventSelectionFunction::All};
   const Rule fourthRule = {{{-1}}, {{-2, max64int}}, EventSelectionFunction::All};
   EXPECT_EQ(deduplicatedEventCounts(thirdRule, fourthRule, {{1}}), (std::vector<int64_t>{2, 2}));
