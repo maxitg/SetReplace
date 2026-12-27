@@ -46,8 +46,9 @@ In[] := PatternLengthBounds[{v[a_], v[b_, c__]}]
 Out[] = {2, 2}
 ```
 
-An expression whose head is a `` System` `` symbol added after Wolfram Language 15.0 is an exception: it might be a new
-pattern construct, so it counts as any number of elements.
+A `` System` `` symbol added after Wolfram Language 15.0 is an exception: it might be a new pattern construct, so it
+counts as any number of elements, both on its own and as the innermost head of an expression, such as `s` in `s[x]` and
+`s[options][x]`.
 
 If the lower bound is `Infinity` or larger than the upper bound, as in `{Infinity, 0}`, no expression matches the
 pattern:

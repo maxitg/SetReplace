@@ -136,20 +136,22 @@
       (* A Sequence that the caller keeps unevaluated is one argument. *)
       VerificationTest[PatternLengthBounds[Unevaluated[Sequence[1, 2]]], {_, _}, SameTest -> MatchQ],
 
-      (* Elements that aren't pattern constructs match one element each: atoms, lists, and expressions whose head isn't
-         a System` symbol, or is a known one *)
+      (* Elements that aren't pattern constructs match one element each if their innermost head, or the element itself
+         if it's an atom, is a known System` symbol, another symbol or another atom *)
       VerificationTest[PatternLengthBounds[#1], #2] & @@@ {
         {{v[a_], v[b_]}, {2, 2}},
         {{1, "s", 2.5, x, {}, {_, __}}, {6, 6}},
         {{f[1][x_], _[y__], (h : _)[z___]}, {3, 3}},
+        {HoldPattern[{Map[f][x_], Composition[f, g][y__], Blank, BlankSequence}], {4, 4}},
         {HoldPattern[{Symbol["name"][x_]}], {1, 1}},
         {{x_ + y_, z_ ^ 2, a_ -> b_, Hold[c__], Infinity}, {5, 5}},
         {First @ ToPatternRules[{{1, 2}, {2, 3}} -> {{1, 3}}], {2, 2}}},
 
-      (* An element whose head is a System` symbol that isn't known gets the bounds of any sequence, as the symbol might
-         be a pattern construct of a later WL version. These are the intended bounds, not loose ones that may get
-         tighter. The symbol is created for the test, as every System` symbol of the running WL version should be known,
-         and registered as unknown, as only the symbols that exist when SetReplace loads are looked up. *)
+      (* A System` symbol that isn't known gets the bounds of any sequence as an element, and so does an element whose
+         innermost head it is, as the symbol might be a pattern construct of a later WL version. As an argument, it
+         doesn't change the bounds. These are the intended bounds, not loose ones that may get tighter. The symbol is
+         created for the test, as every System` symbol of the running WL version should be known, and registered as
+         unknown, as only the symbols that exist when SetReplace loads are looked up. *)
       VerificationTest[
         Internal`WithLocalSettings[
           Null,
@@ -160,16 +162,19 @@
         #2] & @@@ {
         {{#[x_]} &, {0, Infinity}},
         {{#[x_], y_} &, {1, Infinity}},
-        {{#, y_} &, {2, 2}},
-        {{#[x_][y_], z_} &, {2, 2}}},
+        {{#, y_} &, {1, Infinity}},
+        {{#[x_][y_], z_} &, {1, Infinity}},
+        {HoldPattern[{f[#], Map[#][x_], x_[#]}] &, {3, 3}}},
 
-      (* The lookup doesn't run code that a user attaches to Context or SymbolName with upvalues. *)
+      (* Looking up a symbol, as an element or as the innermost head of one, doesn't evaluate it or run code that a user
+         attaches to Context or SymbolName with upvalues. *)
       VerificationTest[
         Block[{evaluationCount = 0, symbol},
           symbol /: HoldPattern[Context[symbol]] := (++evaluationCount; "System`");
           symbol /: HoldPattern[SymbolName[symbol]] := (++evaluationCount; "PatternLengthBoundsTestSymbol");
-          {PatternLengthBounds[HoldPattern[{symbol[x_]}]], evaluationCount}],
-        {{1, 1}, 0}],
+          symbol := (++evaluationCount; Null);
+          {PatternLengthBounds[HoldPattern[{symbol[x_], symbol, symbol[x_][y_]}]], evaluationCount}],
+        {{3, 3}, 0}],
 
       (* Fails on WL versions with System` symbols that aren't known, and names them. Add them with
          scripts/updateKnownSystemSymbols.wls, and check them with the "PatternLengthBounds Pattern Constructs" tests.

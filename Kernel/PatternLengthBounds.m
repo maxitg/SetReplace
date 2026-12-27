@@ -129,12 +129,18 @@ patternSequenceLengthBounds[Verbatim[IgnoringInactive][___]] := {Infinity, 0};
 patternSequenceLengthBounds[Verbatim[Literal][p_]] := patternSequenceLengthBounds[p];
 patternSequenceLengthBounds[Verbatim[Literal][___]] := {Infinity, 0};
 
-(* Other expressions match a single element, as every pattern construct is a compound expression with a System` head,
-   and the "PatternLengthBounds Pattern Constructs" tests check that the constructs among the known System` symbols are
-   enumerated above. A System` symbol that isn't known, such as one added in a later WL version, might be a new pattern
-   construct, so its expressions get the bounds of any sequence. *)
-patternSequenceLengthBounds[head_Symbol[___]] /; unknownSystemSymbolQ[head] := {0, Infinity};
+(* Other elements match a single element, except the System` symbols that aren't known and the elements whose innermost
+   head is one. The "PatternLengthBounds Pattern Constructs" tests check that the constructs among the known System`
+   symbols are enumerated above. A System` symbol that isn't known, such as one added in a later WL version, might be a
+   new pattern construct, which need not be a compound expression with the symbol as its head: it could be the bare
+   symbol, or an operator form such as s[options][x]. *)
+patternSequenceLengthBounds[element_] /; unknownSystemSymbolQ @@ innermostHead[element] := {0, Infinity};
 patternSequenceLengthBounds[_] := {1, 1};
+
+(* The innermost head, such as s in s[x][y], or the element itself if it's an atom *)
+Attributes[innermostHead] = {HoldAllComplete};
+innermostHead[head_[___]] := innermostHead[head];
+innermostHead[atom_] := HoldComplete[atom];
 
 (* A structural lookup, as Context and SymbolName would run code that a user attaches to them with upvalues *)
 Attributes[unknownSystemSymbolQ] = {HoldAllComplete};

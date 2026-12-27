@@ -1,6 +1,7 @@
 (* Adds the names of the System` symbols of the running WL version to Kernel/knownSystemSymbols.txt. PatternLengthBounds
-   counts an expression whose head is a System` symbol missing from that list as any number of elements, as it might
-   be a pattern construct, and the "PatternLengthBounds Pattern Constructs" tests only check the symbols in the list.
+   counts a System` symbol missing from that list as any number of elements, on its own and as the innermost head of an
+   expression, as it might be a pattern construct, and the "PatternLengthBounds Pattern Constructs" tests only check the
+   symbols in the list.
    So after adding the names of a new version, run these tests on it, and handle its new pattern constructs in
    Kernel/PatternLengthBounds.m.
    In a new user base, start a kernel once before running this, as the names it adds stay in the list: the first start
