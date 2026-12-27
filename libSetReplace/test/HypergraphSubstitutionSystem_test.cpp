@@ -166,11 +166,11 @@ TEST(HypergraphSubstitutionSystem, multiruleSeeding) {
 }
 
 TEST(HypergraphSubstitutionSystem, eventDeduplicationAbort) {
-  // Outputs {{-2}}, {{-2, -2}}, ... have different numbers of pattern atom occurrences, so deduplication compares
-  // them without running the nested matcher, which polls for aborts on its own.
+  // Outputs {{-2}}, {{-2}, {-2}}, ... have different numbers of tokens, so deduplication compares them without running
+  // the nested matcher, which polls for aborts on its own.
   std::vector<Rule> rules;
   for (int i = 1; i <= 10; ++i) {
-    rules.push_back({{{-1}}, {AtomsVector(i, -2)}, EventSelectionFunction::All});
+    rules.push_back({{{-1}}, std::vector<AtomsVector>(i, {-2}), EventSelectionFunction::All});
   }
   HypergraphSubstitutionSystem::StepSpecification stepSpec;
   stepSpec.maxEvents = 1;
