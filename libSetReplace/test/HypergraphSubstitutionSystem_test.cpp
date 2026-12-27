@@ -356,8 +356,9 @@ TEST(HypergraphSubstitutionSystem, abortKeepsNoMatchesOfRemovedTokens) {
 }
 
 TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleAtoms) {
-  // The second rule refers to explicit atoms 3 and 4, which are not in the initial state. The atom created by the first
-  // rule must not be named 3 or 4, otherwise the second rule would match the new token.
+  // Explicit atoms 3 (input of the second rule) and 4 (its output) are not in the initial state. The atom created by
+  // the first rule must differ from both: as 3, it would make the second rule match the new token, and as 4, it would
+  // be the same vertex as the output literal.
   HypergraphSubstitutionSystem system(
       {{{{-1}}, {{-2, -2}}}, {{{3, 3}}, {{4}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
   EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
