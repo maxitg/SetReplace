@@ -101,6 +101,12 @@
         {f[x_, c]}
       ],
 
+      (* x_ comes before the last rule input, so it is part of the match, and it must not bind the input x. *)
+      VerificationTest[
+        SetReplace[{1, x_, x}, {u_Integer, v_Symbol} :> {f[u, v]}, Method -> "Symbolic"],
+        {x_, f[1, x]}
+      ],
+
       VerificationTest[
         WolframModel[
           <|"PatternRules" -> {x_Integer, y_Integer} :> {x + y}|>,
