@@ -23,7 +23,7 @@ class HypergraphSubstitutionSystem::Implementation {
   std::unordered_map<TokenID, AtomsVector> tokens_;
   TokenEventGraph causalGraph_;
 
-  Atom nextAtom_ = 1;
+  Atom largestAtom_ = 0;
 
   int64_t destroyedTokenCount_ = 0;
 
@@ -200,20 +200,15 @@ class HypergraphSubstitutionSystem::Implementation {
     for (const auto& token : initialTokens) {
       for (const auto& atom : token) {
         if (atom <= 0) throw Error::NonPositiveAtoms;
-        nextAtom_ = std::max(nextAtom_ - 1, atom);
-        incrementNextAtom();
+        largestAtom_ = std::max(largestAtom_, atom);
       }
     }
-    // Advance nextAtom_ past explicit (positive) rule atoms,
-    // which may not be in the initial tokens and must not be reused.
+    // Include explicit (positive) rule atoms, which may not be in the initial tokens and must not be reused.
     for (const auto& rule : rules_) {
       for (const auto* ruleTokens : {&rule.inputs, &rule.outputs}) {
         for (const auto& token : *ruleTokens) {
           for (const auto& atom : token) {
-            if (atom > 0) {
-              nextAtom_ = std::max(nextAtom_ - 1, atom);
-              incrementNextAtom();
-            }
+            if (atom > 0) largestAtom_ = std::max(largestAtom_, atom);
           }
         }
       }
@@ -239,11 +234,11 @@ class HypergraphSubstitutionSystem::Implementation {
     }
   }
 
-  Atom incrementNextAtom() {
-    if (nextAtom_ == std::numeric_limits<Atom>::max()) {
+  Atom createAtom() {
+    if (largestAtom_ == std::numeric_limits<Atom>::max()) {
       throw Error::AtomCountOverflow;
     }
-    return ++nextAtom_;
+    return ++largestAtom_;
   }
 
   void updateStepSpec(const StepSpecification newStepSpec) {
@@ -352,7 +347,7 @@ class HypergraphSubstitutionSystem::Implementation {
     for (auto& token : result) {
       for (auto& atom : token) {
         if (atom < 0 && names.count(atom) == 0) {
-          names[atom] = incrementNextAtom();
+          names[atom] = createAtom();
         }
         if (atom < 0) {
           atom = names[atom];
