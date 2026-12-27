@@ -579,8 +579,8 @@
                                            {{1, 1}},
                                            <|"MaxEvents" -> 42|>,
                                            "EventOrderingFunction" -> "Random"]},
-              {Length[#], Total[#]} & @ evolution["GenerationEventsCountList"] ===
-                evolution /@ {"TotalGenerationsCount", "AllEventsCount"}
+              evolution["GenerationEventsCountList"] ===
+                (Count[evolution["AllEventsGenerationsList"], #] & /@ Range[evolution["TotalGenerationsCount"]])
             ],
             10],
           RandomSeeding -> 1],
