@@ -213,6 +213,8 @@ class HypergraphSubstitutionSystem::Implementation {
         }
       }
     }
+    // Reject the largest Atom value: new atoms are numbered above the largest atom, so no room would be left.
+    if (largestAtom_ == std::numeric_limits<Atom>::max()) throw Error::AtomCountOverflow;
     addTokens(causalGraph_.allTokenIDs(), initialTokens);
   }
 
