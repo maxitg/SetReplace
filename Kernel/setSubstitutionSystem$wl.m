@@ -61,8 +61,8 @@ allLeftHandSidePermutations[input_Condition :> output_Module] := ModuleScope[
 (* untouched are the expressions that were not used in this event. Note that the Replace[...] arguments of Catenate
    effectively choose which rule should be used because all but one of the rule patterns will be empty sequences. *)
 
-(* Verbatim is needed because match is replaced with the matched expressions themselves, which can contain patterns
-   (e.g., a | b or HoldPattern[x]) that do not match themselves. *)
+(* Match {ruleK} against {match} literally: match expands to the matched expressions, which can contain patterns
+   (e.g., a | b, HoldPattern[x], or x_) that don't match themselves or would bind variables on the right-hand side. *)
 
 toNormalRules[rules_List] := ModuleScope[
   ruleNames = Table[Unique["rule", {Temporary}], Length[rules]];
