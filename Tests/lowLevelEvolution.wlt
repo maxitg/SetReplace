@@ -37,14 +37,14 @@
 
       (** A failed initialization should make WolframModel return unevaluated with a message instead of using the
           uninitialized system. It is simulated because the only public input known to cause it is a weed (#710). **)
+      (* Held inside Block because the unevaluated result would evolve if evaluated again after Block exits. *)
       VerificationTest[
         Block[{SetReplace`setSubstitutionSystem$cpp`PackagePrivate`cpp$setInitialize =
             (LibraryFunctionError["LIBRARY_FUNCTION_ERROR", 6] &)},
-          WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]
+          Hold[Evaluate[WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]]]
         ],
-        HoldPattern[WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]],
-        {WolframModel::lowLevelInitFailed},
-        SameTest -> MatchQ
+        Hold[WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]],
+        {WolframModel::lowLevelInitFailed}
       ],
 
       (** An initialization that really fails should make the evolution return $Failed with a message. These tests call
