@@ -194,18 +194,50 @@ TEST(HypergraphSubstitutionSystem, eventDeduplicationAbort) {
   EXPECT_EQ(system.events().size(), 1u);  // only the initial event
 }
 
+// Counts the events of one multiway generation with deduplication, for both orders of the rules, because the
+// isomorphism check treats its two outputs differently
+std::vector<int64_t> deduplicatedEventCounts(const Rule& firstRule,
+                                             const Rule& secondRule,
+                                             const std::vector<AtomsVector>& initialTokens) {
+  HypergraphSubstitutionSystem::StepSpecification stepSpec;
+  stepSpec.maxGenerationsLocal = 1;
+  std::vector<int64_t> eventCounts;
+  for (const auto& rules : {std::vector<Rule>{firstRule, secondRule}, std::vector<Rule>{secondRule, firstRule}}) {
+    HypergraphSubstitutionSystem system(
+        rules, initialTokens, max64int, {}, HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs, 0);
+    eventCounts.push_back(system.replace(stepSpec, doNotAbort));
+  }
+  return eventCounts;
+}
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationNewAtomVsInputAtom) {
+  // The output {{1, 1}} is an instance of {{1, -2}}, but they are not isomorphic, so both events must stay
+  const Rule firstRule = {{{-1}}, {{-1, -1}}, EventSelectionFunction::All};
+  const Rule secondRule = {{{-1}}, {{-1, -2}}, EventSelectionFunction::All};
+  EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{1}}), (std::vector<int64_t>{2, 2}));
+}
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationTwoNewAtomsVsOne) {
+  // The output {{-2}, {-2}} is an instance of {{-2}, {-3}}, but they are not isomorphic, so both events must stay
+  const Rule firstRule = {{{-1}}, {{-2}, {-2}}, EventSelectionFunction::All};
+  const Rule secondRule = {{{-1}}, {{-2}, {-3}}, EventSelectionFunction::All};
+  EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{1}}), (std::vector<int64_t>{2, 2}));
+}
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationIsomorphicOutputs) {
+  // The outputs {{1, -2}, {-2, -3}} and {{-3, -2}, {1, -3}} of different rules are the same up to renaming of new
+  // atoms and the token order, so only one event must stay
+  const Rule firstRule = {{{-1}}, {{-1, -2}, {-2, -3}}, EventSelectionFunction::All};
+  const Rule secondRule = {{{-1}}, {{-3, -2}, {-1, -3}}, EventSelectionFunction::All};
+  EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{1}}), (std::vector<int64_t>{1, 1}));
+}
+
 TEST(HypergraphSubstitutionSystem, eventDeduplicationLargeAtoms) {
   // Above the atom that isomorphic() appends to every token, so that its temporary atoms can equal m + 1
   constexpr Atom m = 1'000'000'000'000'000'000;
+  // The outputs {{-3, m}} and {{m + 1, -3}} are not isomorphic, so both events must stay
   const Rule firstRule = {{{-1, -2}}, {{-3, -1}}, EventSelectionFunction::All};
   const Rule secondRule = {{{-1, -2}}, {{-2, -3}}, EventSelectionFunction::All};
-  HypergraphSubstitutionSystem::StepSpecification stepSpec;
-  stepSpec.maxGenerationsLocal = 1;
-  for (const auto& rules : {std::vector<Rule>{firstRule, secondRule}, std::vector<Rule>{secondRule, firstRule}}) {
-    HypergraphSubstitutionSystem system(
-        rules, {{m, m + 1}}, max64int, {}, HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs, 0);
-    // The outputs {{-3, m}} and {{m + 1, -3}} are not isomorphic, so both events must stay
-    EXPECT_EQ(system.replace(stepSpec, doNotAbort), 2);
-  }
+  EXPECT_EQ(deduplicatedEventCounts(firstRule, secondRule, {{m, m + 1}}), (std::vector<int64_t>{2, 2}));
 }
 }  // namespace SetReplace
