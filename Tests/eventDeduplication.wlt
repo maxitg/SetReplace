@@ -94,8 +94,11 @@
         {{{{1}} -> {{2}, {2}}, {{1}} -> {{2}, {3}}}, {{1}}, 1, 2},
         {{{{1}} -> {{2}, {3}}, {{1}} -> {{2}, {2}}}, {{1}}, 1, 2},
         {{{{1, 1}} -> {{1, 1}}, {{1, 2}} -> {{1, 3}}}, {{1, 1}}, 1, 2},
-        (* Isomorphic outputs of different rules *)
+        (* Isomorphic outputs of different rules, which are the same once the atoms are numbered for libSetReplace *)
         {{{{1}} -> {{1, 2}}, {{1}} -> {{1, 3}}}, {{1}}, 1, 1},
+        (* Isomorphic outputs of different rules, which differ in new atom names and edge order for libSetReplace *)
+        {{{{1}} -> {{1, 2}, {2, 3}}, {{1}} -> {{3, 2}, {1, 3}}}, {{1}}, 1, 1},
+        {{{{1}} -> {{3, 2}, {1, 3}}, {{1}} -> {{1, 2}, {2, 3}}}, {{1}}, 1, 1},
         (* Empty output *)
         {{{1}, {1}} -> {}, {{1}, {1}}, 1, 1},
         {{{1}, {1}} -> {}, {{1}, {1}, {1}}, 1, 3},
