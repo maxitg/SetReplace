@@ -133,6 +133,17 @@
         ConstantArray[{3, {{0}, {HoldPattern[2], 1}}}, 2]
       ],
 
+      (* With a vertex limit, the Symbolic method indexes vertices, which here include patterns such as _. *)
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{a_, b_}} :> {{b, a}}|>,
+          {{0}, {1, HoldPattern[2]}, {_, 3}},
+          <|"MaxEvents" -> 3, "MaxVertexDegree" -> 2|>,
+          {"EventsCount", "FinalState"},
+          Method -> #] & /@ {"LowLevel", "Symbolic"},
+        ConstantArray[{3, {{0}, {3, _}, {1, HoldPattern[2]}}}, 2]
+      ],
+
       (* The final state {HoldPattern[1]} must not be read as a pattern when complete generations are counted. *)
       VerificationTest[
         WolframModel[
