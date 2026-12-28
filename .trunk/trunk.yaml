@@ -6,12 +6,12 @@ cli:
   # Outside of a terminal, add `-y`, as it skips new linters otherwise. If a new linter isn't useful, add it to
   # lint.disabled. Then set known_good_version of cpplint to its new version, and update the launcher with
   # `curl -fL https://trunk.io/releases/trunk -o trunk`.
-  version: 1.29.0
+  version: 1.31.0
 # Trunk provides extensibility via plugins. (https://docs.trunk.io/plugins)
 plugins:
   sources:
     - id: trunk
-      ref: v1.11.0
+      ref: v1.12.0
       uri: https://github.com/trunk-io/plugins
 # Extend the plugin's Python downloads until its catalog includes 3.15.3.
 # To update, see requires-python in pyproject.toml. The dates in the URL are the python-build-standalone release.
@@ -60,7 +60,7 @@ runtimes:
         - name: PYTHONUTF8
           value: 1
   enabled:
-    - node@22.16.0
+    - node@22.18.0
     # To update, see requires-python in pyproject.toml.
     - python@3.15.3
 tools:
@@ -72,7 +72,7 @@ tools:
       runtime: python
       package: cpplint
       shims: [cpplint]
-      known_good_version: 2.0.0
+      known_good_version: 2.0.2
 # This is the section where you manage your linters. (https://docs.trunk.io/check/configuration)
 lint:
   files:
@@ -141,29 +141,32 @@ lint:
           success_codes: [0, 1]
           batch: true
       direct_configs: [CPPLINT.cfg]
-      known_good_version: 2.0.0
+      known_good_version: 2.0.2
       version_command:
         parse_regex: ${semver}
         run: cpplint --version
   enabled:
-    - checkov@3.4.11
+    - checkov@3.4.20
     # To update, use the latest version listed in
     # https://github.com/trunk-io/plugins/blob/main/linters/clang-format/plugin.yaml. Trunk doesn't host other versions.
     - clang-format@20.1.0
-    - cpplint@2.0.0
+    - cpplint@2.0.2
     - git-diff-check
     - line-width
     - markdownlint@0.50.1
-    - mypy@2.4.1
+    - mypy@2.5.0
     - oxipng@10.2.1
-    - prettier@3.10.1
-    - ruff@0.17.6
-    - shellcheck@0.11.0
-    - shfmt@3.14.1
-    - trufflehog@3.100.1
+    - prettier@3.10.3
+    - ruff@0.17.8
+    - shellcheck@0.12.0
+    - shfmt@3.15.0
+    - taplo@0.10.0
+    - trufflehog@3.101.0
     - whitespace-format
     - yamllint@1.38.0
   disabled:
+    # Bandit reports all asserts in tests and all calls that start processes, which our Python scripts need.
+    - bandit
     # Ruff already formats code like Black and sorts imports like isort.
     - black
     - isort
