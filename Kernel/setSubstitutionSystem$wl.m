@@ -282,13 +282,14 @@ renamePatternVariables[rule_] := ModuleScope[
 
 (* Position enters the values of associations, and ReplacePart changes them in place, but neither works with keys, and
    ReplacePart reads keys in positions as patterns. So while the pattern variables are renamed, the associations of the
-   pattern with keys other than strings, symbols and numbers are $$association expressions, one at a time. Only these
-   are built again, because building an association evaluates its keys and values, which can give different ones if,
-   e.g., a symbol in a key got a value after the association was made. *)
+   pattern with keys other than strings, symbols and numbers are $$association expressions, one at a time, outermost
+   first. Only these are built again, because building an association evaluates its keys and values, which can give
+   different ones if, e.g., a symbol in a key got a value after the association was made. A pattern in the value of
+   such a symbol key can't be renamed in place either, as Key evaluates the symbol, so it gives Extract::keyw. *)
 
 associationsToExpressions[heldRule_] := FixedPoint[
-  Function[held, With[{position = SelectFirst[
-        Position[held, _ ? heldCompoundKeysAssociationQ], Function[candidate, scope[held, candidate] === $$pattern]]},
+  Function[held, With[{position = SelectFirst[Reverse @ Position[held, _ ? heldCompoundKeysAssociationQ],
+        Function[candidate, scope[held, candidate] === $$pattern]]},
     If[MissingQ[position], held, ReplacePart[held, position -> Extract[held, position, associationToExpression]]]]],
   heldRule];
 

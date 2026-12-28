@@ -261,6 +261,12 @@
       ],
 
       VerificationTest[
+        SetReplace[#, {<|h_Symbol -> <|k_ -> 1|>|>, h_[_]} :> {h, k}, Method -> "Symbolic"] & /@
+          {{<|f -> <|g -> 1|>|>, f[2]}, {<|f -> <|g -> 1|>|>, a[2]}},
+        {{f, g}, {<|f -> <|g -> 1|>|>, a[2]}}
+      ],
+
+      VerificationTest[
         SetReplace[{<|"a" -> <|"b" -> 2|>|>}, {<|"a" -> <|"b" -> z_ /; z > 1|>|>} :> {z}, Method -> "Symbolic"],
         {2}
       ],
