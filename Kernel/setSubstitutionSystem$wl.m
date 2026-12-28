@@ -265,7 +265,7 @@ renameRuleInputs[patternRules_] := Catch[renamePatternVariables /@ patternRules]
    patterns on the left-hand side, and the same symbols in the tests and outputs that see these patterns. *)
 
 renamePatternVariables[rule_] := ModuleScope[
-  heldRule = HoldComplete[rule];
+  heldRule = associationsToExpressions[HoldComplete[rule]];
   patternPositions = Position[heldRule, Verbatim[Pattern][_, _], Heads -> True];
   bindingPositions = Select[patternPositions, scope[heldRule, #] === $$pattern &];
   (* An invalid name on the left-hand side is reported once here, rather than at every match. Patterns elsewhere are
@@ -273,17 +273,34 @@ renamePatternVariables[rule_] := ModuleScope[
   FirstCase[
     Extract[heldRule, bindingPositions, HoldComplete],
     HoldComplete[p : Verbatim[Pattern][Except[_Symbol], ___]] :> (Message[Pattern::patvar, p]; Throw[$Failed])];
-  First @ ReplacePart[heldRule, Catenate @ KeyValueMap[
+  First @ expressionsToAssociations @ ReplacePart[heldRule, Catenate @ KeyValueMap[
     Function[{name, nameBindings}, Thread[
       Select[Position[heldRule, HoldPattern @@ name, Heads -> True], patternVariableQ[heldRule, nameBindings]] ->
         Unique["inputAtom", {Temporary}]]],
     GroupBy[bindingPositions, Extract[heldRule, Append[#, 1], HoldComplete] &]]]
 ];
 
+(* Associations are atoms, and Position doesn't enter their keys, which can be patterns. So the associations that are
+   part of the pattern are $$association expressions while the pattern variables are renamed. The outermost ones are
+   replaced first, which makes the ones inside them visible to scope. *)
+
+associationsToExpressions[heldRule_] := FixedPoint[
+  Function[held, ReplacePart[held, # -> Extract[held, #, associationToExpression] & /@
+    Select[Position[held, _ ? heldAssociationQ], FreeQ[#, _Key] && scope[held, #] === $$pattern &]]],
+  heldRule];
+
+associationToExpression[association_] := $$association @@ Normal[association];
+
+Attributes[heldAssociationQ] = {HoldAllComplete};
+heldAssociationQ[expr_] := AssociationQ[Unevaluated[expr]];
+
+expressionsToAssociations[heldRule_] := heldRule /. $$association[rules___] :>
+  With[{association = Association @@ expressionsToAssociations[{rules}]}, association /; True];
+
 (* Whether the symbol at the position refers to the pattern variable of the Patterns at bindingPositions: it is their
    name, or it is in a test or an output that sees one of them. A test or an output sees the patterns in the first
    argument of its Condition or RuleDelayed. As in Replace, matched values are not substituted into atoms, such as
-   evaluated associations, whose parts are at positions with Key. *)
+   associations in outputs, whose parts are at positions with Key. *)
 
 patternVariableQ[heldRule_, bindingPositions_][position_] := Replace[scope[heldRule, position], {
   $$pattern :> Last[position] === 1 && MemberQ[bindingPositions, Most[position]],
