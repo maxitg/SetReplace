@@ -70,6 +70,18 @@
         {Pattern[1, _][2], g[2, Pattern[1, _]]}
       ],
 
+      (** A pattern named List doesn't rename the lists of outputs **)
+      VerificationTest[
+        SetReplace[{{1}}, {List_[_]} :> {2}, Method -> "Symbolic"],
+        {2}
+      ],
+
+      (** Defaults in OptionsPattern are kept as written, as in Replace **)
+      VerificationTest[
+        SetReplace[{f[]}, {f[OptionsPattern[{transform -> (h_[_] :> 0)}]]} :> {h}, Method -> "Symbolic"],
+        {h}
+      ],
+
       (** Single expression on the left-hand side **)
       VerificationTest[
         WolframModel[

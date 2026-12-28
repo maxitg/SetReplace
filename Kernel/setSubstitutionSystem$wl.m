@@ -292,10 +292,11 @@ patternVariableQ[heldRule_, bindingPositions_][position_] := Replace[scope[heldR
 (* The scope of the part at the position of the canonical rule lhs /; condition :> Module[variables, outputs]: $pattern
    if it is part of the pattern, the position of the Condition or RuleDelayed if it is in its test or outputs, or
    $literal if it is in a part that Replace keeps as is: a PatternTest function, an Optional default, or the contents of
-   Verbatim. The outermost such part counts, e.g., a Condition in a PatternTest function is a literal. *)
+   Verbatim or OptionsPattern. The outermost such part counts, e.g., a Condition in a PatternTest function is a literal.
+   The lists of Module variables and outputs are structure, not part of the outputs, so their heads are literals. *)
 
 scope[heldRule_, position_] := Which[
-  MatchQ[position, {1, 2, 1 | 2, ___}], {1},
+  MatchQ[position, {1, 2, 1 | 2, _Integer ? Positive, ___}], {1},
   MatchQ[position, {1, 1, ___}], leftHandSideScope[heldRule, position, 2],
   True, $literal (* heads of the canonical rule *)
 ];
@@ -306,7 +307,7 @@ leftHandSideScope[heldRule_, position_, depth_] := Switch[
     {Extract[heldRule, Append[Take[position, depth], 0], HoldComplete], position[[depth + 1]]},
   {HoldComplete[Condition], 2},
     Take[position, depth],
-  {HoldComplete[PatternTest | Optional], 2} | {HoldComplete[Verbatim], _},
+  {HoldComplete[PatternTest | Optional], 2} | {HoldComplete[Verbatim | OptionsPattern], _},
     $literal,
   _,
     leftHandSideScope[heldRule, position, depth + 1]
