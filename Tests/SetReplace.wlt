@@ -291,6 +291,13 @@
         {{2}}
       ],
 
+      (*** and so are numeric expressions of them ***)
+      VerificationTest[
+        Block[{k = 5},
+          With[{result = SetReplace[{{1, 2}}, {{a_, b_}} :> {{b, k + 1}}, Method -> "LowLevel"]}, Hold[result]]],
+        Hold[{{2, 6}}]
+      ],
+
       (*** symbols that functions return on failure are constants ***)
       VerificationTest[
         SetReplace[{{1}}, {{1}} :> {{$Failed}}, Method -> "LowLevel"],
