@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
-#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -217,45 +216,53 @@ class HypergraphMatcher::Implementation {
     };
 
     MatchStorage matchStorage;
-    {
-      // Only create threads if there is more than one rule
-      const auto threadAcquisitionToken =
-          Parallelism::acquire(Parallelism::HardwareType::StdCpu, static_cast<int>(rules_.size()));
-      const int& numThreadsToUse = threadAcquisitionToken->numThreads();
-      matchStorage = numThreadsToUse == 0 && eventDeduplication_ == EventDeduplication::None ? MatchStorage::Main
-                                                                                             : MatchStorage::NewMatches;
+    try {
+      {
+        // Only create threads if there is more than one rule
+        const auto threadAcquisitionToken =
+            Parallelism::acquire(Parallelism::HardwareType::StdCpu, static_cast<int>(rules_.size()));
+        const int& numThreadsToUse = threadAcquisitionToken->numThreads();
+        matchStorage = numThreadsToUse == 0 && eventDeduplication_ == EventDeduplication::None
+                           ? MatchStorage::Main
+                           : MatchStorage::NewMatches;
 
-      auto addMatchesForRuleRange = [=](RuleID start) {
-        for (RuleID i = start; i < static_cast<RuleID>(rules_.size()); i += numThreadsToUse) {
-          addMatchesForRule(tokenIDs, i, shouldAbort, matchStorage);
-        }
-      };
+        auto addMatchesForRuleRange = [=](RuleID start) {
+          for (RuleID i = start; i < static_cast<RuleID>(rules_.size()); i += numThreadsToUse) {
+            addMatchesForRule(tokenIDs, i, shouldAbort, matchStorage);
+          }
+        };
 
-      if (numThreadsToUse > 0) {
-        // Multi-threaded path
-        std::vector<std::thread> threads(numThreadsToUse);
-        for (int i = 0; i < numThreadsToUse; ++i) {
-          threads[i] = std::thread(addMatchesForRuleRange, i);
-        }
-        for (auto& thread : threads) {
-          thread.join();
-        }
-      } else {
-        // Single-threaded path
-        for (RuleID i = 0; i < static_cast<RuleID>(rules_.size()); ++i) {
-          addMatchesForRule(tokenIDs, i, shouldAbort, matchStorage);
+        if (numThreadsToUse > 0) {
+          // Multi-threaded path
+          std::vector<std::thread> threads(numThreadsToUse);
+          for (int i = 0; i < numThreadsToUse; ++i) {
+            threads[i] = std::thread(addMatchesForRuleRange, i);
+          }
+          for (auto& thread : threads) {
+            thread.join();
+          }
+        } else {
+          // Single-threaded path
+          for (RuleID i = 0; i < static_cast<RuleID>(rules_.size()); ++i) {
+            addMatchesForRule(tokenIDs, i, shouldAbort, matchStorage);
+          }
         }
       }
-    }
-    if (currentError != None) {
-      // Reset currentError before throwing
-      Error toThrow(currentError);
-      currentError = None;
-      throw toThrow;
-    }
+      if (currentError != None) {
+        // Reset currentError before throwing
+        Error toThrow(currentError);
+        currentError = None;
+        throw toThrow;
+      }
 
-    if (eventDeduplication_ == EventDeduplication::SameInputSetIsomorphicOutputs) {
-      removeIdenticalMatches(abortRequested);
+      if (eventDeduplication_ == EventDeduplication::SameInputSetIsomorphicOutputs) {
+        removeIdenticalMatches(abortRequested);
+      }
+    } catch (...) {
+      // Drop the matches that were found but not inserted. Otherwise, the next call would insert them, even if the
+      // caller removes their tokens in between, because removeMatchesInvolvingTokens only sees inserted matches.
+      newMatches_.clear();
+      throw;
     }
 
     if (matchStorage == MatchStorage::NewMatches) {
@@ -589,6 +596,8 @@ class HypergraphMatcher::Implementation {
 
       bool matchAppearedBefore = false;
       for (const auto& addedMatch : addedSameInputMatches) {
+        // Poll here too, because isomorphic() only polls if it gets to run the matcher
+        if (abortRequested()) throw Error::Aborted;
         if (sameOutcomeAssumingSameInputs(*newMatchIt, addedMatch, abortRequested)) {
           matchAppearedBefore = true;
           break;
@@ -604,6 +613,8 @@ class HypergraphMatcher::Implementation {
         ++newMatchIt;
       }
     }
+    // Poll after the last comparison too, so that the evolution does not apply an event after an abort during it
+    if (abortRequested()) throw Error::Aborted;
   }
 
   // Checks if the input token IDs in the match are the same as referenceInputTokens
@@ -637,19 +648,32 @@ class HypergraphMatcher::Implementation {
     if (firstHypergraph.size() != secondHypergraph.size()) return false;
     if (firstHypergraph.size() == 0) return true;
 
+    // Require equal pattern atom counts. The matcher below only checks that the second hypergraph is an instance of the
+    // first one, i.e., it allows a pattern atom to match an explicit atom, and different pattern atoms to match the
+    // same atom. Equal numbers of distinct pattern atoms make such a match an isomorphism: below, the pattern atoms of
+    // the second hypergraph become explicit atoms that neither hypergraph has, which only pattern atoms of the first
+    // one can match, so they match one-to-one. Comparing the numbers of pattern atom occurrences is only a cheap
+    // pre-check, which isomorphic hypergraphs always pass.
+    if (patternAtomCounts(firstHypergraph) != patternAtomCounts(secondHypergraph)) return false;
+
     // HypergraphMatcher does not support disconnected rules, so append the same atom to each token to ensure
     // connectivity. The atom here is just an arbitrary large number, which is unlikely to be reached.
     constexpr Atom connectingAtom = 943106676560858694;
 
     // We will use the same hypergraph as an input to a rule
-    const std::vector<Rule> rules = {
-        {appendAtomToEveryToken(firstHypergraph, connectingAtom), {}, EventSelectionFunction::All}};
+    const auto connectedFirstHypergraph = appendAtomToEveryToken(firstHypergraph, connectingAtom);
+    const std::vector<Rule> rules = {{connectedFirstHypergraph, {}, EventSelectionFunction::All}};
 
     // And the second hypergraph as an initial state (with patterns instantiated)
     // If the two hypergraphs are isomorphic, the rule will match. Note, it cannot match to a subhypergraph because the
     // number of tokens (hyperedges) is the same, and multiple parts of the rule input cannot match to the same token.
     auto connectedSecondHypergraph = appendAtomToEveryToken(secondHypergraph, connectingAtom);
-    instantiatePatternAtoms(&connectedSecondHypergraph);
+    // Name the patterns with the smallest positive atoms that neither hypergraph has, so that explicit atoms of the
+    // rule only match explicit atoms. Unlike atoms above the largest one, these cannot overflow.
+    std::unordered_set<Atom> usedAtoms;
+    for (const auto& token : connectedFirstHypergraph) usedAtoms.insert(token.begin(), token.end());
+    for (const auto& token : connectedSecondHypergraph) usedAtoms.insert(token.begin(), token.end());
+    instantiatePatternAtoms(&connectedSecondHypergraph, usedAtoms);
     const GetAtomsVectorFunc getAtomsVector =
         [&connectedSecondHypergraph](const TokenID& tokenID) -> const AtomsVector& {
       return connectedSecondHypergraph.at(tokenID);
@@ -673,13 +697,19 @@ class HypergraphMatcher::Implementation {
     return !matcher.empty();
   }
 
-  // Finds the largest atom in a set of tokens
-  static Atom largestAtom(const std::vector<AtomsVector>& set) {
-    Atom result = std::numeric_limits<Atom>::min();
+  // Returns the number of occurrences of pattern (negative) atoms and the number of distinct ones in a set of tokens
+  static std::pair<size_t, size_t> patternAtomCounts(const std::vector<AtomsVector>& set) {
+    size_t occurrences = 0;
+    std::unordered_set<Atom> distinctPatternAtoms;
     for (const auto& token : set) {
-      result = std::max(result, *std::max_element(token.begin(), token.end()));
+      for (const auto atom : token) {
+        if (atom < 0) {
+          ++occurrences;
+          distinctPatternAtoms.insert(atom);
+        }
+      }
     }
-    return result;
+    return {occurrences, distinctPatternAtoms.size()};
   }
 
   // Appends the same specified atom to every token in the given set
@@ -691,15 +721,16 @@ class HypergraphMatcher::Implementation {
     return result;
   }
 
-  // Selects names and renames all pattern (negative) atoms in a given set
-  static void instantiatePatternAtoms(std::vector<AtomsVector>* set) {
-    Atom maxAtom = largestAtom(*set);
+  // Renames all pattern (negative) atoms in a given set to the smallest positive atoms that are not in usedAtoms
+  static void instantiatePatternAtoms(std::vector<AtomsVector>* set, const std::unordered_set<Atom>& usedAtoms) {
+    Atom nextAtom = 1;
     std::unordered_map<Atom, Atom> patternToAtom;
     for (auto& token : *set) {
       for (auto& atom : token) {
         if (atom < 0) {
           if (!patternToAtom.count(atom)) {
-            patternToAtom[atom] = ++maxAtom;
+            while (usedAtoms.count(nextAtom)) ++nextAtom;
+            patternToAtom[atom] = nextAtom++;
           }
           atom = patternToAtom[atom];
         }
