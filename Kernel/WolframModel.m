@@ -160,7 +160,12 @@ expr : wolframModel[rulesSpec_ ? wolframModelRulesSpecQ,
   patternRules = fromRulesSpec[rulesSpec];
   initialSet = fromInitSpec[rulesSpec, initSpec];
   {steps, terminationReasonOverride, optionsOverride, abortBehavior} =
-    fromStepsSpec[initialSet, stepsSpec, OptionValue[TimeConstraint], OptionValue["EventSelectionFunction"]];
+    fromStepsSpec[
+      initialSet,
+      stepsSpec,
+      OptionValue[TimeConstraint],
+      (* The option of WolframModel, so that a default set with SetOptions counts, as it does for the evolution. *)
+      Replace[OptionValue[WolframModel, {o}, "EventSelectionFunction"], $eventSelectionFunctions]];
   overridenOptionValue = OptionValue[WolframModel, Join[optionsOverride, {o}], #] &;
   evolution = If[initialSet =!= $Failed,
     Check[
@@ -245,7 +250,7 @@ wolframModelStepsSpecQ[stepsSpec_ ? stepCountQ] := True;
 
 wolframModelStepsSpecQ[stepsSpec_Association] /;
   SubsetQ[Values[$stepSpecKeys], Keys[stepsSpec]] &&
-  AllTrue[First[fromStepsSpec[{}, stepsSpec, Infinity, "GlobalSpacelike"]], stepCountQ] := True;
+  AllTrue[First[fromStepsSpec[{}, stepsSpec, Infinity, $globalSpacelike]], stepCountQ] := True;
 
 wolframModelStepsSpecQ[Automatic] := True;
 

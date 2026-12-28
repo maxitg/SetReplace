@@ -9,6 +9,7 @@ PackageExport["$SetReplaceMethods"]
    All SetReplace* and WolframModel functions use argument checks and implementation done here. *)
 
 PackageScope["$eventOrderingFunctions"]
+PackageScope["$eventSelectionFunctions"]
 
 PackageScope["setReplaceRulesQ"]
 PackageScope["stepCountQ"]
@@ -118,7 +119,7 @@ General::tooSmallStepLimit =
   "The maximum `1` `2` is smaller than that in initial condition `3`.";
 
 General::multiwayFinalStepLimit =
-  "The limit for the `2` is not supported for multiway systems.";
+  "The limit for the `1` is not supported for multiway systems.";
 
 stepSpecQ[caller_, set_, spec_, eventSelectionFunction_] :=
   (* Check everything is a non-negative integer. *)
@@ -150,6 +151,8 @@ stepSpecQ[caller_, set_, spec_, eventSelectionFunction_] :=
     {$maxFinalExpressions, Length[set]}}) &&
   (* Check final step constraints are not requested for a multiway system *)
   (!multiwayEventSelectionFunctionQ[eventSelectionFunction] ||
+    (* with at most one destroyer event per expression, there is only one history *)
+    Lookup[spec, $maxDestroyerEvents, Infinity] <= 1 ||
     AllTrue[
       {$maxFinalVertices, $maxFinalExpressions, $maxFinalVertexDegree},
       If[spec[#] === Infinity || MissingQ[spec[#]],
@@ -306,7 +309,11 @@ setSubstitutionSystem[
       returnOnAbortQ_,
       o : OptionsPattern[]] /;
         stepSpecQ[
-          caller, set, stepSpec, OptionValue[setSubstitutionSystem, {o}, "EventSelectionFunction"]] := ModuleScope[
+          caller,
+          set,
+          stepSpec,
+          Replace[OptionValue[setSubstitutionSystem, {o}, "EventSelectionFunction"], $eventSelectionFunctions]
+        ] := ModuleScope[
   method = OptionValue[Method];
   timeConstraint = OptionValue[TimeConstraint];
   eventOrderingFunction = parseEventOrderingFunction[caller, OptionValue["EventOrderingFunction"]];
