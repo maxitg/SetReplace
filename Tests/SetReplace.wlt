@@ -459,6 +459,16 @@
         {SetReplace::lowLevelNotImplemented}
       ],
 
+      (*** chains of symbols with constant values, which the check follows once ***)
+      VerificationTest[
+        Module[{chain = Table[Unique["x", Temporary], 30]},
+          With[{first = First[chain], last = Last[chain]},
+            Do[With[{symbol = chain[[i]], next = chain[[i + 1]]}, symbol := next + 1], {i, 29}];
+            last = 0;
+            TimeConstrained[SetReplace[{{1}}, {{1}} :> {{first}}, Method -> "LowLevel"], 10]]],
+        {{29}}
+      ],
+
       (*** symbols with conditional own values ***)
       VerificationTest[
         Module[{n = 0, c}, c /; EvenQ[++n] := 0; Head[SetReplace[{{1}}, {{x_}} :> {{x, c}}, Method -> "LowLevel"]]],
