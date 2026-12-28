@@ -367,6 +367,12 @@
         {SetReplace::lowLevelNotImplemented}
       ],
 
+      (*** Module variables that are not symbols ***)
+      testUnevaluated[
+        SetReplace[{{1}}, {{x_}} :> Module[{1}, {{x, 1}}], Method -> "LowLevel"],
+        {SetReplace::lowLevelNotImplemented}
+      ],
+
       (*** right-hand side elements that are neither atoms nor numeric before evaluation ***)
       testUnevaluated[
         SetReplace[{{1}}, {{x_}} :> {{ToString[x]}}, Method -> "LowLevel"],

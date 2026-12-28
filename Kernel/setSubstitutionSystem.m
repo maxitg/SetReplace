@@ -309,7 +309,7 @@ deterministicNumericQ[expr_] := deterministicQ[expr];
 inertConditionSimpleRuleQ[
     (* empty expressions/subsets are not supported in the input, conditions are not supported *)
     inertCondition[left : {{__ ? atomPatternQ}..}, True]
-    :> Module[newAtoms : {___ ? unevaluatedAtomQ}, right : {{___}...}]] := Module[{p, localAtoms},
+    :> Module[newAtoms : {___Symbol}, right : {{___}...}]] := Module[{p, localAtoms},
   (* Output elements other than pattern names and Module variables must be deterministic. C++ code evaluates them once,
      so they cannot contain pattern names or Module variables either (e.g., x + 1 or Sin[1] with a pattern named Sin).
      HoldComplete rather than Hold, which evaluates Evaluate[...] among its arguments. *)
