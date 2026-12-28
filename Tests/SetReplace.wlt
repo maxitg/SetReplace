@@ -424,6 +424,14 @@
         {SetReplace::lowLevelNotImplemented}
       ] & /@ {{{x_}} :> {{x, RandomReal[]}}, {{x_}} :> {{x, RandomInteger[10]}}, {{x_}} :> {{x, Hash[1]}}},
 
+      (*** symbols with values defined in terms of themselves ***)
+      VerificationTest[
+        Module[{y}, NumericQ[y] = True; y := 1 + y;
+          With[{result = SetReplace[{{1}}, {{x_}} :> {{x, y}}, Method -> "LowLevel"]}, Head[Unevaluated[result]]]],
+        SetReplace,
+        {SetReplace::lowLevelNotImplemented}
+      ],
+
       (*** numeric expressions with symbols that have own values ***)
       VerificationTest[
         Module[{c}, NumericQ[c] = True; c := RandomReal[];

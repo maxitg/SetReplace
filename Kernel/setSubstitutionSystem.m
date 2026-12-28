@@ -273,6 +273,9 @@ atomPatternQ[_] := False;
    Anything else is not either, as freezing a value that should change gives wrong results without a message. *)
 SetAttributes[{deterministicQ, deterministicNumericQ}, HoldAllComplete];
 
+(* Symbols whose own values deterministicQ is checking. *)
+$symbolsWithCheckedValues = {};
+
 (* I is locked and read-protected, so its values cannot be read. *)
 deterministicQ[I] = True;
 
@@ -289,10 +292,13 @@ deterministicQ[symbol_Symbol] := Which[
   (* Up values can change expressions with the symbol (e.g., c + 1), and so can numerical values (e.g., c + 1.). *)
   Quiet[UpValues[symbol]] =!= {} || Quiet[NValues[symbol]] =!= {}, False,
   (* No user code runs while C++ code evolves the system, so own values that are constants (e.g., x = 0 or y := 1/2)
-     cannot change. Values of symbols are not followed, so that cycles (e.g., a = b; b = a) end. Values that cannot be
-     read (e.g., of locked read-protected symbols) can change. *)
-  True, Replace[Quiet[OwnValues[symbol]],
-    {{} -> True, {_ :> value : Except[_Symbol]} :> deterministicQ[value], _ -> False}]];
+     cannot change. Inside its own value, a symbol is not constant, so that the check of cycles (e.g., y := 1 + y)
+     ends. Values that cannot be read (e.g., of locked read-protected symbols) can change. *)
+  True, !MemberQ[$symbolsWithCheckedValues, HoldComplete[symbol]] && Replace[Quiet[OwnValues[symbol]], {
+    {} -> True,
+    {_ :> value_} :> Block[{$symbolsWithCheckedValues = Append[$symbolsWithCheckedValues, HoldComplete[symbol]]},
+      deterministicQ[value]],
+    _ -> False}]];
 
 (* Other atoms, such as numbers, strings or associations. *)
 deterministicQ[_ ? unevaluatedAtomQ] := True;
