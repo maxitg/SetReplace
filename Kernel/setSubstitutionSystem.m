@@ -283,8 +283,9 @@ deterministicQ[I] = True;
 deterministicQ[Nothing] = False;
 
 deterministicQ[symbol_Symbol] := Which[
-  (* Built-in constants, such as Pi or Degree. *)
-  Context[symbol] === "System`" && MemberQ[Attributes[symbol], Constant], True,
+  (* Built-in constants, such as Pi or Degree. Built-in symbols are protected, unlike System` symbols without a
+     built-in meaning, such as Diamond, which users can define and give the Constant attribute. *)
+  Context[symbol] === "System`" && ContainsAll[Attributes[symbol], {Constant, Protected}], True,
   (* Symbols that functions return on failure. *)
   MatchQ[HoldComplete[symbol], HoldComplete[$Failed | $Aborted | $Canceled | $TimedOut]], True,
   (* Kernel variables, such as $ModuleNumber or $Line, change as the kernel runs, and need not have readable values. *)
@@ -305,9 +306,10 @@ deterministicQ[symbol_Symbol] := Which[
 deterministicQ[_ ? unevaluatedAtomQ] := True;
 
 (* Built-in numeric functions, such as Times or Sin, of numbers and numeric constants. Other functions can have the
-   NumericFunction attribute and still give a new value each time. *)
+   NumericFunction attribute and still give a new value each time, including System` ones without a built-in meaning,
+   such as CirclePlus, which are not protected. *)
 deterministicQ[function_Symbol[args___]] :=
-  Context[function] === "System`" && MemberQ[Attributes[function], NumericFunction] &&
+  Context[function] === "System`" && ContainsAll[Attributes[function], {NumericFunction, Protected}] &&
     MatchQ[HoldComplete[args], HoldComplete[___ ? deterministicNumericQ]];
 
 deterministicQ[_] := False;

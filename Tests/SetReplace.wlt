@@ -272,6 +272,25 @@
         SameTest -> MatchQ
       ],
 
+      (*** and so can System` functions and constants without a built-in meaning ***)
+      VerificationTest[
+        Block[{CirclePlus, n = 0},
+          SetAttributes[CirclePlus, NumericFunction];
+          CirclePlus[_, _] := ++n;
+          SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, CirclePlus[1, 2]}}, 3]],
+        {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
+        SameTest -> MatchQ
+      ],
+
+      VerificationTest[
+        Block[{Diamond, n = 0},
+          Diamond := ++n;
+          SetAttributes[Diamond, Constant];
+          SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, Diamond}}, 3]],
+        {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
+        SameTest -> MatchQ
+      ],
+
       (*** kernel variables change from one event to the next ***)
       VerificationTest[
         SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, $ModuleNumber}}, 3],
