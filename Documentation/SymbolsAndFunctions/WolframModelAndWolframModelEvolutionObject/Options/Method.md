@@ -15,7 +15,9 @@ replacement. The reindexing algorithm looks only at the local region of the grap
 complexity does not depend on the graph size as long as vertex degrees are small. The downside is that it has
 exponential complexity (both in time and memory) in the vertex degrees. Currently, it also does not work for non-local
 rules (i.e., rule inputs that do not form a connected hypergraph) and rules that are not hypergraph rules (i.e., pattern
-rules that have non-trivial nesting or conditions).
+rules that have non-trivial nesting or conditions). It also does not run rules whose outputs contain anything other than
+pattern names, `Module` variables, atoms and numeric constants such as `1/2`, or contain symbols with values, as these
+could change from one event to the next. `With[{x = x}, ...]` around the rule inserts the current value of `x`.
 
 The C++ implementation is used by default for supported systems and is particularly useful if:
 

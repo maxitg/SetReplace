@@ -276,13 +276,14 @@ deterministicQ[symbol_Symbol] := !MatchQ[Quiet[OwnValues[symbol], General::readp
 
 deterministicQ[_ ? unevaluatedAtomQ] := True;
 
-(* Numeric functions, such as Times or Sin, of numbers and numeric constants *)
+(* Numeric functions, such as Times or Sin, of numbers and numeric constants. *)
 deterministicQ[function_Symbol[args___]] :=
   MemberQ[Attributes[function], NumericFunction] && MatchQ[Hold[args], Hold[___ ? deterministicNumericQ]];
 
 deterministicQ[_] := False;
 
-(* NumericQ can't tell before evaluation, as it gives False for Unevaluated[1/2] and Unevaluated[I]. *)
+(* Works around a Wolfram Language weed: NumericQ gives False for unevaluated numeric expressions such as
+   Unevaluated[1/2] and Unevaluated[I], although its documentation says they are numeric. *)
 deterministicNumericQ[I] = True;
 
 deterministicNumericQ[atom_ ? unevaluatedAtomQ] := NumericQ[Unevaluated[atom]] && deterministicQ[atom];
