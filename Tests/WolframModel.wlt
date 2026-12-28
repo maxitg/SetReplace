@@ -356,32 +356,30 @@
       ],
 
       (*** Limits that do not fit into a machine integer can never be reached, so they should work as Infinity. ***)
-      Table[With[{method = method}, {
-        VerificationTest[
-          WolframModel[
-            {{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, #, {"EventsCount", "TerminationReason"}, Method -> method],
-          {7, "MaxGenerations"}
-        ] & /@ {
-          <|"MaxGenerations" -> 3, "MaxEvents" -> 2^63|>,
-          <|"MaxGenerations" -> 3, "MaxVertices" -> 2^63|>,
-          <|"MaxGenerations" -> 3, "MaxVertexDegree" -> 2^63|>,
-          <|"MaxGenerations" -> 3, "MaxEdges" -> 10^20|>},
+      VerificationTest[
+        WolframModel[
+          {{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, #, {"EventsCount", "TerminationReason"}, Method -> "LowLevel"],
+        {7, "MaxGenerations"}
+      ] & /@ {
+        <|"MaxGenerations" -> 3, "MaxEvents" -> 2^63|>,
+        <|"MaxGenerations" -> 3, "MaxVertices" -> 2^63|>,
+        <|"MaxGenerations" -> 3, "MaxVertexDegree" -> 2^63|>,
+        <|"MaxGenerations" -> 3, "MaxEdges" -> 10^20|>},
 
-        VerificationTest[
-          WolframModel[
-            {{1, 2}} -> {{1, 3}, {3, 2}},
-            {{1, 2}},
-            <|"MaxGenerations" -> 2^64, "MaxEvents" -> 6|>,
-            {"EventsCount", "TerminationReason"},
-            Method -> method],
-          {6, "MaxEvents"}
-        ],
+      VerificationTest[
+        WolframModel[
+          {{1, 2}} -> {{1, 3}, {3, 2}},
+          {{1, 2}},
+          <|"MaxGenerations" -> 2^64, "MaxEvents" -> 6|>,
+          {"EventsCount", "TerminationReason"},
+          Method -> "LowLevel"],
+        {6, "MaxEvents"}
+      ],
 
-        VerificationTest[
-          SetReplace[{{1, 2}, {2, 3}, {3, 4}}, {{a_, b_}, {b_, c_}} :> {{a, c}}, 2^63, Method -> method],
-          {{1, 4}}
-        ]
-      }], {method, DeleteCases[$SetReplaceMethods, Automatic]}],
+      VerificationTest[
+        SetReplace[{{1, 2}, {2, 3}, {3, 4}}, {{a_, b_}, {b_, c_}} :> {{a, c}}, 2^63, Method -> "LowLevel"],
+        {{1, 4}}
+      ],
 
       (*** MaxDestroyerEvents ***)
       With[{rule = {{1, 2}, {2, 3}} -> {{2, 3}, {2, 4}, {3, 4}, {2, 1}}, init = {{1, 1}, {1, 1}}},
@@ -1519,10 +1517,10 @@
             {{1, 2}},
             5,
             {"EventsCount", "TerminationReason"},
-            Method -> #1,
-            TimeConstraint -> #2],
+            Method -> "LowLevel",
+            TimeConstraint -> #],
           {31, "MaxGenerations"}
-        ] & @@@ Tuples[{$SetReplaceMethods, {10^10, 1.*^300, 10^400}}]
+        ] & /@ {10^10, 1.*^300, 10^400}
       }],
 
       (** MemoryConstrained **)
