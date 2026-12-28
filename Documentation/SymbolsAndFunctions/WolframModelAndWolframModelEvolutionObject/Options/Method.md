@@ -16,8 +16,8 @@ complexity does not depend on the graph size as long as vertex degrees are small
 exponential complexity (both in time and memory) in the vertex degrees. Currently, it also does not work for non-local
 rules (i.e., rule inputs that do not form a connected hypergraph) and rules that are not hypergraph rules (i.e., pattern
 rules that have non-trivial nesting or conditions). Output vertices must be pattern names, `Module` variables, or
-constants such as `1/2`, `Pi/2`, or `x` after `x = 0`. Global values of pattern names and `Module` variables are
-ignored. Symbols whose values can change, such as `r` after `r := RandomInteger[10]`, are not constants.
+constants such as `1/2`, `Pi/2`, or `x` after `x = 0`. In rules with `:>`, global values of pattern names and `Module`
+variables are ignored. Symbols whose values can change, such as `r` after `r := RandomInteger[10]`, are not constants.
 
 The C++ implementation is used by default for supported systems and is particularly useful if:
 
@@ -54,3 +54,4 @@ Wolfram Language implementation should be used if:
 - A large number of small rules with unknown behavior needs to be simulated for a small number of steps.
 - Vertex degrees are expected to be large, rules are non-local, or pattern rules with non-trivial nesting or conditions
   are used.
+- Rule outputs need to be evaluated in each event, such as `ToString[x]` or `RandomInteger[10]`.
