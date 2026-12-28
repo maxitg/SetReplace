@@ -281,8 +281,8 @@
 
       (*** symbols with constant own values are the vertices of their values ***)
       VerificationTest[
-        Block[{x = 0, y}, y := 1/2;
-          SetReplace[{{1}}, {{{1}} :> {{x, y}}, {{0, 1/2}} :> {{2}}}, 2, Method -> "LowLevel"]],
+        Block[{x = 0, y, z}, y := 1/2; z := x;
+          SetReplace[{{1}}, {{{1}} :> {{x, y, z}}, {{0, 1/2, 0}} :> {{2}}}, 2, Method -> "LowLevel"]],
         {{2}}
       ],
 
@@ -393,7 +393,7 @@
 
       (*** atoms are constants, as matched values are not substituted into them, as with Replace ***)
       VerificationTest[
-        SetReplace[{{1}}, {{x_}} -> {{<|"a" -> x|>}}],
+        SetReplace[{{1}}, {{x_}} -> {{<|"a" -> x|>}}, Method -> "LowLevel"],
         Replace[{{1}}, {{x_}} -> {{<|"a" -> x|>}}]
       ],
 
@@ -450,7 +450,7 @@
         {SetReplace::lowLevelNotImplemented}
       ],
 
-      (*** numeric expressions with symbols that have own values ***)
+      (*** numeric expressions with symbols whose values can change ***)
       VerificationTest[
         Module[{c}, NumericQ[c] = True; c := RandomReal[];
           With[{result = SetReplace[{{1}}, {{x_}} :> {{x, c + 1}}, Method -> "LowLevel"]}, Head[Unevaluated[result]]]],
