@@ -1,8 +1,8 @@
 /*************************************************************************
 
-                        Mathematica source file
+						Mathematica source file
 
-        Copyright 1986 through 2015 by Wolfram Research Inc.
+		Copyright 1986 through 2015 by Wolfram Research Inc.
 
 This material contains trade secrets and may be registered with the
 U.S. Copyright Office as an unpublished work, pursuant to Title 17,
@@ -13,8 +13,7 @@ $Id$
 
 *************************************************************************/
 
-#ifndef EXTERN_H
-#define EXTERN_H
+#pragma once
 
 #ifndef EXTERN_C
 #ifdef __cplusplus
@@ -23,6 +22,3 @@ $Id$
 #define EXTERN_C extern
 #endif
 #endif
-
-#endif /* EXTERN_H */
-

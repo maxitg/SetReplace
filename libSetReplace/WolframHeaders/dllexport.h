@@ -1,8 +1,8 @@
 /*************************************************************************
 
-                        Mathematica source file
+						Mathematica source file
 
-        Copyright 1986 through 2015 by Wolfram Research Inc.
+		Copyright 1986 through 2015 by Wolfram Research Inc.
 
 This material contains trade secrets and may be registered with the
 U.S. Copyright Office as an unpublished work, pursuant to Title 17,
@@ -13,17 +13,11 @@ $Id$
 
 *************************************************************************/
 
-#ifndef DLL_EXPORT_H
-#define DLL_EXPORT_H
+#pragma once
 
 /* Define DLL symbol export for LibraryLink etc */
 
-#ifdef CONFIG_ENABLE_CUDA
-
-#define DLLEXPORT
-#define DLLIMPORT
-
-#elif defined(_WIN32) || defined(_WIN64)
+#if defined(_WIN32) || defined(_WIN64)
 
 #define DLLEXPORT __declspec(dllexport)
 #define DLLIMPORT __declspec(dllimport)
@@ -50,6 +44,3 @@ $Id$
 #define RTL_DLL_EXPORT
 
 #endif
-
-#endif /* DLL_EXPORT_H */
-
