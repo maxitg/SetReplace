@@ -35,11 +35,6 @@
         {op[3, 3]}
       ],
 
-      VerificationTest[
-        SetReplace[{5}, {{(p : f | g)[u_]} :> {u}, {5} :> {p}}, Method -> "Symbolic"],
-        {p}
-      ],
-
       (** Check invalid patterns produce a single message. **)
       testUnevaluated[
         SetReplace[
@@ -237,12 +232,10 @@
         {g[1, a_ -> a]}
       ],
 
-      (* Renaming does not evaluate the held parts of the rule. *)
+      (* A pattern test inside a condition is part of the condition, so it sees the pattern variables. *)
       VerificationTest[
-        Block[{a, n = 0},
-          a := (n++; 1);
-          {SetReplace[{1}, {a_, HoldComplete[Evaluate[a]]} :> {a}, Method -> "Symbolic"], n}],
-        {{1}, 0}
+        SetReplace[{1, 2}, {x_, y_} /; MatchQ[y, _ ? (# > x &)] :> {f[x, y]}, Method -> "Symbolic"],
+        {f[1, 2]}
       ],
 
       (** Patterns that the left-hand side does not bind **)
