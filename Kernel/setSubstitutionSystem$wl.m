@@ -317,10 +317,10 @@ insideAtomQ[heldRule_, position_, depth_] :=
 
 (* The scope of the part at the position of the canonical rule lhs /; condition :> Module[variables, outputs]:
    $$pattern if it is part of the pattern, the position of the Condition or RuleDelayed if it is in its test or outputs,
-   or $$literal if it is in a part that Replace keeps as is: a PatternTest function, an Optional default, or the
-   contents of Verbatim or OptionsPattern. The outermost such part counts, e.g., a PatternTest function in a Condition
-   test is part of the test. The lists of Module variables and outputs are structure, not part of the outputs, so their
-   heads are literals. *)
+   or $$literal if it is in a part that Replace keeps as is: a PatternTest function, an Optional default, the head that
+   a Blank requires, or the contents of Verbatim or OptionsPattern. The outermost such part counts, e.g., a PatternTest
+   function in a Condition test is part of the test. The lists of Module variables and outputs are structure, not part
+   of the outputs, so their heads are literals. *)
 
 scope[heldRule_, position_] := Which[
   MatchQ[position, {1, 2, 1 | 2, _Integer ? Positive, ___}], {1},
@@ -334,7 +334,8 @@ leftHandSideScope[heldRule_, position_, depth_] := Switch[
     {Extract[heldRule, Append[Take[position, depth], 0], HoldComplete], position[[depth + 1]]},
   {HoldComplete[Condition], 2},
     Take[position, depth],
-  {HoldComplete[PatternTest | Optional], 2} | {HoldComplete[Verbatim | OptionsPattern], _},
+  {HoldComplete[PatternTest | Optional], 2} |
+      {HoldComplete[Verbatim | OptionsPattern | Blank | BlankSequence | BlankNullSequence], _},
     $$literal,
   _,
     leftHandSideScope[heldRule, position, depth + 1]

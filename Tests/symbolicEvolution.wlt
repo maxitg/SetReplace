@@ -71,9 +71,14 @@
         {2}
       ],
 
-      (** Defaults in OptionsPattern are kept as written, as in Replace **)
+      (** Defaults in OptionsPattern and the heads that Blank requires are kept as written, as in Replace **)
       VerificationTest[
         SetReplace[{f[]}, {f[OptionsPattern[{transform -> (h_[_] :> 0)}]]} :> {h}, Method -> "Symbolic"],
+        {h}
+      ],
+
+      VerificationTest[
+        SetReplace[{f[]}, {f[BlankNullSequence[h_]]} :> {h}, Method -> "Symbolic"],
         {h}
       ],
 
