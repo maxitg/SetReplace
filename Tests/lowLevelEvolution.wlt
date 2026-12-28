@@ -36,7 +36,7 @@
       },
 
       (** A failed initialization should make WolframModel return unevaluated with a message instead of using the
-          uninitialized system. It is simulated because the only public input known to cause it is a weed (#710). **)
+          uninitialized system. It is simulated because no public input is known to cause it. **)
       (* Held inside Block because the unevaluated result would evolve if evaluated again after Block exits. *)
       VerificationTest[
         Block[{SetReplace`setSubstitutionSystem$cpp`PackagePrivate`cpp$setInitialize =
