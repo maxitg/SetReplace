@@ -150,8 +150,8 @@
       ] & @@@ {{None, {m1, m1, m1}, {m1, m1, m1}, {m2, m2, m2}, {m2, m2, m2}}, {"MultiwaySpacelike"}},
 
       (* final-state step limits are not supported for multiway systems *)
-      (* "MaxEvents" is a safeguard if neither WolframModel nor libSetReplace rejects the call: this rule never reaches
-         the degree limit. *)
+      (* "MaxEvents" stops the evolution if neither WolframModel nor libSetReplace rejects the call: libSetReplace
+         ignores final-state limits in multiway systems. *)
       testUnevaluated[
         WolframModel[
           {{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, <|#1 -> 10, "MaxEvents" -> 100|>, "EventSelectionFunction" -> #2],
