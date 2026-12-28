@@ -170,6 +170,15 @@
         {9, "MaxEdges"}
       ] & /@ {"GlobalSpacelike", None, "MultiwaySpacelike"},
 
+      (* two destroyer events per expression already allow several histories *)
+      testUnevaluated[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}},
+                     {{1, 2}},
+                     <|"MaxEdges" -> 10, "MaxDestroyerEvents" -> 2|>,
+                     "EventSelectionFunction" -> #],
+        {WolframModel::multiwayFinalStepLimit}
+      ] & /@ {None, "MultiwaySpacelike"},
+
       (* automatic steps do not limit the number of edges in multiway systems *)
       VerificationTest[
         WolframModel[{{1, 2}, {2, 3}} -> {{1, 3}},
