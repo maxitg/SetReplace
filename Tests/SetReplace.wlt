@@ -257,6 +257,16 @@
         SameTest -> MatchQ
       ],
 
+      (*** and so can numerical values ***)
+      VerificationTest[
+        Module[{n = 0, c},
+          NumericQ[c] = True;
+          N[c, ___] := N[++n];
+          SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, c + 1.}}, 3]],
+        {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
+        SameTest -> MatchQ
+      ],
+
       (*** functions other than built-in ones can have the NumericFunction attribute and change ***)
       VerificationTest[
         Module[{n = 0, f},
