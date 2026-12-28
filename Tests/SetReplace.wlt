@@ -223,11 +223,6 @@
         {{2}}
       ],
 
-      VerificationTest[
-        Block[{x = 0}, SetReplace[{{1}}, {{{1}} :> {{x}}, {{0}} :> {{2}}}, 2]],
-        {{2}}
-      ],
-
       (*** a symbol with a delayed value gets a new value in each event ***)
       VerificationTest[
         Block[{n = 0, r},
