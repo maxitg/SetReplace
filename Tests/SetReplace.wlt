@@ -467,6 +467,14 @@
         {SetReplace::lowLevelNotImplemented}
       ],
 
+      (*** numeric expressions with symbols whose values are not numbers, even if NumericQ says they are ***)
+      VerificationTest[
+        Module[{n = 0, c}, NumericQ[c] = True; c = <|"a" :> ++n|>;
+          Head[SetReplace[{{1}}, {{x_}} :> {{x, Max[c]}}, Method -> "LowLevel"]]],
+        SetReplace,
+        {SetReplace::lowLevelNotImplemented}
+      ],
+
       (*** numeric expressions with symbols whose values can change ***)
       VerificationTest[
         Module[{c}, NumericQ[c] = True; c := RandomReal[];

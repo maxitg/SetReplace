@@ -323,9 +323,11 @@ deterministicNumericQ[expr_] := deterministicQ[expr] && numericConstantQ[expr];
    and constants made with numeric functions are numeric, as deterministicQ only accepts numeric arguments for them. *)
 numericConstantQ[I] = True;
 
-(* A symbol with a constant own value is also numeric if the value is (e.g., k + 1 with k = 5). *)
-numericConstantQ[symbol_Symbol] := NumericQ[Unevaluated[symbol]] ||
-  MatchQ[Quiet[OwnValues[symbol]], {Verbatim[HoldPattern][_Symbol] :> _ ? numericConstantQ}];
+(* A symbol with a constant own value is numeric if the value is (e.g., k + 1 with k = 5), even if NumericQ gives True
+   for the symbol (e.g., Max[c] with NumericQ[c] = True and c = <|"a" :> ++n|> takes the values of c). *)
+numericConstantQ[symbol_Symbol] := Replace[Quiet[OwnValues[symbol]], {
+  {Verbatim[HoldPattern][_Symbol] :> value_} :> numericConstantQ[value],
+  _ :> NumericQ[Unevaluated[symbol]]}];
 
 numericConstantQ[atom_ ? unevaluatedAtomQ] := NumericQ[Unevaluated[atom]];
 
