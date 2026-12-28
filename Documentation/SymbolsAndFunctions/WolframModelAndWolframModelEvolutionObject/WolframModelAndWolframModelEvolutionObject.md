@@ -383,6 +383,9 @@ All possible keys in that association are:
 - `"MaxEdges"`: limit the number of edges (set elements) in the final state. Works similarly to `"MaxVertices"`.
 
 Any combination of these can be used, in which case the earliest triggered condition stops the evolution.
+`"MaxVertices"`, `"MaxVertexDegree"` and `"MaxEdges"` are not supported in multiway systems (with
+[`"EventSelectionFunction"`](Options/EventSelectionFunction.md) set to `"MultiwaySpacelike"` or `None`), which have no
+single final state, unless `"MaxDestroyerEvents"` is at most 1.
 
 Note also that `"MaxGenerations"` works differently from the other limiters, as the matching algorithm would not even
 attempt to match edges with generations over the limit. Therefore unlike, i.e., `"MaxVertices"`, which would terminate
