@@ -285,10 +285,8 @@ deterministicQ[symbol_Symbol] := Which[
   (* Kernel variables, such as $ModuleNumber or $Line, change as the kernel runs, and need not have readable values. *)
   Context[symbol] === "System`" && StringStartsQ[SymbolName[Unevaluated[symbol]], "$"], False,
   (* Up values can change expressions with the symbol (e.g., c + 1), and so can numerical values (e.g., c + 1.). Values
-     that cannot be read (e.g., of locked read-protected symbols) can change, and stubs load definitions once
-     evaluated. *)
-  True, !MemberQ[Attributes[symbol], Stub] && Quiet[OwnValues[symbol]] === {} && Quiet[UpValues[symbol]] === {} &&
-    Quiet[NValues[symbol]] === {}];
+     that cannot be read (e.g., of locked read-protected symbols) can change too. *)
+  True, Quiet[OwnValues[symbol]] === {} && Quiet[UpValues[symbol]] === {} && Quiet[NValues[symbol]] === {}];
 
 (* Other atoms, such as numbers, strings or associations. *)
 deterministicQ[_ ? unevaluatedAtomQ] := True;
