@@ -284,6 +284,13 @@
         SameTest -> MatchQ
       ],
 
+      (*** symbols with constant own values are the vertices of their values ***)
+      VerificationTest[
+        Block[{x = 0, y}, y := 1/2;
+          SetReplace[{{1}}, {{{1}} :> {{x, y}}, {{0, 1/2}} :> {{2}}}, 2, Method -> "LowLevel"]],
+        {{2}}
+      ],
+
       (*** symbols that functions return on failure are constants ***)
       VerificationTest[
         SetReplace[{{1}}, {{1}} :> {{$Failed}}, Method -> "LowLevel"],
@@ -422,13 +429,6 @@
         Module[{c}, NumericQ[c] = True; c := RandomReal[];
           With[{result = SetReplace[{{1}}, {{x_}} :> {{x, c + 1}}, Method -> "LowLevel"]}, Head[Unevaluated[result]]]],
         SetReplace,
-        {SetReplace::lowLevelNotImplemented}
-      ],
-
-      (*** symbols with own values among the outputs, as their values can change ***)
-      VerificationTest[
-        Block[{x = 0}, With[{result = SetReplace[{{1}}, {{{1}} :> {{x}}}, Method -> "LowLevel"]}, Hold[result]]],
-        Hold[SetReplace[{{1}}, {{{1}} :> {{x}}}, Method -> "LowLevel"]],
         {SetReplace::lowLevelNotImplemented}
       ],
 

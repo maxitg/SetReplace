@@ -267,10 +267,10 @@ atomPatternQ[Verbatim[Pattern][_Symbol, Verbatim[Blank][]]] := True;
 atomPatternQ[_] := False;
 
 (* Expressions that evaluate to the same value every time, so C++ code can evaluate them once and use the value as a
-   vertex: atoms, such as numbers or strings, built-in constants such as I or Pi, symbols without values, as values can
-   change (e.g., r := RandomInteger[10]), and numeric expressions such as 1/2 or Pi/2. Expressions such as Unique[] or
-   RandomReal[] are not, even if they evaluate to atoms or numbers. Anything else is not either, as freezing a value
-   that should change gives wrong results without a message. *)
+   vertex: atoms, such as numbers or strings, built-in constants such as I or Pi, symbols without values or with
+   constant values (e.g., x = 0), as other values can change (e.g., r := RandomInteger[10]), and numeric expressions
+   such as 1/2 or Pi/2. Expressions such as Unique[] or RandomReal[] are not, even if they evaluate to atoms or numbers.
+   Anything else is not either, as freezing a value that should change gives wrong results without a message. *)
 SetAttributes[{deterministicQ, deterministicNumericQ}, HoldAllComplete];
 
 (* I is locked and read-protected, so its values cannot be read. *)
@@ -286,9 +286,13 @@ deterministicQ[symbol_Symbol] := Which[
   MatchQ[HoldComplete[symbol], HoldComplete[$Failed | $Aborted | $Canceled | $TimedOut]], True,
   (* Kernel variables, such as $ModuleNumber or $Line, change as the kernel runs, and need not have readable values. *)
   Context[symbol] === "System`" && StringStartsQ[SymbolName[Unevaluated[symbol]], "$"], False,
-  (* Up values can change expressions with the symbol (e.g., c + 1), and so can numerical values (e.g., c + 1.). Values
-     that cannot be read (e.g., of locked read-protected symbols) can change too. *)
-  True, Quiet[OwnValues[symbol]] === {} && Quiet[UpValues[symbol]] === {} && Quiet[NValues[symbol]] === {}];
+  (* Up values can change expressions with the symbol (e.g., c + 1), and so can numerical values (e.g., c + 1.). *)
+  Quiet[UpValues[symbol]] =!= {} || Quiet[NValues[symbol]] =!= {}, False,
+  (* No user code runs while C++ code evolves the system, so own values that are constants (e.g., x = 0 or y := 1/2)
+     cannot change. Values of symbols are not followed, so that cycles (e.g., a = b; b = a) end. Values that cannot be
+     read (e.g., of locked read-protected symbols) can change. *)
+  True, Replace[Quiet[OwnValues[symbol]],
+    {{} -> True, {_ :> value : Except[_Symbol]} :> deterministicQ[value], _ -> False}]];
 
 (* Other atoms, such as numbers, strings or associations. *)
 deterministicQ[_ ? unevaluatedAtomQ] := True;
@@ -356,12 +360,12 @@ General::noLowLevel =
 
 General::lowLevelNotImplemented =
   "Low level implementation is only available for local rules and sets of lists (hypergraphs), " <>
-  "and only if rule outputs are pattern names, Module variables or constants such as 1/2, not symbols with values.";
+  "and only if rule outputs are pattern names, Module variables or constants such as 1/2, not values that can change.";
 
 General::symbNotImplemented =
   "Custom event ordering, selection and deduplication are only available for local rules and sets of lists " <>
   "(hypergraphs), and only if rule outputs are pattern names, Module variables or constants such as 1/2, not " <>
-  "symbols with values.";
+  "values that can change.";
 
 setSubstitutionSystem[
       rules_ ? setReplaceRulesQ,
