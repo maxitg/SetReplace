@@ -243,7 +243,7 @@
         {f[1, 2]}
       ],
 
-      (* Associations in a pattern are not atoms: their keys can be patterns, and their conditions see the variables. *)
+      (* Replace matches inside the associations of a pattern: their keys can be patterns, and their tests see them. *)
       VerificationTest[
         SetReplace[#, {<|h_ -> 1|>, h_[_]} :> {h}, Method -> "Symbolic"] & /@ {{<|f -> 1|>, f[2]}, {<|f -> 1|>, g[2]}},
         {{f}, {<|f -> 1|>, g[2]}}

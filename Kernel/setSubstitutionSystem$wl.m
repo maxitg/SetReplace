@@ -286,8 +286,8 @@ renamePatternVariables[rule_] := ModuleScope[
    values, which can give different ones if, e.g., a symbol in a key got a value after the association was made. *)
 
 associationsToExpressions[heldRule_] := FixedPoint[
-  Function[held, With[
-      {position = SelectFirst[Position[held, _ ? heldPatternKeysAssociationQ], scope[held, #] === $$pattern &]},
+  Function[held, With[{position = SelectFirst[
+        Position[held, _ ? heldPatternKeysAssociationQ], Function[candidate, scope[held, candidate] === $$pattern]]},
     If[MissingQ[position], held, ReplacePart[held, position -> Extract[held, position, associationToExpression]]]]],
   heldRule];
 
@@ -315,7 +315,7 @@ patternVariableQ[heldRule_, bindingPositions_][position_] := Replace[scope[heldR
 (* Whether a part that contains the position, at the given depth or deeper, is an atom. *)
 
 insideAtomQ[heldRule_, position_, depth_] :=
-  AnyTrue[Range[depth, Length[position] - 1], Extract[heldRule, Take[position, #], heldAtomQ] &];
+  AnyTrue[Range[depth, Length[position] - 1], Function[length, Extract[heldRule, Take[position, length], heldAtomQ]]];
 
 (* The scope of the part at the position of the canonical rule lhs /; condition :> Module[variables, outputs]:
    $$pattern if it is part of the pattern, the position of the Condition or RuleDelayed if it is in its test or outputs,
