@@ -291,8 +291,9 @@ associationsToExpressions[heldRule_] := FixedPoint[
 
 associationToExpression[association_] := $$association @@ Normal[association];
 
-Attributes[heldAssociationQ] = {HoldAllComplete};
+Attributes[heldAssociationQ] = Attributes[heldAtomQ] = {HoldAllComplete};
 heldAssociationQ[expr_] := AssociationQ[Unevaluated[expr]];
+heldAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 
 expressionsToAssociations[heldRule_] := heldRule /. $$association[rules___] :>
   With[{association = Association @@ expressionsToAssociations[{rules}]}, association /; True];
@@ -300,14 +301,19 @@ expressionsToAssociations[heldRule_] := heldRule /. $$association[rules___] :>
 (* Whether the symbol at the position refers to the pattern variable of the Patterns at bindingPositions: it is their
    name, or it is in a test or an output that sees one of them. A test or an output sees the patterns in the first
    argument of its Condition or RuleDelayed. As in Replace, matched values are not substituted into atoms, such as
-   associations in outputs, whose parts are at positions with Key. *)
+   associations in outputs, including their heads. *)
 
 patternVariableQ[heldRule_, bindingPositions_][position_] := Replace[scope[heldRule, position], {
   $$pattern :> Last[position] === 1 && MemberQ[bindingPositions, Most[position]],
   $$literal -> False,
-  scopePosition_ :> FreeQ[position, _Key] &&
+  scopePosition_ :> !insideAtomQ[heldRule, position, Length[scopePosition] + 1] &&
     MemberQ[Take[#, UpTo[Length[scopePosition] + 1]] & /@ bindingPositions, Append[scopePosition, 1]]
 }];
+
+(* Whether a part that contains the position, at the given depth or deeper, is an atom. *)
+
+insideAtomQ[heldRule_, position_, depth_] :=
+  AnyTrue[Range[depth, Length[position] - 1], Extract[heldRule, Take[position, #], heldAtomQ] &];
 
 (* The scope of the part at the position of the canonical rule lhs /; condition :> Module[variables, outputs]:
    $$pattern if it is part of the pattern, the position of the Condition or RuleDelayed if it is in its test or outputs,

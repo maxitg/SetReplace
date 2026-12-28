@@ -249,10 +249,12 @@
         {2}
       ],
 
-      (* As in Replace, matched values are not substituted into atoms, such as an association that Rule evaluated. *)
+      (* As in Replace, matched values are not substituted into atoms, such as an association that Rule evaluated, but
+         they are into an association that RuleDelayed holds unevaluated. *)
       VerificationTest[
-        SetReplace[{1}, {x_} -> {<|"a" -> x|>}, Method -> "Symbolic"],
-        {<|"a" -> x|>}
+        SetReplace[{f}, #, Method -> "Symbolic"] & /@
+          {{x_} -> {<|"a" -> x|>}, {x_} :> {<|"a" -> x|>}, {Association_} -> {<|"a" -> 1|>}},
+        {{<|"a" -> x|>}, {<|"a" -> f|>}, {<|"a" -> 1|>}}
       ],
 
       (** Patterns that the left-hand side does not bind **)
