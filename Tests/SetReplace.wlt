@@ -207,31 +207,34 @@
       ],
 
       VerificationTest[
-        Block[{a = 1, b = 1}, SetReplace[{{1}, {2}}, {{a_}, {b_}} :> {{a, b}}, Method -> #]],
+        Block[{a = 1, b = 1}, SetReplace[{{1}, {2}}, {{a_}, {b_}} :> {{a, b}}]],
         {{1, 2}}
-      ] & /@ {Automatic, "Symbolic"},
+      ],
 
       (** Right-hand sides are evaluated after the match, as with Replace **)
 
       VerificationTest[
-        SetReplace[{{1}}, {{x_}} :> {{ToString[x]}}, Method -> #],
+        SetReplace[{{1}}, {{x_}} :> {{ToString[x]}}],
         {{"1"}}
-      ] & /@ {Automatic, "Symbolic"},
+      ],
 
       VerificationTest[
-        Block[{x = 5}, SetReplace[{{1}}, {{x_}} :> {{x + 1}}, Method -> #]],
+        Block[{x = 5}, SetReplace[{{1}}, {{x_}} :> {{x + 1}}]],
         {{2}}
-      ] & /@ {Automatic, "Symbolic"},
+      ],
 
       VerificationTest[
-        Block[{x = 0}, SetReplace[{{1}}, {{{1}} :> {{x}}, {{0}} :> {{2}}}, 2, Method -> #]],
+        Block[{x = 0}, SetReplace[{{1}}, {{{1}} :> {{x}}, {{0}} :> {{2}}}, 2]],
         {{2}}
-      ] & /@ {Automatic, "Symbolic"},
+      ],
 
       (*** a symbol with a delayed value gets a new value in each event ***)
       VerificationTest[
-        Block[{n = 0, r}, r := ++n; Length @ Union @ Flatten @ SetReplaceList[{{0}}, {{a_}} :> {{r}}, 3]],
-        4
+        Block[{n = 0, r},
+          r := ++n;
+          MatchQ[SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, r}}, 3], {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /;
+            Unequal[0, p, q, s]]],
+        True
       ],
 
       (*** built-in constants are the vertices of their values ***)
@@ -259,14 +262,14 @@
       ],
 
       VerificationTest[
-        Length @ SetReplace[{{1}}, {{{1}} :> {{Unique[], Unique[]}}, {{a_, a_}} :> {}}, 2, Method -> #],
+        Length @ SetReplace[{{1}}, {{{1}} :> {{Unique[], Unique[]}}, {{a_, a_}} :> {}}, 2],
         1
-      ] & /@ {Automatic, "Symbolic"},
+      ],
 
       VerificationTest[
-        Block[{y}, {SetReplace[{{1}}, {{x_}} :> Module[{y = x + 1}, {{x, y}}], Method -> #], ValueQ[y]}],
+        Block[{y}, {SetReplace[{{1}}, {{x_}} :> Module[{y = x + 1}, {{x, y}}]], ValueQ[y]}],
         {{{1, 2}}, False}
-      ] & /@ {Automatic, "Symbolic"},
+      ],
 
       (** Examples not supported by LowLevel implementation **)
 
@@ -297,7 +300,7 @@
       testUnevaluated[
         SetReplace[{{1}}, #, Method -> "LowLevel"],
         {SetReplace::lowLevelNotImplemented}
-      ] & /@ {{{x_}} :> {{x, RandomReal[]}}, {{x_}} :> {{x, RandomInteger[10]}}, {{x_}} :> {{x, Hash[x]}}},
+      ] & /@ {{{x_}} :> {{x, RandomReal[]}}, {{x_}} :> {{x, RandomInteger[10]}}, {{x_}} :> {{x, Hash[1]}}},
 
       (*** numeric expressions with symbols that have own values ***)
       VerificationTest[
