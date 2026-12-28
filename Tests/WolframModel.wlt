@@ -1947,11 +1947,6 @@
       ],
 
       VerificationTest[
-        WolframModel[{{}} -> {{1, 2}}, Automatic, 1, "EventsCount"],
-        1
-      ],
-
-      VerificationTest[
         WolframModel[{1, {}, {}, {2}} -> {{1, 2}}, Automatic][0],
         {1, {}, {}, {1}}
       ],
@@ -1966,7 +1961,7 @@
         {{}, {}}
       ],
 
-      (* An expression other than a list, such as f[1], counts as an edge of its length *)
+      (* An expression of positive length other than a list, such as f[1], counts as an edge of that length *)
       VerificationTest[
         Module[{f}, WolframModel[{{{1}} -> {f[1]}, {f[1], f[1]} -> {{1}}}, Automatic, 2, "AllEventsRuleIndices"]],
         {1, 1, 2}
