@@ -367,6 +367,12 @@
         {{Cos[1]}}
       ],
 
+      (*** a Module variable named like a pattern makes a new vertex, as with Replace ***)
+      VerificationTest[
+        Block[{z}, MatchQ[SetReplace[{{z}}, {{x_}} :> Module[{x}, {{x}}]], {{Except[z, _Symbol]}}]],
+        True
+      ],
+
       (*** HoldComplete, which wraps output elements during the method choice, can be a pattern name ***)
       VerificationTest[
         SetReplace[{{1}}, {{HoldComplete_}} :> {{1/2}}, Method -> "LowLevel"],
