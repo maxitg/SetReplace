@@ -71,15 +71,15 @@
         {2, f[3]}
       ],
 
-      (** Defaults in OptionsPattern and the heads that Blank requires are kept as written, as in Replace **)
+      (** Defaults in OptionsPattern, heads that Blank requires and priorities of Longest are kept as written **)
       VerificationTest[
         SetReplace[{f[]}, {f[OptionsPattern[{transform -> (h_[_] :> 0)}]]} :> {h}, Method -> "Symbolic"],
         {h}
       ],
 
       VerificationTest[
-        SetReplace[{f[]}, {f[BlankNullSequence[h_]]} :> {h}, Method -> "Symbolic"],
-        {h}
+        SetReplace[{f[]}, {f[BlankNullSequence[h_], Longest[___, n_]]} :> {h, n}, Method -> "Symbolic"],
+        {h, n}
       ],
 
       (** Single expression on the left-hand side **)
