@@ -212,12 +212,47 @@
         {1, f[x]}
       ],
 
+      (* The patterns of a rule inside a PatternTest function belong to that rule. *)
+      VerificationTest[
+        SetReplace[{f[1]}, {u_ ? (Replace[#, {f[y_] :> y > 0, _ -> False}] &)} :> {g[u]}, Method -> "Symbolic"],
+        {g[f[1]]}
+      ],
+
+      (* The test of a Condition sees only the pattern variables of its own pattern. *)
+      VerificationTest[
+        SetReplace[{1, f[x]}, {x_Integer, y_ /; FreeQ[y, x]} :> {g[x, y]}, Method -> "Symbolic"],
+        {1, f[x]}
+      ],
+
+      VerificationTest[
+        SetReplace[{1, a_}, {a_Integer, Verbatim[a_]} :> {f[a]}, Method -> "Symbolic"],
+        {f[1]}
+      ],
+
+      (* The default value of an optional pattern is kept as written. *)
+      VerificationTest[
+        SetReplace[{f[1]}, {f[a_, b_ : (a_ -> a)]} :> {g[a, b]}, Method -> "Symbolic"],
+        {g[1, a_ -> a]}
+      ],
+
       (* Renaming does not evaluate the held parts of the rule. *)
       VerificationTest[
         Block[{a, n = 0},
           a := (n++; 1);
           {SetReplace[{1}, {a_, HoldComplete[Evaluate[a]]} :> {a}, Method -> "Symbolic"], n}],
         {{1}, 0}
+      ],
+
+      (** Patterns that the left-hand side does not bind **)
+
+      VerificationTest[
+        SetReplace[{g[1]}, {u_} :> {h, x, u /. h_[x_] :> x}, Method -> "Symbolic"],
+        {h, x, 1}
+      ],
+
+      VerificationTest[
+        SetReplace[{f[1]}, {u_ /; MatchQ[u, h_[y_]]} :> {h, y}, Method -> "Symbolic"],
+        {h, y}
       ],
 
       (** A pattern name in a head and a literal symbol with the same name **)

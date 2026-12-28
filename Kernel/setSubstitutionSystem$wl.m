@@ -256,53 +256,59 @@ maxCompleteGeneration[output_, rulesNoMetadata_] := ModuleScope[
   ]
 ];
 
-(* This function renames all rule inputs to avoid collisions with outputs from other rules. Only the occurrences that
-   refer to pattern variables are renamed. Other occurrences of the same symbols on the left-hand side (including the
-   ones in PatternTest functions) are literals, so they are kept as is. *)
+(* This function renames the pattern variables of each rule to new symbols. toNormalRules merges all rules into one
+   pattern, so otherwise a pattern variable of one rule would capture the same symbol in other rules (#128). *)
 
-renameRuleInputs[patternRules_] := Catch[Module[{pattern, inputAtoms, newInputAtoms},
-  SetAttributes[pattern, HoldFirst];
-  inputAtoms = Union[
-    Quiet[
-      Cases[
-        # /. Pattern -> pattern,
-        p : pattern[s_, rest___] :> If[MatchQ[Hold[s], Hold[_Symbol]],
-          Hold[s]
-        ,
-          With[{originalP = p /. pattern -> Pattern}, Message[Pattern::patvar, originalP]]; Throw[$Failed]
-        ],
-        All,
-        Heads -> True]
-    ,
-      {RuleDelayed::rhs}
-    ]];
-  newInputAtoms = Table[Unique["inputAtom", {Temporary}], Length[inputAtoms]];
-  renamePatternVariables[#, Thread[inputAtoms -> newInputAtoms]]
-] & /@ patternRules];
+renameRuleInputs[patternRules_] := Catch[renamePatternVariables /@ patternRules];
 
-(* The held rule is kept in a Module variable. If it were injected with With into a Function with named arguments, that
-   Function would rename the rule's pattern variables (a_ would become a$_), and Position would not find them. *)
+(* Only the symbols that Replace would substitute are renamed, so that the rule keeps its meaning: the names of the
+   patterns on the left-hand side, and the same symbols in the tests and outputs that see these patterns. *)
 
-renamePatternVariables[rule_, heldNamesToNewNames_] := Module[{heldRule = HoldComplete[rule]},
-  First @ ReplacePart[
-    heldRule,
-    Catenate[
-      Thread[
-        Select[
-          Position[heldRule, HoldPattern @@ #1, {0, Infinity}, Heads -> True],
-          patternVariablePositionQ[heldRule]] -> #2] & @@@
-        heldNamesToNewNames]]
+renamePatternVariables[rule_] := Module[{heldRule = HoldComplete[rule], patternPositions, bindingPositions},
+  patternPositions = Position[heldRule, _Pattern, Heads -> True];
+  (* An invalid name is reported once here, rather than at every match. *)
+  FirstCase[
+    Extract[heldRule, patternPositions, HoldComplete],
+    HoldComplete[p : Verbatim[Pattern][Except[_Symbol], ___]] :> (Message[Pattern::patvar, p]; Throw[$Failed])];
+  bindingPositions = Select[patternPositions, scope[heldRule, #] === $pattern &];
+  First @ ReplacePart[heldRule, Catenate @ KeyValueMap[
+    Function[{name, nameBindings}, Thread[
+      Select[Position[heldRule, HoldPattern @@ name, Heads -> True], patternVariableQ[heldRule, nameBindings]] ->
+        Unique["inputAtom", {Temporary}]]],
+    GroupBy[bindingPositions, Extract[heldRule, Append[#, 1], HoldComplete] &]]]
 ];
 
-(* A symbol refers to a pattern variable if it is on the right-hand side, if it is the name of a Pattern, or if it is in
-   the test of a Condition. *)
+(* Whether the symbol at the position refers to the pattern variable of the Patterns at bindingPositions: it is their
+   name, or it is in a test or an output that sees one of them. A test or an output sees the patterns in the first
+   argument of its Condition or RuleDelayed. *)
 
-patternVariablePositionQ[heldRule_][position_] := Or[
-  Take[position, UpTo[2]] =!= {1, 1}, (* heldRule[[1, 1]] is the left-hand side *)
-  Last[position] === 1 && MatchQ[Extract[heldRule, Most[position], HoldComplete], HoldComplete[_Pattern]],
-  AnyTrue[
-    Range[Length[position] - 1],
-    position[[# + 1]] === 2 && MatchQ[Extract[heldRule, Take[position, #], HoldComplete], HoldComplete[_Condition]] &]
+patternVariableQ[heldRule_, bindingPositions_][position_] := Replace[scope[heldRule, position], {
+  $pattern :> Last[position] === 1 && MemberQ[bindingPositions, Most[position]],
+  $literal -> False,
+  scopePosition_ :> MemberQ[Take[#, UpTo[Length[scopePosition] + 1]] & /@ bindingPositions, Append[scopePosition, 1]]
+}];
+
+(* The scope of the part at the position of the canonical rule lhs /; condition :> Module[variables, outputs]: $pattern
+   if it is part of the pattern, the position of the Condition or RuleDelayed if it is in its test or outputs, or
+   $literal if it is in a part that Replace keeps as is: a PatternTest function, an Optional default, or the contents of
+   Verbatim. The outermost such part counts, e.g., a Condition in a PatternTest function is a literal. *)
+
+scope[heldRule_, position_] := Which[
+  MatchQ[position, {1, 2, 1 | 2, ___}], {1},
+  MatchQ[position, {1, 1, ___}], leftHandSideScope[heldRule, position, 2],
+  True, $literal (* heads of the canonical rule *)
+];
+
+leftHandSideScope[_, position_, depth_] /; depth == Length[position] := $pattern;
+
+leftHandSideScope[heldRule_, position_, depth_] := Switch[
+    {Extract[heldRule, Append[Take[position, depth], 0], HoldComplete], position[[depth + 1]]},
+  {HoldComplete[Condition], 2},
+    Take[position, depth],
+  {HoldComplete[PatternTest | Optional], 2} | {HoldComplete[Verbatim], _},
+    $literal,
+  _,
+    leftHandSideScope[heldRule, position, depth + 1]
 ];
 
 (* This yields unique elements in the expressions upto level 1. *)
