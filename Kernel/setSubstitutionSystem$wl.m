@@ -271,8 +271,10 @@ renamePatternVariables[rule_] := ModuleScope[
   (* An invalid name on the left-hand side is reported once here, rather than at every match. Patterns elsewhere are
      kept as written, as in Replace. *)
   FirstCase[
-    expressionsToAssociations[Extract[heldRule, bindingPositions, HoldComplete]],
-    HoldComplete[p : Verbatim[Pattern][Except[_Symbol], _]] :> (Message[Pattern::patvar, p]; Throw[$Failed])];
+    Extract[heldRule, bindingPositions, HoldComplete],
+    HoldComplete[p : Verbatim[Pattern][Except[_Symbol], _]] :> (
+      Message[Pattern::patvar, Extract[expressionsToAssociations[HoldComplete[p]], 1, HoldForm]];
+      Throw[$Failed])];
   First @ expressionsToAssociations @ ReplacePart[heldRule, Catenate @ KeyValueMap[
     Function[{name, nameBindings}, Thread[
       Select[Position[heldRule, HoldPattern @@ name, Heads -> True], patternVariableQ[heldRule, nameBindings]] ->
@@ -309,10 +311,10 @@ expressionsToAssociations[heldRule_] := heldRule /. $$association[rules___] :>
    associations in outputs, including their heads. *)
 
 patternVariableQ[heldRule_, bindingPositions_][position_] := Replace[scope[heldRule, position], {
-  $$pattern :> Last[position] === 1 && MemberQ[bindingPositions, Most[position]],
+  $$pattern :> Last[position] === 1 && AnyTrue[bindingPositions, Function[binding, binding === Most[position]]],
   $$literal -> False,
-  scopePosition_ :> !insideAtomQ[heldRule, position, Length[scopePosition] + 1] &&
-    MemberQ[Take[#, UpTo[Length[scopePosition] + 1]] & /@ bindingPositions, Append[scopePosition, 1]]
+  scopePosition_ :> !insideAtomQ[heldRule, position, Length[scopePosition] + 1] && AnyTrue[bindingPositions,
+    Function[binding, Take[binding, UpTo[Length[scopePosition] + 1]] === Append[scopePosition, 1]]]
 }];
 
 (* Whether a part that contains the position, at the given depth or deeper, is an atom. *)
@@ -323,9 +325,10 @@ insideAtomQ[heldRule_, position_, depth_] :=
 (* The scope of the part at the position of the canonical rule lhs /; condition :> Module[variables, outputs]:
    $$pattern if it is part of the pattern, the position of the Condition or RuleDelayed if it is in its test or outputs,
    or $$literal if it is in a part that Replace keeps as is: a PatternTest function, an Optional default, the head that
-   a Blank requires, the priority of Longest or Shortest, or the contents of Verbatim or OptionsPattern. The outermost
-   such part counts, e.g., a PatternTest function in a Condition test is part of the test. The lists of Module variables
-   and outputs are structure, not part of the outputs, so their heads are literals. *)
+   a Blank requires, the second argument of Repeated, RepeatedNull, Longest or Shortest, or the contents of Verbatim or
+   OptionsPattern. The outermost such part counts, e.g., a PatternTest function in a Condition test is part of the
+   test. The lists of Module variables and outputs are structure, not part of the outputs, so their heads are
+   literals. *)
 
 scope[heldRule_, position_] := Which[
   MatchQ[position, {1, 2, 1 | 2, _Integer ? Positive, ___}], {1},
@@ -339,7 +342,7 @@ leftHandSideScope[heldRule_, position_, depth_] := Switch[
     {Extract[heldRule, Append[Take[position, depth], 0], HoldComplete], position[[depth + 1]]},
   {HoldComplete[Condition], Except[0 | 1, _Integer]},
     Take[position, depth],
-  {HoldComplete[PatternTest | Optional | Longest | Shortest], 2} |
+  {HoldComplete[PatternTest | Optional | Repeated | RepeatedNull | Longest | Shortest], 2} |
       {HoldComplete[Verbatim | OptionsPattern | Blank | BlankSequence | BlankNullSequence], _},
     $$literal,
   _,
