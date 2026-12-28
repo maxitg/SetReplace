@@ -333,7 +333,7 @@ setSubstitutionSystem[
     If[$libSetReplaceAvailable,
       Return[
         setSubstitutionSystem$cpp[
-          rules, set, stepSpec, returnOnAbortQ, timeConstraint, eventOrderingFunction, eventSelectionFunction,
+          caller, rules, set, stepSpec, returnOnAbortQ, timeConstraint, eventOrderingFunction, eventSelectionFunction,
           eventDeduplication]]
     ]
   ];
