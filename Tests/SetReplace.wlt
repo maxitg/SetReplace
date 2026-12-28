@@ -237,6 +237,39 @@
         True
       ],
 
+      (*** even if the value cannot be read ***)
+      VerificationTest[
+        Module[{n = 0, r},
+          r := ++n;
+          SetAttributes[r, {ReadProtected, Locked}];
+          SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, r}}, 3]],
+        {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
+        SameTest -> MatchQ
+      ],
+
+      (*** up values can change expressions with a symbol that has no own value ***)
+      VerificationTest[
+        Module[{n = 0, c},
+          NumericQ[c] = True;
+          c /: c + 1 := ++n;
+          SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, c + 1}}, 3]],
+        {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
+        SameTest -> MatchQ
+      ],
+
+      (*** kernel variables change from one event to the next ***)
+      VerificationTest[
+        SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, $ModuleNumber}}, 3],
+        {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
+        SameTest -> MatchQ
+      ],
+
+      (*** Nothing is not a vertex, as lists drop it ***)
+      VerificationTest[
+        SetReplace[{{1}}, {{{1}} :> {{Nothing}}, {{a_}} :> {{2}}}, 2],
+        {{}}
+      ],
+
       (*** built-in constants are the vertices of their values ***)
       VerificationTest[
         SetReplace[{{1}}, {{{1}} :> {{I}}, {{I}} :> {{2}}}, 2, Method -> "LowLevel"],

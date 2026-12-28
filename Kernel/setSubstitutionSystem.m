@@ -267,13 +267,26 @@ atomPatternQ[Verbatim[Pattern][_Symbol, Verbatim[Blank][]]] := True;
 atomPatternQ[_] := False;
 
 (* Expressions that evaluate to the same value every time, so C++ code can evaluate them once and use the value as a
-   vertex: atoms other than symbols with own values, as those can change (e.g., r := RandomInteger[10]), and numeric
+   vertex: atoms other than symbols with values, as those can change (e.g., r := RandomInteger[10]), and numeric
    expressions such as 1/2 or Pi/2. Expressions such as Unique[] or RandomReal[] are not, even if they evaluate to atoms
-   or numbers. *)
+   or numbers. Symbols the check cannot see into are not either, as a frozen value that should change gives wrong
+   results without a message. *)
 SetAttributes[{deterministicQ, deterministicNumericQ}, HoldAllComplete];
 
-(* OwnValues fails for I, which is locked and read-protected. *)
-deterministicQ[symbol_Symbol] := !MatchQ[Quiet[OwnValues[symbol], General::readp], {__}];
+(* I is locked and read-protected, so its values cannot be read. *)
+deterministicQ[I] = True;
+
+(* Not a vertex, as lists drop it. *)
+deterministicQ[Nothing] = False;
+
+deterministicQ[symbol_Symbol] := Which[
+  (* Built-in constants, such as Pi or Degree. *)
+  Context[symbol] === "System`" && MemberQ[Attributes[symbol], Constant], True,
+  (* Kernel variables, such as $ModuleNumber or $Line, change as the kernel runs, and need not have readable values. *)
+  Context[symbol] === "System`" && StringStartsQ[SymbolName[Unevaluated[symbol]], "$"], False,
+  (* Up values can change expressions with the symbol (e.g., c + 1). Values that cannot be read (e.g., of locked
+     read-protected symbols) can change, and stubs load definitions once evaluated. *)
+  True, !MemberQ[Attributes[symbol], Stub] && Quiet[OwnValues[symbol]] === {} && Quiet[UpValues[symbol]] === {}];
 
 deterministicQ[_ ? unevaluatedAtomQ] := True;
 
