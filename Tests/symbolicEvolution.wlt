@@ -212,6 +212,14 @@
         {1, f[x]}
       ],
 
+      (* Renaming does not evaluate the held parts of the rule. *)
+      VerificationTest[
+        Block[{a, n = 0},
+          a := (n++; 1);
+          {SetReplace[{1}, {a_, HoldComplete[Evaluate[a]]} :> {a}, Method -> "Symbolic"], n}],
+        {{1}, 0}
+      ],
+
       (** A pattern name in a head and a literal symbol with the same name **)
 
       VerificationTest[

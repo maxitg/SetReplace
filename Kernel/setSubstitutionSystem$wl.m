@@ -283,7 +283,7 @@ renameRuleInputs[patternRules_] := Catch[Module[{pattern, inputAtoms, newInputAt
 (* The held rule is kept in a Module variable. If it were injected with With into a Function with named arguments, that
    Function would rename the rule's pattern variables (a_ would become a$_), and Position would not find them. *)
 
-renamePatternVariables[rule_, heldNamesToNewNames_] := Module[{heldRule = Hold[rule]},
+renamePatternVariables[rule_, heldNamesToNewNames_] := Module[{heldRule = HoldComplete[rule]},
   First @ ReplacePart[
     heldRule,
     Catenate[
@@ -299,10 +299,10 @@ renamePatternVariables[rule_, heldNamesToNewNames_] := Module[{heldRule = Hold[r
 
 patternVariablePositionQ[heldRule_][position_] := Or[
   Take[position, UpTo[2]] =!= {1, 1}, (* heldRule[[1, 1]] is the left-hand side *)
-  Last[position] === 1 && MatchQ[Extract[heldRule, Most[position], Hold], Hold[_Pattern]],
+  Last[position] === 1 && MatchQ[Extract[heldRule, Most[position], HoldComplete], HoldComplete[_Pattern]],
   AnyTrue[
     Range[Length[position] - 1],
-    position[[# + 1]] === 2 && MatchQ[Extract[heldRule, Take[position, #], Hold], Hold[_Condition]] &]
+    position[[# + 1]] === 2 && MatchQ[Extract[heldRule, Take[position, #], HoldComplete], HoldComplete[_Condition]] &]
 ];
 
 (* This yields unique elements in the expressions upto level 1. *)
