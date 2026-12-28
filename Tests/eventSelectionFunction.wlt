@@ -200,7 +200,16 @@
                      "AllEventsList",
                      "EventSelectionFunction" -> #],
         {{1, {1, 2} -> {4}}, {1, {1, 3} -> {5}}}
-      ] & /@ {None, "MultiwaySpacelike"}
+      ] & /@ {None, "MultiwaySpacelike"},
+
+      (* the default of the option counts for automatic steps too *)
+      VerificationTest[
+        Internal`InheritedBlock[{WolframModel},
+          SetOptions[WolframModel, "EventSelectionFunction" -> "MultiwaySpacelike"];
+          WolframModel[{{1, 2}, {2, 3}} -> {{1, 3}}, {{1, 2}, {2, 3}, {2, 4}}, Automatic, "EventsCount"]
+        ],
+        2
+      ]
     }
   |>
 |>
