@@ -64,6 +64,12 @@
         {Pattern::patvar}
       ],
 
+      (** Patterns in outputs are kept as written, even invalid ones, as in Replace **)
+      VerificationTest[
+        SetReplace[{2}, {u_} :> {Pattern[1, _][u], g[u, Pattern[1, _]]}, Method -> "Symbolic"],
+        {Pattern[1, _][2], g[2, Pattern[1, _]]}
+      ],
+
       (** Single expression on the left-hand side **)
       VerificationTest[
         WolframModel[

@@ -266,11 +266,12 @@ renameRuleInputs[patternRules_] := Catch[renamePatternVariables /@ patternRules]
 
 renamePatternVariables[rule_] := Module[{heldRule = HoldComplete[rule], patternPositions, bindingPositions},
   patternPositions = Position[heldRule, _Pattern, Heads -> True];
-  (* An invalid name is reported once here, rather than at every match. *)
-  FirstCase[
-    Extract[heldRule, patternPositions, HoldComplete],
-    HoldComplete[p : Verbatim[Pattern][Except[_Symbol], ___]] :> (Message[Pattern::patvar, p]; Throw[$Failed])];
   bindingPositions = Select[patternPositions, scope[heldRule, #] === $pattern &];
+  (* An invalid name on the left-hand side is reported once here, rather than at every match. Patterns elsewhere are
+     kept as written, as in Replace. *)
+  FirstCase[
+    Extract[heldRule, bindingPositions, HoldComplete],
+    HoldComplete[p : Verbatim[Pattern][Except[_Symbol], ___]] :> (Message[Pattern::patvar, p]; Throw[$Failed])];
   First @ ReplacePart[heldRule, Catenate @ KeyValueMap[
     Function[{name, nameBindings}, Thread[
       Select[Position[heldRule, HoldPattern @@ name, Heads -> True], patternVariableQ[heldRule, nameBindings]] ->
