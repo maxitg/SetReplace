@@ -267,10 +267,10 @@ atomPatternQ[Verbatim[Pattern][_Symbol, Verbatim[Blank][]]] := True;
 atomPatternQ[_] := False;
 
 (* Expressions that evaluate to the same value every time, so C++ code can evaluate them once and use the value as a
-   vertex: atoms other than symbols with values, as those can change (e.g., r := RandomInteger[10]), and numeric
-   expressions such as 1/2 or Pi/2. Expressions such as Unique[] or RandomReal[] are not, even if they evaluate to atoms
-   or numbers. Symbols the check cannot see into are not either, as a frozen value that should change gives wrong
-   results without a message. *)
+   vertex: numbers, strings, built-in constants such as I or Pi, symbols without values, as values can change (e.g.,
+   r := RandomInteger[10]), and numeric expressions such as 1/2 or Pi/2. Expressions such as Unique[] or RandomReal[]
+   are not, even if they evaluate to atoms or numbers. Anything else is not either, as freezing a value that should
+   change gives wrong results without a message. *)
 SetAttributes[{deterministicQ, deterministicNumericQ}, HoldAllComplete];
 
 (* I is locked and read-protected, so its values cannot be read. *)
@@ -288,7 +288,9 @@ deterministicQ[symbol_Symbol] := Which[
      read-protected symbols) can change, and stubs load definitions once evaluated. *)
   True, !MemberQ[Attributes[symbol], Stub] && Quiet[OwnValues[symbol]] === {} && Quiet[UpValues[symbol]] === {}];
 
-deterministicQ[_ ? unevaluatedAtomQ] := True;
+(* Numbers and strings, but not other atoms, such as associations, which can contain expressions that are not
+   constants (e.g., pattern names). *)
+deterministicQ[(_Integer | _Real | _Rational | _Complex | _String) ? unevaluatedAtomQ] := True;
 
 (* Built-in numeric functions, such as Times or Sin, of numbers and numeric constants. Other functions can have the
    NumericFunction attribute and still give a new value each time. *)

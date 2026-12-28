@@ -373,6 +373,12 @@
         {SetReplace::lowLevelNotImplemented}
       ],
 
+      (*** atoms other than numbers, strings and symbols ***)
+      testUnevaluated[
+        SetReplace[{{1}}, {{x_}} -> {{<|"a" -> x|>}}, Method -> "LowLevel"],
+        {SetReplace::lowLevelNotImplemented}
+      ],
+
       (*** right-hand side elements that are neither atoms nor numeric before evaluation ***)
       testUnevaluated[
         SetReplace[{{1}}, {{x_}} :> {{ToString[x]}}, Method -> "LowLevel"],
