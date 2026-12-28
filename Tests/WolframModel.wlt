@@ -1947,11 +1947,6 @@
       ],
 
       VerificationTest[
-        WolframModel[{{}} -> {{1, 2}}, Automatic][0],
-        {{}}
-      ],
-
-      VerificationTest[
         WolframModel[{{}} -> {{1, 2}}, Automatic, 1, "EventsCount"],
         1
       ],
@@ -1962,8 +1957,19 @@
       ],
 
       VerificationTest[
-        WolframModel[{{{1, 2}} -> {{}}, {{}} -> {{1, 2}}}, Automatic][0],
-        {{}, {1, 1}}
+        Sort @ WolframModel[{{{1, 2}} -> {{}}, {{}} -> {{1, 2}}}, Automatic, 1, "AllEventsRuleIndices"],
+        {1, 2}
+      ],
+
+      VerificationTest[
+        WolframModel[{{{}, {}} -> {{1}}, {{}} -> {{2}}}, Automatic][0],
+        {{}, {}}
+      ],
+
+      (* An expression other than a list, such as f[1], counts as an edge of its length *)
+      VerificationTest[
+        Module[{f}, WolframModel[{{{1}} -> {f[1]}, {f[1], f[1]} -> {{1}}}, Automatic, 2, "AllEventsRuleIndices"]],
+        {1, 1, 2}
       ]
     }
   |>,
