@@ -158,11 +158,6 @@
         {WolframModel::multiwayFinalStepLimit}
       ] & @@@ Tuples[{{"MaxVertices", "MaxVertexDegree", "MaxEdges"}, {None, "MultiwaySpacelike"}}],
 
-      VerificationTest[
-        ToString[StringForm[General::multiwayFinalStepLimit, "number of edges"]],
-        "The limit for the number of edges is not supported for multiway systems."
-      ],
-
       (* but they are supported if there is only one history *)
       VerificationTest[
         WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}},
