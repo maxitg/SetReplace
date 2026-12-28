@@ -199,9 +199,11 @@
       ],
 
       (*** global values of pattern names are ignored ***)
+      (* Held, as a call left unevaluated would run again, without the value of a, once Block returns. *)
       VerificationTest[
-        Block[{a = {1, 2}}, SetReplace[{{1, 2}}, {{a_, b_}} :> {{b, a}}, Method -> "LowLevel"]],
-        {{2, 1}}
+        Block[{a = {1, 2}},
+          With[{result = SetReplace[{{1, 2}}, {{a_, b_}} :> {{b, a}}, Method -> "LowLevel"]}, Hold[result]]],
+        Hold[{{2, 1}}]
       ],
 
       VerificationTest[
