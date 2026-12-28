@@ -347,6 +347,23 @@
         0
       ] & /@ {{{1}} :> {{Evaluate[n++; {2}]}}, {{1}} :> {{Evaluate[n++] + 1}}},
 
+      VerificationTest[
+        Block[{n = 0, y}, y := (n++; 1); {SetReplace[{{1}}, {{Unevaluated[y]}} :> {{2}}], n}],
+        {{{1}}, 0}
+      ],
+
+      (*** vertices are held completely, so up values of Hold don't change them ***)
+      VerificationTest[
+        Module[{g}, g /: Hold[g] := 0; SetReplace[{{g}}, {{x_}} :> {{x, x}}, Method -> "LowLevel"] === {{g, g}}],
+        True
+      ],
+
+      (*** atoms are constants, as replacements don't enter them, as with Replace ***)
+      VerificationTest[
+        SetReplace[{{1}}, {{x_}} -> {{<|"a" -> x|>}}],
+        Replace[{{1}}, {{x_}} -> {{<|"a" -> x|>}}]
+      ],
+
       (** Examples not supported by LowLevel implementation **)
 
       (*** not a hypergraph ***)
@@ -370,12 +387,6 @@
       (*** Module variables that are not symbols ***)
       testUnevaluated[
         SetReplace[{{1}}, {{x_}} :> Module[{1}, {{x, 1}}], Method -> "LowLevel"],
-        {SetReplace::lowLevelNotImplemented}
-      ],
-
-      (*** atoms other than numbers, strings and symbols ***)
-      testUnevaluated[
-        SetReplace[{{1}}, {{x_}} -> {{<|"a" -> x|>}}, Method -> "LowLevel"],
         {SetReplace::lowLevelNotImplemented}
       ],
 
