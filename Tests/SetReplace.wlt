@@ -436,16 +436,14 @@
 
       (*** symbols with conditional own values ***)
       VerificationTest[
-        Module[{n = 0, c}, c /; EvenQ[++n] := 0;
-          With[{result = SetReplace[{{1}}, {{x_}} :> {{x, c}}, Method -> "LowLevel"]}, Head[Unevaluated[result]]]],
+        Module[{n = 0, c}, c /; EvenQ[++n] := 0; Head[SetReplace[{{1}}, {{x_}} :> {{x, c}}, Method -> "LowLevel"]]],
         SetReplace,
         {SetReplace::lowLevelNotImplemented}
       ],
 
       (*** symbols with values defined in terms of themselves ***)
       VerificationTest[
-        Module[{y}, NumericQ[y] = True; y := 1 + y;
-          With[{result = SetReplace[{{1}}, {{x_}} :> {{x, y}}, Method -> "LowLevel"]}, Head[Unevaluated[result]]]],
+        Module[{y}, y := 1 + y; Head[SetReplace[{{1}}, {{x_}} :> {{x, y}}, Method -> "LowLevel"]]],
         SetReplace,
         {SetReplace::lowLevelNotImplemented}
       ],
@@ -453,7 +451,7 @@
       (*** numeric expressions with symbols whose values can change ***)
       VerificationTest[
         Module[{c}, NumericQ[c] = True; c := RandomReal[];
-          With[{result = SetReplace[{{1}}, {{x_}} :> {{x, c + 1}}, Method -> "LowLevel"]}, Head[Unevaluated[result]]]],
+          Head[SetReplace[{{1}}, {{x_}} :> {{x, c + 1}}, Method -> "LowLevel"]]],
         SetReplace,
         {SetReplace::lowLevelNotImplemented}
       ],
