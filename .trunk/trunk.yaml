@@ -2,6 +2,10 @@
 # To learn more about the format of this file, see https://docs.trunk.io/reference/trunk-yaml
 version: 0.1
 cli:
+  # To update, run `./trunk upgrade`, which updates the CLI, plugins, Node, and linters, and asks to enable new linters.
+  # Outside of a terminal, add `-y`, as it skips new linters otherwise. If a new linter isn't useful, add it to
+  # lint.disabled. Then set known_good_version of cpplint to its new version, and update the launcher with
+  # `curl -fL https://trunk.io/releases/trunk -o trunk`.
   version: 1.29.0
 # Trunk provides extensibility via plugins. (https://docs.trunk.io/plugins)
 plugins:
@@ -10,6 +14,7 @@ plugins:
       ref: v1.11.0
       uri: https://github.com/trunk-io/plugins
 # Extend the plugin's Python downloads until its catalog includes 3.15.3.
+# To update, see requires-python in pyproject.toml. The dates in the URL are the python-build-standalone release.
 downloads:
   - name: python
     downloads:
@@ -56,10 +61,12 @@ runtimes:
           value: 1
   enabled:
     - node@22.16.0
+    # To update, see requires-python in pyproject.toml.
     - python@3.15.3
 tools:
   definitions:
     - name: mypy
+      # To update, see pyproject.toml.
       extra_packages: [pytest==9.2.0]
     - name: cpplint
       runtime: python
@@ -140,6 +147,8 @@ lint:
         run: cpplint --version
   enabled:
     - checkov@3.4.11
+    # To update, use the latest version listed in
+    # https://github.com/trunk-io/plugins/blob/main/linters/clang-format/plugin.yaml. Trunk doesn't host other versions.
     - clang-format@20.1.0
     - cpplint@2.0.0
     - git-diff-check
@@ -154,6 +163,10 @@ lint:
     - trufflehog@3.100.1
     - whitespace-format
     - yamllint@1.38.0
+  disabled:
+    # Ruff already formats code like Black and sorts imports like isort.
+    - black
+    - isort
   ignore:
     # Excluded from linting, as they were in lint.sh
     - linters: [ALL]

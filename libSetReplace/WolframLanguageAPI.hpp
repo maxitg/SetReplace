@@ -3,6 +3,8 @@
 #ifndef LIBSETREPLACE_WOLFRAMLANGUAGEAPI_HPP_
 #define LIBSETREPLACE_WOLFRAMLANGUAGEAPI_HPP_
 
+// To update, copy the headers in WolframHeaders from SystemFiles/IncludeFiles/C in $InstallationDirectory of the
+// Wolfram Language version in PacletInfo.m. Newer headers can declare functions that this version doesn't have.
 #include "WolframHeaders/WolframLibrary.h"
 
 EXTERN_C DLLEXPORT mint WolframLibrary_getVersion();

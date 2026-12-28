@@ -1,11 +1,19 @@
 version: 2.1
 
 orbs:
+  # To update, set to the latest version from https://circleci.com/developer/orbs/orb/circleci/windows. It selects the
+  # Visual Studio version that builds the paclet's library, so check that the version of Visual C++ Redistributable in
+  # README.md is still correct.
   win: circleci/windows@2.2.0
 
 jobs:
+  # To update, set the Docker images in this file to their latest tags from https://hub.docker.com, with digests from
+  #   curl -s https://hub.docker.com/v2/repositories/REPOSITORY/tags/TAG | jq -r .digest
+  # REPOSITORY is, e.g., cimg/base, or library/alpine for official images. The packages installed by the jobs are not
+  # pinned, as they come from the distribution of the image.
   wolfram-language-paclet-test:
     docker:
+      # To update, also follow the comment about new Wolfram Language versions in Kernel/PatternLengthBounds.m.
       - image: wolframresearch/wolframengine:15.0.0@sha256:3ac08d6aaa33e6dccdda38d14cf8a7e5c22cc84d037a1a7562900914a487ef65
         user: root
     parallelism: 4
@@ -162,7 +170,10 @@ jobs:
 
   linux-build:
     docker:
-      # Builds with a current toolchain (GCC 13). The library needs glibc 2.34+ (Ubuntu 22.04+, Debian 12+, RHEL 9+).
+      # To update, only change the digest, as a newer Ubuntu can raise the glibc version that the paclet requires. It is
+      # currently 2.34 (Ubuntu 22.04+, Debian 12+, RHEL 9+), as printed for the library from this job by
+      #   objdump -T libSetReplace-*.so | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1
+      # If it changes, also change README.md and .github/CONTRIBUTING.md.
       - image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
         auth:
           username: maxitg
@@ -193,6 +204,8 @@ jobs:
 
   macos-build:
     macos:
+      # To update, set to the latest version from
+      # https://circleci.com/docs/guides/execute/using-macos/#supported-xcode-versions. CircleCI removes old versions.
       xcode: "27.2"
 
     steps:
@@ -201,6 +214,8 @@ jobs:
       - run:
           name: Install CMake
           command: |
+            # To update, set to the latest version from https://github.com/Kitware/CMake/releases. Do the same in
+            # windows-build.
             cmakeURL="https://github.com/Kitware/CMake/releases/download/v3.31.5/cmake-3.31.5-macos-universal.tar.gz"
             curl -L --output cmake.tar.gz $cmakeURL
             tar xf cmake.tar.gz
@@ -237,6 +252,7 @@ jobs:
       - run:
           name: Install CMake
           command: |
+            # To update, see macos-build.
             cmakeURL="https://github.com/Kitware/CMake/releases/download/v3.31.5/cmake-3.31.5-windows-x86_64.zip"
             curl -L --output cmake.zip $cmakeURL
             unzip -q cmake.zip

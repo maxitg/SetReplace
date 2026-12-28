@@ -6,6 +6,9 @@ set -euo pipefail
 setReplaceRoot=$(cd "$(dirname "$0")/.." && pwd)
 cd "${setReplaceRoot}"
 
+# To update, set uvVersion, and required-version in pyproject.toml, to the latest version from
+# https://github.com/astral-sh/uv/releases. Set uvSha256 to the hash from the .sha256 file of uvArchive in that release.
+# Then run `uv lock`.
 uvVersion=0.14.0
 uvSha256=faea6f7a44be208b108a0356a889cad02491e558920276c8622cf8c9d2caca08
 uvArchive=uv-x86_64-unknown-linux-musl.tar.gz

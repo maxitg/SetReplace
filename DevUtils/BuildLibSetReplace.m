@@ -176,8 +176,8 @@ $compileOptions = Switch[$OperatingSystem,
   "Windows",
     {"/std:c++17 /O3", "/EHsc"},
   "MacOSX",
-    (* Comes after CCompilerDriver's own version flag, so it takes precedence. Keep in sync with CMakeLists.txt,
-       SetReplace.xcodeproj and README.md. 13.5 is the minimum macOS for Wolfram Language 15. *)
+    (* To update, see CMakeLists.txt. The macOS version comes after CCompilerDriver's own version flag, so it takes
+       precedence. *)
     Join[{"-std=c++17 -O3"}, $warningsFlags, {"-mmacosx-version-min=13.5"}],
   "Unix",
     Join[{"-std=c++17 -O3"}, $warningsFlags]
