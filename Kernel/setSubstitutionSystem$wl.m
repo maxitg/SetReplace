@@ -280,21 +280,23 @@ renamePatternVariables[rule_] := ModuleScope[
     GroupBy[bindingPositions, Extract[heldRule, Append[#, 1], HoldComplete] &]]]
 ];
 
-(* Position enters the values of associations, and ReplacePart changes them in place, but neither works with keys. So
-   while the pattern variables are renamed, the associations of the pattern with patterns in keys are $$association
-   expressions, one at a time. Only these are built again, because building an association evaluates its keys and
-   values, which can give different ones if, e.g., a symbol in a key got a value after the association was made. *)
+(* Position enters the values of associations, and ReplacePart changes them in place, but neither works with keys, and
+   ReplacePart reads keys in positions as patterns. So while the pattern variables are renamed, the associations of the
+   pattern with keys other than strings, symbols and numbers are $$association expressions, one at a time. Only these
+   are built again, because building an association evaluates its keys and values, which can give different ones if,
+   e.g., a symbol in a key got a value after the association was made. *)
 
 associationsToExpressions[heldRule_] := FixedPoint[
   Function[held, With[{position = SelectFirst[
-        Position[held, _ ? heldPatternKeysAssociationQ], Function[candidate, scope[held, candidate] === $$pattern]]},
+        Position[held, _ ? heldCompoundKeysAssociationQ], Function[candidate, scope[held, candidate] === $$pattern]]},
     If[MissingQ[position], held, ReplacePart[held, position -> Extract[held, position, associationToExpression]]]]],
   heldRule];
 
 associationToExpression[association_] := $$association @@ Normal[association];
 
-Attributes[heldPatternKeysAssociationQ] = Attributes[heldAtomQ] = {HoldAllComplete};
-heldPatternKeysAssociationQ[expr_] := AssociationQ[Unevaluated[expr]] && !FreeQ[Keys[expr, HoldComplete], _Pattern];
+Attributes[heldCompoundKeysAssociationQ] = Attributes[heldAtomQ] = {HoldAllComplete};
+heldCompoundKeysAssociationQ[expr_] := AssociationQ[Unevaluated[expr]] &&
+  !MatchQ[Keys[expr, HoldComplete], {HoldComplete[_String | _Symbol | _Integer | _Real | _Rational | _Complex]...}];
 heldAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 
 expressionsToAssociations[heldRule_] := heldRule /. $$association[rules___] :>

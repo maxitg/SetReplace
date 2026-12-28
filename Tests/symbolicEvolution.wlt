@@ -256,6 +256,11 @@
       ],
 
       VerificationTest[
+        SetReplace[{<|1 -> 5|>}, {<|_Integer -> x_|>} :> {x}, Method -> "Symbolic"],
+        {5}
+      ],
+
+      VerificationTest[
         SetReplace[{<|"a" -> <|"b" -> 2|>|>}, {<|"a" -> <|"b" -> z_ /; z > 1|>|>} :> {z}, Method -> "Symbolic"],
         {2}
       ],
