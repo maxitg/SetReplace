@@ -238,6 +238,12 @@
         {f[1, 2]}
       ],
 
+      (* As in Replace, matched values are not substituted into atoms, such as an association that Rule evaluated. *)
+      VerificationTest[
+        SetReplace[{1}, {x_} -> {<|"a" -> x|>}, Method -> "Symbolic"],
+        {<|"a" -> x|>}
+      ],
+
       (** Patterns that the left-hand side does not bind **)
 
       VerificationTest[

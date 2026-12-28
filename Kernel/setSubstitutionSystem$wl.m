@@ -282,12 +282,14 @@ renamePatternVariables[rule_] := ModuleScope[
 
 (* Whether the symbol at the position refers to the pattern variable of the Patterns at bindingPositions: it is their
    name, or it is in a test or an output that sees one of them. A test or an output sees the patterns in the first
-   argument of its Condition or RuleDelayed. *)
+   argument of its Condition or RuleDelayed. As in Replace, matched values are not substituted into atoms, such as
+   evaluated associations, whose parts are at positions with Key. *)
 
 patternVariableQ[heldRule_, bindingPositions_][position_] := Replace[scope[heldRule, position], {
   $$pattern :> Last[position] === 1 && MemberQ[bindingPositions, Most[position]],
   $$literal -> False,
-  scopePosition_ :> MemberQ[Take[#, UpTo[Length[scopePosition] + 1]] & /@ bindingPositions, Append[scopePosition, 1]]
+  scopePosition_ :> FreeQ[position, _Key] &&
+    MemberQ[Take[#, UpTo[Length[scopePosition] + 1]] & /@ bindingPositions, Append[scopePosition, 1]]
 }];
 
 (* The scope of the part at the position of the canonical rule lhs /; condition :> Module[variables, outputs]:
