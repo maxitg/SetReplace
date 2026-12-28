@@ -293,11 +293,12 @@ deterministicQ[symbol_Symbol] := Which[
   Quiet[UpValues[symbol]] =!= {} || Quiet[NValues[symbol]] =!= {}, False,
   (* No user code runs while C++ code evolves the system, so own values that are constants (e.g., x = 0 or y := 1/2)
      cannot change. Inside its own value, a symbol is not constant, so that the check of cycles (e.g., y := 1 + y)
-     ends. Values that cannot be read (e.g., of locked read-protected symbols) can change. *)
+     ends. Values that cannot be read (e.g., of locked read-protected symbols) can change, and so can conditional ones
+     (e.g., c /; EvenQ[++n] := 0). *)
   True, !MemberQ[$symbolsWithCheckedValues, HoldComplete[symbol]] && Replace[Quiet[OwnValues[symbol]], {
     {} -> True,
-    {_ :> value_} :> Block[{$symbolsWithCheckedValues = Append[$symbolsWithCheckedValues, HoldComplete[symbol]]},
-      deterministicQ[value]],
+    {Verbatim[HoldPattern][_Symbol] :> value_} :> Block[
+      {$symbolsWithCheckedValues = Append[$symbolsWithCheckedValues, HoldComplete[symbol]]}, deterministicQ[value]],
     _ -> False}]];
 
 (* Other atoms, such as numbers, strings or associations. *)
