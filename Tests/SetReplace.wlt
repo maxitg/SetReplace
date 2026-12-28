@@ -240,6 +240,17 @@
         {{2}}
       ],
 
+      (*** numeric expressions are constants, the vertices of their values ***)
+      VerificationTest[
+        SetReplace[{{1, Pi/2}}, {{{1, a_}} :> {{a, Pi/2, 2^10}}, {{a_, a_, 1024}} :> {{2}}}, 2, Method -> "LowLevel"],
+        {{2}}
+      ],
+
+      VerificationTest[
+        SetReplace[{{1}}, {{{1}} :> {{1 + I}}, {{1 + I}} :> {{2}}}, 2, Method -> "LowLevel"],
+        {{2}}
+      ],
+
       (*** pattern names and Module variables with global values are not constants ***)
       VerificationTest[
         Block[{x = 0, y = 0},
@@ -277,9 +288,22 @@
         {SetReplace::lowLevelNotImplemented}
       ],
 
-      (*** right-hand side elements that are not atoms before evaluation ***)
+      (*** right-hand side elements that are neither atoms nor numeric before evaluation ***)
       testUnevaluated[
         SetReplace[{{1}}, {{x_}} :> {{ToString[x]}}, Method -> "LowLevel"],
+        {SetReplace::lowLevelNotImplemented}
+      ],
+
+      testUnevaluated[
+        SetReplace[{{1}}, #, Method -> "LowLevel"],
+        {SetReplace::lowLevelNotImplemented}
+      ] & /@ {{{x_}} :> {{x, RandomReal[]}}, {{x_}} :> {{x, RandomInteger[10]}}, {{x_}} :> {{x, Hash[x]}}},
+
+      (*** numeric expressions with symbols that have own values ***)
+      VerificationTest[
+        Module[{c}, NumericQ[c] = True; c := RandomReal[];
+          With[{result = SetReplace[{{1}}, {{x_}} :> {{x, c + 1}}, Method -> "LowLevel"]}, Head[Unevaluated[result]]]],
+        SetReplace,
         {SetReplace::lowLevelNotImplemented}
       ],
 

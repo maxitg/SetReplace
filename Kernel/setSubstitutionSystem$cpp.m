@@ -86,8 +86,8 @@ ruleAtoms[left_ :> right_] := ModuleScope[
   rightAtoms = Complement[
     Union @ Catenate @ Map[Hold, Hold[right], {4}][[1, 2]],
     Join[patternSymbols, createdAtoms]];
-  (* Constants on the right-hand side (e.g., I) are evaluated once, so that they refer to the same vertices as the
-     evaluated atoms in the set and on the left-hand side. *)
+  (* Constants on the right-hand side (e.g., I or 1/2) are evaluated once, so that they refer to the same vertices as
+     the evaluated atoms in the set and on the left-hand side. *)
   rightAtomValues = AssociationMap[heldEvaluate, rightAtoms];
   (* {global, local, values of right-hand side constants} *)
   {Union @ Join[Hold /@ leftAtoms, Values[rightAtomValues]],

@@ -266,14 +266,28 @@ SetAttributes[unevaluatedAtomQ, HoldAllComplete];
 unevaluatedAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 
 (* Expressions that evaluate to the same value every time, so C++ code can evaluate them once and use the value as a
-   vertex: atoms other than symbols with own values, as those can change (e.g., r := RandomInteger[10]). Expressions
-   such as Unique[] are not, even if they evaluate to atoms. *)
-SetAttributes[deterministicQ, HoldAllComplete];
+   vertex: atoms other than symbols with own values, as those can change (e.g., r := RandomInteger[10]), and numeric
+   expressions such as 1/2 or Pi/2. Expressions such as Unique[] or RandomReal[] are not, even if they evaluate to atoms
+   or numbers. *)
+SetAttributes[{deterministicQ, deterministicNumericQ}, HoldAllComplete];
 
 (* OwnValues fails for I, which is locked and read-protected. *)
 deterministicQ[symbol_Symbol] := !MatchQ[Quiet[OwnValues[symbol], General::readp], {__}];
 
-deterministicQ[expr_] := unevaluatedAtomQ[expr];
+deterministicQ[_ ? unevaluatedAtomQ] := True;
+
+(* Numeric functions, such as Times or Sin, of numbers and numeric constants *)
+deterministicQ[function_Symbol[args___]] :=
+  MemberQ[Attributes[function], NumericFunction] && MatchQ[Hold[args], Hold[___ ? deterministicNumericQ]];
+
+deterministicQ[_] := False;
+
+(* NumericQ can't tell before evaluation, as it gives False for Unevaluated[1/2] and Unevaluated[I]. *)
+deterministicNumericQ[I] = True;
+
+deterministicNumericQ[atom_ ? unevaluatedAtomQ] := NumericQ[Unevaluated[atom]] && deterministicQ[atom];
+
+deterministicNumericQ[expr_] := deterministicQ[expr];
 
 inertConditionSimpleRuleQ[
     (* empty expressions/subsets are not supported in the input, conditions are not supported *)
