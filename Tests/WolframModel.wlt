@@ -413,19 +413,19 @@
               <|"MaxEvents" -> 5, "MaxDestroyerEvents" -> 0|>,
               "EventSelectionFunction" -> "MultiwaySpacelike"]["GenerationsCount"],
             {0, 0}
-          ],
-
-          (* As with Infinity: limits of 3 or fewer give fewer events *)
-          VerificationTest[
-            WolframModel[
-              {{1, 2}, {2, 3}} -> {{1, 3}},
-              {{1, 2}, {2, 3}, {3, 4}, {4, 5}},
-              <|"MaxDestroyerEvents" -> 2^63|>,
-              {"AllEventsCount", "TerminationReason"},
-              "EventSelectionFunction" -> "MultiwaySpacelike"],
-            {12, "FixedPoint"}
           ]
         }
+      ],
+
+      (* As with Infinity: limits of 3 or fewer give fewer events *)
+      VerificationTest[
+        WolframModel[
+          {{1, 2}, {2, 3}} -> {{1, 3}},
+          {{1, 2}, {2, 3}, {3, 4}, {4, 5}},
+          <|"MaxDestroyerEvents" -> 2^63|>,
+          {"AllEventsCount", "TerminationReason"},
+          "EventSelectionFunction" -> "MultiwaySpacelike"],
+        {12, "FixedPoint"}
       ],
 
       VerificationTest[
