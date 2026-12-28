@@ -70,6 +70,7 @@ BuildLibSetReplace[OptionsPattern[]] := ModuleScope[
   (* derive hashes *)
   sourceHashes = Join[
     FileTreeHashes[librarySourceDirectory, {"*.cpp", "*.hpp"}, 1],
+    FileTreeHashes[FileNameJoin[{librarySourceDirectory, "WolframHeaders"}], {"*.h"}, 2],
     FileTreeHashes[$DevUtilsRoot, {"*.m"}, 1]
   ];
   hashedOptions = {compiler, compilerInstallation, systemID};

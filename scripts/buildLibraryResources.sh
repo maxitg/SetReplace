@@ -43,7 +43,8 @@ echo "Library extension: ${libraryExtension}"
 
 # Compute the source hash
 
-sourceFiles="$(ls libSetReplace/*pp CMakeLists.txt cmake/* scripts/buildLibraryResources.sh)"
+sourceFiles="$(ls libSetReplace/*pp libSetReplace/WolframHeaders/*.h CMakeLists.txt cmake/* \
+  scripts/buildLibraryResources.sh)"
 
 if shaTool=$(command -v shasum); then
   echo "Using SHA tool: ${shaTool}"
