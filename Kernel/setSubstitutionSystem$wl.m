@@ -266,7 +266,7 @@ renameRuleInputs[patternRules_] := Catch[renamePatternVariables /@ patternRules]
 
 renamePatternVariables[rule_] := ModuleScope[
   heldRule = HoldComplete[rule];
-  patternPositions = Position[heldRule, _Pattern, Heads -> True];
+  patternPositions = Position[heldRule, Verbatim[Pattern][_, _], Heads -> True];
   bindingPositions = Select[patternPositions, scope[heldRule, #] === $$pattern &];
   (* An invalid name on the left-hand side is reported once here, rather than at every match. Patterns elsewhere are
      kept as written, as in Replace. *)
