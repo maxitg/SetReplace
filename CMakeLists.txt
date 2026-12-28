@@ -34,7 +34,9 @@ option(SET_REPLACE_ENABLE_ALLWARNINGS
        "Add all compiler warnings to the C++ targets"
        OFF)
 if(MSVC)
-  list(APPEND SET_REPLACE_DEFAULT_COMPILE_OPTIONS /EHsc)
+  # Without the second option, std::mutex can crash if the process has already loaded an older Visual C++ runtime, such
+  # as one that comes with another program. See https://github.com/microsoft/STL/wiki/VS-2022-Changelog.
+  list(APPEND SET_REPLACE_DEFAULT_COMPILE_OPTIONS /EHsc /D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
   if(SET_REPLACE_ENABLE_ALLWARNINGS)
     list(APPEND SET_REPLACE_DEFAULT_COMPILE_OPTIONS /W4 /WX)
   endif()
