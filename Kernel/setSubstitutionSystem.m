@@ -253,17 +253,18 @@ SetAttributes[inertCondition, HoldAll];
 
 simpleRuleQ[rule_] := inertConditionSimpleRuleQ[rule /. Condition -> inertCondition];
 
+(* AtomQ without evaluation, which can have side effects (e.g., assignments in Module[{x = 1}, ...]). *)
+SetAttributes[unevaluatedAtomQ, HoldAllComplete];
+unevaluatedAtomQ[expr_] := AtomQ[Unevaluated[expr]];
+
 (* Left-hand side of the rule must refer either to specific atoms, *)
-atomPatternQ[pattern_ ? AtomQ] := True;
+SetAttributes[atomPatternQ, HoldAllComplete];
+atomPatternQ[pattern_ ? unevaluatedAtomQ] := True;
 
 (* or to patterns referring to one atom at-a-time. Pattern names are not evaluated, as they might have global values. *)
 atomPatternQ[Verbatim[Pattern][_Symbol, Verbatim[Blank][]]] := True;
 
 atomPatternQ[_] := False;
-
-(* AtomQ without evaluation, which can have side effects (e.g., assignments in Module[{x = 1}, ...]). *)
-SetAttributes[unevaluatedAtomQ, HoldAllComplete];
-unevaluatedAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 
 (* Expressions that evaluate to the same value every time, so C++ code can evaluate them once and use the value as a
    vertex: atoms other than symbols with own values, as those can change (e.g., r := RandomInteger[10]), and numeric
@@ -278,7 +279,8 @@ deterministicQ[_ ? unevaluatedAtomQ] := True;
 
 (* Numeric functions, such as Times or Sin, of numbers and numeric constants. *)
 deterministicQ[function_Symbol[args___]] :=
-  MemberQ[Attributes[function], NumericFunction] && MatchQ[Hold[args], Hold[___ ? deterministicNumericQ]];
+  MemberQ[Attributes[function], NumericFunction] &&
+    MatchQ[HoldComplete[args], HoldComplete[___ ? deterministicNumericQ]];
 
 deterministicQ[_] := False;
 
@@ -295,18 +297,21 @@ inertConditionSimpleRuleQ[
     inertCondition[left : {{__ ? atomPatternQ}..}, True]
     :> Module[newAtoms : {___ ? unevaluatedAtomQ}, right : {{___}...}]] := Module[{p, localAtoms},
   (* Output elements other than pattern names and Module variables must be deterministic. C++ code evaluates them once,
-     so they cannot contain pattern names or Module variables either (e.g., x + 1 or Sin[1] with a pattern named Sin). *)
-  localAtoms = Join[Cases[left, Verbatim[Pattern][name_, _] :> Hold[name], {2}], Map[Hold, Hold[newAtoms], {2}][[1]]];
+     so they cannot contain pattern names or Module variables either (e.g., x + 1 or Sin[1] with a pattern named Sin).
+     HoldComplete rather than Hold, which evaluates Evaluate[...] among its arguments. *)
+  localAtoms = Join[
+    Cases[HoldComplete[left], Verbatim[Pattern][name_, _] :> HoldComplete[name], {3}],
+    Map[HoldComplete, HoldComplete[newAtoms], {2}][[1]]];
   AllTrue[
-    Complement[Catenate[Map[Hold, Hold[right], {3}][[1]]], localAtoms],
-    ContainsNone[Cases[#, symbol_Symbol :> Hold[symbol], {0, Infinity}, Heads -> True], localAtoms] &&
+    Complement[Catenate[Map[HoldComplete, HoldComplete[right], {3}][[1]]], localAtoms],
+    ContainsNone[Cases[#, symbol_Symbol :> HoldComplete[symbol], {0, Infinity}, Heads -> True], localAtoms] &&
       Apply[deterministicQ, #] &] &&
   ConnectedGraphQ @ Graph[
     Flatten[Apply[
         UndirectedEdge,
         (Partition[#, 2, 1] & /@ (Append[#, #[[1]]] &) /@ left),
         {2}]]
-      /. Verbatim[Pattern][name_, _] :> p[Hold[name]]]
+      /. Verbatim[Pattern][name_, _] :> p[HoldComplete[name]]]
 ];
 
 inertConditionSimpleRuleQ[___] := False;

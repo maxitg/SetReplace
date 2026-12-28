@@ -293,6 +293,17 @@
         {{Cos[1]}}
       ],
 
+      (*** choosing the method evaluates no part of the rule, not even Evaluate[...] ***)
+      VerificationTest[
+        SetReplace[{{1}}, {{x_}} :> {{Evaluate[ToString[x]]}}],
+        {{"1"}}
+      ],
+
+      VerificationTest[
+        Block[{n = 0}, Quiet[SetReplace[{{1}}, #, Method -> "LowLevel"], SetReplace::lowLevelNotImplemented]; n],
+        0
+      ] & /@ {{{1}} :> {{Evaluate[n++; {2}]}}, {{1}} :> {{Evaluate[n++] + 1}}},
+
       (** Examples not supported by LowLevel implementation **)
 
       (*** not a hypergraph ***)
