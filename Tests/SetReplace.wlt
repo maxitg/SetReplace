@@ -257,6 +257,16 @@
         SameTest -> MatchQ
       ],
 
+      (*** functions other than built-in ones can have the NumericFunction attribute and change ***)
+      VerificationTest[
+        Module[{n = 0, f},
+          SetAttributes[f, NumericFunction];
+          f[_] := ++n;
+          SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, f[1]}}, 3]],
+        {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
+        SameTest -> MatchQ
+      ],
+
       (*** kernel variables change from one event to the next ***)
       VerificationTest[
         SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, $ModuleNumber}}, 3],

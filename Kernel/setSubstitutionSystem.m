@@ -290,9 +290,10 @@ deterministicQ[symbol_Symbol] := Which[
 
 deterministicQ[_ ? unevaluatedAtomQ] := True;
 
-(* Numeric functions, such as Times or Sin, of numbers and numeric constants. *)
+(* Built-in numeric functions, such as Times or Sin, of numbers and numeric constants. Other functions can have the
+   NumericFunction attribute and still give a new value each time. *)
 deterministicQ[function_Symbol[args___]] :=
-  MemberQ[Attributes[function], NumericFunction] &&
+  Context[function] === "System`" && MemberQ[Attributes[function], NumericFunction] &&
     MatchQ[HoldComplete[args], HoldComplete[___ ? deterministicNumericQ]];
 
 deterministicQ[_] := False;
