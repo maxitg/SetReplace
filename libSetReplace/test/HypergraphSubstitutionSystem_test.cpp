@@ -319,4 +319,39 @@ TEST(HypergraphSubstitutionSystem, eventDeduplicationAtomsNearMaximum) {
   const Rule fourthRule = {{{-1}}, {{-2, max64int}}, EventSelectionFunction::All};
   EXPECT_EQ(deduplicatedMatchCounts(thirdRule, fourthRule, {{1}}), (std::vector<size_t>{2, 2}));
 }
+
+TEST(HypergraphSubstitutionSystem, abortKeepsNoMatchesOfRemovedTokens) {
+  // A caller can remove the tokens of an aborted call before the next call, so that call must not insert the matches
+  // that the aborted one found
+  const std::vector<Rule> rules = {{{{-1}}, {}, EventSelectionFunction::All}};
+  const std::vector<AtomsVector> tokens = {{1}, {2}};
+  const GetAtomsVectorFunc getAtomsVector = [&tokens](const TokenID& tokenID) -> const AtomsVector& {
+    return tokens.at(tokenID);
+  };
+  const GetTokenSeparationFunc getTokenSeparation = [](const TokenID&, const TokenID&) -> SeparationType {
+    return SeparationType::Unknown;
+  };
+
+  // Abort at each poll in turn, in the matching and in deduplication, until a call finishes without an abort
+  for (int abortPoll = 1;; ++abortPoll) {
+    AtomsIndex atomsIndex(getAtomsVector);
+    atomsIndex.addTokens({0, 1});
+    HypergraphMatcher matcher(rules,
+                              &atomsIndex,
+                              getAtomsVector,
+                              getTokenSeparation,
+                              {},
+                              HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs);
+    int pollCount = 0;
+    try {
+      matcher.addMatchesInvolvingTokens({0, 1}, [&pollCount, abortPoll]() { return ++pollCount >= abortPoll; });
+      break;
+    } catch (const HypergraphMatcher::Error&) {
+    }
+    matcher.removeMatchesInvolvingTokens({0, 1});
+    atomsIndex.removeTokens({0, 1});
+    matcher.addMatchesInvolvingTokens({}, doNotAbort);
+    EXPECT_TRUE(matcher.allMatches().empty()) << "abort at poll " << abortPoll;
+  }
+}
 }  // namespace SetReplace

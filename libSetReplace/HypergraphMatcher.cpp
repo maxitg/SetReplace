@@ -216,45 +216,53 @@ class HypergraphMatcher::Implementation {
     };
 
     MatchStorage matchStorage;
-    {
-      // Only create threads if there is more than one rule
-      const auto threadAcquisitionToken =
-          Parallelism::acquire(Parallelism::HardwareType::StdCpu, static_cast<int>(rules_.size()));
-      const int& numThreadsToUse = threadAcquisitionToken->numThreads();
-      matchStorage = numThreadsToUse == 0 && eventDeduplication_ == EventDeduplication::None ? MatchStorage::Main
-                                                                                             : MatchStorage::NewMatches;
+    try {
+      {
+        // Only create threads if there is more than one rule
+        const auto threadAcquisitionToken =
+            Parallelism::acquire(Parallelism::HardwareType::StdCpu, static_cast<int>(rules_.size()));
+        const int& numThreadsToUse = threadAcquisitionToken->numThreads();
+        matchStorage = numThreadsToUse == 0 && eventDeduplication_ == EventDeduplication::None
+                           ? MatchStorage::Main
+                           : MatchStorage::NewMatches;
 
-      auto addMatchesForRuleRange = [=](RuleID start) {
-        for (RuleID i = start; i < static_cast<RuleID>(rules_.size()); i += numThreadsToUse) {
-          addMatchesForRule(tokenIDs, i, shouldAbort, matchStorage);
-        }
-      };
+        auto addMatchesForRuleRange = [=](RuleID start) {
+          for (RuleID i = start; i < static_cast<RuleID>(rules_.size()); i += numThreadsToUse) {
+            addMatchesForRule(tokenIDs, i, shouldAbort, matchStorage);
+          }
+        };
 
-      if (numThreadsToUse > 0) {
-        // Multi-threaded path
-        std::vector<std::thread> threads(numThreadsToUse);
-        for (int i = 0; i < numThreadsToUse; ++i) {
-          threads[i] = std::thread(addMatchesForRuleRange, i);
-        }
-        for (auto& thread : threads) {
-          thread.join();
-        }
-      } else {
-        // Single-threaded path
-        for (RuleID i = 0; i < static_cast<RuleID>(rules_.size()); ++i) {
-          addMatchesForRule(tokenIDs, i, shouldAbort, matchStorage);
+        if (numThreadsToUse > 0) {
+          // Multi-threaded path
+          std::vector<std::thread> threads(numThreadsToUse);
+          for (int i = 0; i < numThreadsToUse; ++i) {
+            threads[i] = std::thread(addMatchesForRuleRange, i);
+          }
+          for (auto& thread : threads) {
+            thread.join();
+          }
+        } else {
+          // Single-threaded path
+          for (RuleID i = 0; i < static_cast<RuleID>(rules_.size()); ++i) {
+            addMatchesForRule(tokenIDs, i, shouldAbort, matchStorage);
+          }
         }
       }
-    }
-    if (currentError != None) {
-      // Reset currentError before throwing
-      Error toThrow(currentError);
-      currentError = None;
-      throw toThrow;
-    }
+      if (currentError != None) {
+        // Reset currentError before throwing
+        Error toThrow(currentError);
+        currentError = None;
+        throw toThrow;
+      }
 
-    if (eventDeduplication_ == EventDeduplication::SameInputSetIsomorphicOutputs) {
-      removeIdenticalMatches(abortRequested);
+      if (eventDeduplication_ == EventDeduplication::SameInputSetIsomorphicOutputs) {
+        removeIdenticalMatches(abortRequested);
+      }
+    } catch (...) {
+      // Drop the matches that were found but not inserted. Otherwise, the next call would insert them, even if the
+      // caller removes their tokens in between, because removeMatchesInvolvingTokens only sees inserted matches.
+      newMatches_.clear();
+      throw;
     }
 
     if (matchStorage == MatchStorage::NewMatches) {
