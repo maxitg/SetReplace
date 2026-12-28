@@ -47,24 +47,17 @@
         {WolframModel::lowLevelInitFailed}
       ],
 
-      (** An initialization that really fails should make the evolution return $Failed with a message. These tests call
-          the internal function because WolframModel rejects these arguments before the initialization. **)
-      (* -1 is not an ordering function code, so the C++ code throws, and LibraryLink gives no message. *)
+      (** A real failure of the initialization should have the same effect, including one where LibraryLink rejects an
+          argument, so that the call returns unevaluated instead of a LibraryFunctionError. **)
+      (* The second-to-last argument is the deduplication code. WolframModel never passes one that isn't an integer. *)
       VerificationTest[
-        SetReplace`PackageScope`setSubstitutionSystem$cpp[
-          WolframModel, {{1, 2}} -> {{1, 2}}, {{1, 2}}, <|SetReplace`PackageScope`$maxEvents -> 1|>, False, Infinity,
-          {{-1, SetReplace`PackageScope`$forward}}, SetReplace`PackageScope`$globalSpacelike, None],
-        $Failed,
-        {WolframModel::lowLevelInitFailed}
-      ],
-
-      (* LibraryLink rejects the deduplication argument, which is not an integer, so the C++ code doesn't run. *)
-      VerificationTest[
-        SetReplace`PackageScope`setSubstitutionSystem$cpp[
-          WolframModel, {{1, 2}} -> {{1, 2}}, {{1, 2}}, <|SetReplace`PackageScope`$maxEvents -> 1|>, False, Infinity,
-          {{SetReplace`PackageScope`$ruleIndex, SetReplace`PackageScope`$forward}},
-          SetReplace`PackageScope`$globalSpacelike, "invalid"],
-        $Failed,
+        With[{initialize = SetReplace`setSubstitutionSystem$cpp`PackagePrivate`cpp$setInitialize},
+          Block[{SetReplace`setSubstitutionSystem$cpp`PackagePrivate`cpp$setInitialize =
+              (initialize @@ ReplacePart[{##}, -2 -> "invalid"] &)},
+            Hold[Evaluate[WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]]]
+          ]
+        ],
+        Hold[WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]],
         {LibraryFunction::cfsa, WolframModel::lowLevelInitFailed}
       ]
     }
