@@ -299,7 +299,7 @@
 
       (*** pattern names and Module variables with global values are not constants ***)
       VerificationTest[
-        Block[{x = 0, y = 0},
+        Block[{x = 0, y = {0}},
           MatchQ[SetReplace[{{1}}, {{x_}} :> Module[{y}, {{x, y}}], Method -> "LowLevel"], {{1, _Symbol}}]],
         True
       ],
