@@ -417,4 +417,36 @@ TEST(HypergraphSubstitutionSystem, newAtomsUpToLargestAtomValue) {
   EXPECT_EQ(system.events().size(), 2);
   EXPECT_EQ(system.tokens().size(), 2);
 }
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationNewAtomsAfterExplicitRuleAtoms) {
+  // The first rule creates {m, m + 1}, where the new atom m + 1 comes right after the explicit atom m. The other two
+  // rules turn it into {{-3, m, 1}} and {{m + 1, -3, 1}}, which are not isomorphic, so both events must stay. Both
+  // orders of these rules, because the isomorphism check treats its two outputs differently. m is above the atom that
+  // isomorphic() appends to every token.
+  constexpr Atom m = 1'000'000'000'000'000'000;
+  const Rule newAtomRule = {{{-1}}, {{m, -2}}, EventSelectionFunction::All};
+  const Rule secondRule = {{{-1, -2}}, {{-3, -1, 1}}, EventSelectionFunction::All};
+  const Rule thirdRule = {{{-1, -2}}, {{-2, -3, 1}}, EventSelectionFunction::All};
+  for (const auto& rules :
+       {std::vector<Rule>{newAtomRule, secondRule, thirdRule}, std::vector<Rule>{newAtomRule, thirdRule, secondRule}}) {
+    HypergraphSubstitutionSystem system(
+        rules, {{1}}, max64int, {}, HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs, 0);
+    EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 3);
+    EXPECT_EQ(system.tokens()[1], (AtomsVector{m, m + 1}));
+  }
+
+  // With the explicit atom max64int - 1, the new atom is max64int, and the other two rules have no atom left. Their
+  // outputs must still be compared without an overflow, which only UBSan detects here, because the evolution throws
+  // AtomCountOverflow either way.
+  const Rule nearMaximumRule = {{{-1}}, {{max64int - 1, -2}}, EventSelectionFunction::All};
+  for (const auto& rules : {std::vector<Rule>{nearMaximumRule, secondRule, thirdRule},
+                            std::vector<Rule>{nearMaximumRule, thirdRule, secondRule}}) {
+    HypergraphSubstitutionSystem system(
+        rules, {{1}}, max64int, {}, HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs, 0);
+    EXPECT_EQ(
+        thrownError([&system]() { system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort); }),
+        HypergraphSubstitutionSystem::Error::AtomCountOverflow);
+    EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{1}, {max64int - 1, max64int}}));
+  }
+}
 }  // namespace SetReplace
