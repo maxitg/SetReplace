@@ -110,7 +110,7 @@ jobs:
 
   cpp-test:
     docker:
-      - image: alpine:3.21.2@sha256:56fa17d2a7e7f168a043a2712e63aed1f8543aeafdcee47c58dcffe38ed51099
+      - image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
         auth:
           username: maxitg
           password: $DOCKERHUB_PASSWORD
@@ -140,7 +140,7 @@ jobs:
 
   cpp-32-test:
     docker:
-      - image: i386/alpine:3.13.5@sha256:5de788243acadd50526e70868b86d12ad79f3793619719ae22e0d09e8c873a66
+      - image: i386/alpine:3.25.1@sha256:2563ae40d904dae1d7b880f7349a0c985b003d54b3bba15ecc53a2e3a9a7d0ca
         auth:
           username: maxitg
           password: $DOCKERHUB_PASSWORD
@@ -174,7 +174,7 @@ jobs:
       # currently 2.34 (Ubuntu 22.04+, Debian 12+, RHEL 9+), as printed for the library from this job by
       #   objdump -T libSetReplace-*.so | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1
       # If it changes, also change README.md and .github/CONTRIBUTING.md.
-      - image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+      - image: ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
         auth:
           username: maxitg
           password: $DOCKERHUB_PASSWORD
@@ -206,7 +206,7 @@ jobs:
     macos:
       # To update, set to the latest version from
       # https://circleci.com/docs/guides/execute/using-macos/#supported-xcode-versions. CircleCI removes old versions.
-      xcode: "27.2"
+      xcode: "27.3"
 
     steps:
       - checkout
