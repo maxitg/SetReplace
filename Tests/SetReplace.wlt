@@ -352,6 +352,12 @@
         {{Cos[1]}}
       ],
 
+      (*** HoldComplete, which wraps output elements during the method choice, can be a pattern name ***)
+      VerificationTest[
+        SetReplace[{{1}}, {{HoldComplete_}} :> {{1/2}}, Method -> "LowLevel"],
+        {{1/2}}
+      ],
+
       (*** choosing the method evaluates no part of the rule, not even Evaluate[...] ***)
       VerificationTest[
         SetReplace[{{1}}, {{x_}} :> {{Evaluate[ToString[x]]}}],
