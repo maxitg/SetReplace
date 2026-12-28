@@ -377,6 +377,14 @@
         {{{1}}, 0}
       ],
 
+      VerificationTest[
+        Module[{n = 0, c},
+          UpValues[c] = {HoldPattern[NumericQ[c]] :> (n++; True)};
+          Quiet[SetReplace[{{1}}, {{1}} :> {{c + 1}}, Method -> "LowLevel"], SetReplace::lowLevelNotImplemented];
+          n],
+        0
+      ],
+
       (*** vertices are held completely, so up values of Hold don't change them ***)
       VerificationTest[
         Module[{g}, g /: Hold[g] := 0; SetReplace[{{g}}, {{x_}} :> {{x, x}}, Method -> "LowLevel"] === {{g, g}}],

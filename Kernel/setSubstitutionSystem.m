@@ -316,11 +316,12 @@ deterministicQ[_] := False;
    Unevaluated[1/2] and Unevaluated[I], although its documentation says they are numeric. *)
 deterministicNumericQ[I] = True;
 
-(* A symbol with a constant own value is also numeric if the value is (e.g., k + 1 with k = 5). *)
+(* A symbol with a constant own value is also numeric if the value is (e.g., k + 1 with k = 5). deterministicQ comes
+   first, as NumericQ runs up values (e.g., UpValues[c] = {HoldPattern[NumericQ[c]] :> ...}). *)
 deterministicNumericQ[symbol_Symbol] := deterministicQ[symbol] && (NumericQ[Unevaluated[symbol]] ||
   MatchQ[Quiet[OwnValues[symbol]], {Verbatim[HoldPattern][_Symbol] :> _ ? deterministicNumericQ}]);
 
-deterministicNumericQ[atom_ ? unevaluatedAtomQ] := NumericQ[Unevaluated[atom]] && deterministicQ[atom];
+deterministicNumericQ[atom_ ? unevaluatedAtomQ] := deterministicQ[atom] && NumericQ[Unevaluated[atom]];
 
 deterministicNumericQ[expr_] := deterministicQ[expr];
 
