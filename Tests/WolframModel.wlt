@@ -1506,20 +1506,20 @@
           TimeConstrained[
             WolframModel[timeConstraintRule, timeConstraintInit, 100, "FinalState", Method -> #], 0.1, "timedOut"],
           "timedOut"
-        ] & /@ $SetReplaceMethods,
-
-        (*** Time constraints that do not fit into the C++ clock (2^63 ns) or a machine real can never be reached. ***)
-        VerificationTest[
-          WolframModel[
-            {{1, 2}} -> {{1, 3}, {3, 2}},
-            {{1, 2}},
-            5,
-            {"EventsCount", "TerminationReason"},
-            Method -> "LowLevel",
-            TimeConstraint -> #],
-          {31, "MaxGenerations"}
-        ] & /@ {N[2^63 / 10^9], 1.*^300, 10^400}
+        ] & /@ $SetReplaceMethods
       }],
+
+      (*** Time constraints that do not fit into the C++ clock (2^63 ns) or a machine real can never be reached. ***)
+      VerificationTest[
+        WolframModel[
+          {{1, 2}} -> {{1, 3}, {3, 2}},
+          {{1, 2}},
+          5,
+          {"EventsCount", "TerminationReason"},
+          Method -> "LowLevel",
+          TimeConstraint -> #],
+        {31, "MaxGenerations"}
+      ] & /@ {N[2^63 / 10^9], 1.*^300, 10^400},
 
       (** MemoryConstrained **)
 
