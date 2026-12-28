@@ -216,7 +216,7 @@ jobs:
           command: |
             # To update, set to the latest version from https://github.com/Kitware/CMake/releases. Do the same in
             # windows-build.
-            cmakeURL="https://github.com/Kitware/CMake/releases/download/v3.31.5/cmake-3.31.5-macos-universal.tar.gz"
+            cmakeURL="https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-macos-universal.tar.gz"
             curl -L --output cmake.tar.gz $cmakeURL
             tar xf cmake.tar.gz
             cmakeDir=$(ls | grep cmake-*)
@@ -253,7 +253,7 @@ jobs:
           name: Install CMake
           command: |
             # To update, see macos-build.
-            cmakeURL="https://github.com/Kitware/CMake/releases/download/v3.31.5/cmake-3.31.5-windows-x86_64.zip"
+            cmakeURL="https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-windows-x86_64.zip"
             curl -L --output cmake.zip $cmakeURL
             unzip -q cmake.zip
             cmakeDir=$(dir -1 | findstr -i cmake-*)
