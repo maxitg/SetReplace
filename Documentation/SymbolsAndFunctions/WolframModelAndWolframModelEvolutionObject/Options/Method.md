@@ -17,8 +17,8 @@ exponential complexity (both in time and memory) in the vertex degrees. Currentl
 rules (i.e., rule inputs that do not form a connected hypergraph) and rules that are not hypergraph rules (i.e., pattern
 rules that have non-trivial nesting or conditions). Output vertices must be pattern names, `Module` variables, or
 constants such as `1/2` and `Pi/2`. Global values of pattern names and `Module` variables are ignored. For other symbols
-with values, use `With[{x = x}, ...]` around the rule to insert the current value, which must be a number, a string, a
-symbol without a value, or a numeric expression.
+with values, use `With[{x = x}, ...]` around the rule to insert the current value, which must be a numeric expression
+or an atom other than a symbol with a value, such as a number or a string.
 
 The C++ implementation is used by default for supported systems and is particularly useful if:
 

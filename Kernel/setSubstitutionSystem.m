@@ -315,8 +315,9 @@ inertConditionSimpleRuleQ[
     :> Module[newAtoms : {___Symbol}, right : {{___}...}]] := Module[{p, localAtoms},
   (* Output elements other than pattern names and Module variables must be deterministic. C++ code evaluates them once,
      so expressions cannot contain pattern names or Module variables either (e.g., x + 1 or Sin[1] with a pattern named
-     Sin). Atoms can, as replacements don't enter them (e.g., <|"a" -> x|>). The search for them starts at level 2,
-     below the HoldComplete wrapper. HoldComplete rather than Hold, which evaluates Evaluate[...] among its arguments. *)
+     Sin). Atoms can, as matched values are not substituted into them (e.g., <|"a" -> x|>). The search for them starts
+     at level 2, below the HoldComplete wrapper. HoldComplete rather than Hold, which evaluates Evaluate[...] among its
+     arguments. *)
   localAtoms = Join[
     Cases[HoldComplete[left], Verbatim[Pattern][name_, _] :> HoldComplete[name], {3}],
     Map[HoldComplete, HoldComplete[newAtoms], {2}][[1]]];

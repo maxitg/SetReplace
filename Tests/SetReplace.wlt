@@ -374,7 +374,7 @@
         True
       ],
 
-      (*** atoms are constants, as replacements don't enter them, as with Replace ***)
+      (*** atoms are constants, as matched values are not substituted into them, as with Replace ***)
       VerificationTest[
         SetReplace[{{1}}, {{x_}} -> {{<|"a" -> x|>}}],
         Replace[{{1}}, {{x_}} -> {{<|"a" -> x|>}}]
