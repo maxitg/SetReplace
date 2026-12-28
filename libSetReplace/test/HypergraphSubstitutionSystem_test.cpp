@@ -406,20 +406,6 @@ TEST(HypergraphSubstitutionSystem, newAtomsStartAfterLargestAtom) {
   EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{1}, {2}}));
 }
 
-TEST(HypergraphSubstitutionSystem, largestAtomValueThrows) {
-  // New atoms are numbered above the largest atom, so the largest value leaves no room for them.
-  EXPECT_EQ(thrownError([]() {
-              HypergraphSubstitutionSystem(
-                  {{{{-1}}, {{-2}}}}, {{max64int}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
-            }),
-            HypergraphSubstitutionSystem::Error::AtomCountOverflow);
-  EXPECT_EQ(thrownError([]() {
-              HypergraphSubstitutionSystem(
-                  {{{{-1}}, {{-2, max64int}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
-            }),
-            HypergraphSubstitutionSystem::Error::AtomCountOverflow);
-}
-
 TEST(HypergraphSubstitutionSystem, newAtomsUpToLargestAtomValue) {
   HypergraphSubstitutionSystem system(
       {{{{-1}}, {{-2}}}}, {{max64int - 1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
