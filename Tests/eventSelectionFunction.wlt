@@ -150,7 +150,8 @@
       ] & @@@ {{None, {m1, m1, m1}, {m1, m1, m1}, {m2, m2, m2}, {m2, m2, m2}}, {"MultiwaySpacelike"}},
 
       (* final-state step limits are not supported for multiway systems *)
-      (* "MaxEvents" stops the evolution if the call is not rejected: this rule never reaches the degree limit. *)
+      (* "MaxEvents" is a safeguard if neither WolframModel nor libSetReplace rejects the call: this rule never reaches
+         the degree limit. *)
       testUnevaluated[
         WolframModel[
           {{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, <|#1 -> 10, "MaxEvents" -> 100|>, "EventSelectionFunction" -> #2],
@@ -171,6 +172,16 @@
                      "EventSelectionFunction" -> #],
         {9, "MaxEdges"}
       ] & /@ {"GlobalSpacelike", None, "MultiwaySpacelike"},
+
+      (* with no destroyer events allowed, there is only one history too *)
+      VerificationTest[
+        WolframModel[{{1, 2}} -> {{1, 3}, {3, 2}},
+                     {{1, 2}},
+                     <|"MaxEdges" -> 10, "MaxDestroyerEvents" -> 0|>,
+                     "EventsCount",
+                     "EventSelectionFunction" -> #],
+        0
+      ] & /@ {None, "MultiwaySpacelike"},
 
       (* two destroyer events per expression already allow several histories *)
       testUnevaluated[
