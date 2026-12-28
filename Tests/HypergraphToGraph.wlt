@@ -249,18 +249,20 @@
         {{{1, 2, 3}, {UndirectedEdge[1, 2], UndirectedEdge[2, 3]}}, {2, 0}}
       ],
 
+      (* Weights follow the sorted edges, not the hyperedges *)
       VerificationTest[
         AnnotationValue[
-          HypergraphToGraph[{{1, 2}, {2, 3}}, "UndirectedDistancePreserving", EdgeWeight -> {5, 7}],
+          {HypergraphToGraph[{{2, 3}, {1, 2}}, "UndirectedDistancePreserving", EdgeWeight -> {5, 7}],
+            UndirectedEdge[1, 2]},
           EdgeWeight],
-        {5, 7}
+        5
       ],
 
       VerificationTest[
         With[{
-            graph = HypergraphToGraph[{{1, 2}, {3}}, "StructurePreserving", VertexStyle -> {{"Vertex", 1} -> Red}]},
+            graph = HypergraphToGraph[{{1, 2}, {}, {3}}, "StructurePreserving", VertexStyle -> {{"Vertex", 1} -> Red}]},
           {VertexCount @ graph, AnnotationValue[{graph, {"Vertex", 1}}, VertexStyle]}],
-        {6, Red}
+        {7, Red}
       ]
     }
   |>
