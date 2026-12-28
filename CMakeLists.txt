@@ -24,6 +24,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 if(NOT CMAKE_CXX_STANDARD)
+    # To update, also change DevUtils/BuildLibSetReplace.m, SetReplace.xcodeproj, .clang-format and README.md.
     set(CMAKE_CXX_STANDARD 17)
     message(STATUS "${PROJECT_NAME} using CMAKE_CXX_STANDARD: ${CMAKE_CXX_STANDARD}")
 endif()
