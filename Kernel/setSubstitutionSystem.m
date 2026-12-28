@@ -282,6 +282,8 @@ deterministicQ[Nothing] = False;
 deterministicQ[symbol_Symbol] := Which[
   (* Built-in constants, such as Pi or Degree. *)
   Context[symbol] === "System`" && MemberQ[Attributes[symbol], Constant], True,
+  (* Symbols that functions return on failure. *)
+  MatchQ[HoldComplete[symbol], HoldComplete[$Failed | $Aborted | $Canceled | $TimedOut]], True,
   (* Kernel variables, such as $ModuleNumber or $Line, change as the kernel runs, and need not have readable values. *)
   Context[symbol] === "System`" && StringStartsQ[SymbolName[Unevaluated[symbol]], "$"], False,
   (* Up values can change expressions with the symbol (e.g., c + 1), and so can numerical values (e.g., c + 1.). Values

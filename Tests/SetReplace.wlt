@@ -284,6 +284,12 @@
         SameTest -> MatchQ
       ],
 
+      (*** symbols that functions return on failure are constants ***)
+      VerificationTest[
+        SetReplace[{{1}}, {{1}} :> {{$Failed}}, Method -> "LowLevel"],
+        {{$Failed}}
+      ],
+
       (*** Nothing is not a vertex, as lists drop it ***)
       VerificationTest[
         SetReplace[{{1}}, {{{1}} :> {{Nothing}}, {{a_}} :> {{2}}}, 2],
