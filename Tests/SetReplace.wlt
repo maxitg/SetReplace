@@ -226,7 +226,26 @@
       VerificationTest[
         Block[{x = 0}, SetReplace[{{1}}, {{{1}} :> {{x}}, {{0}} :> {{2}}}, 2, Method -> #]],
         {{2}}
-      ] & /@ $SetReplaceMethods,
+      ] & /@ {Automatic, "Symbolic"},
+
+      (*** a symbol with a delayed value gets a new value in each event ***)
+      VerificationTest[
+        Block[{n = 0, r}, r := ++n; Length @ Union @ Flatten @ SetReplaceList[{{0}}, {{a_}} :> {{r}}, 3]],
+        4
+      ],
+
+      (*** built-in constants are the vertices of their values ***)
+      VerificationTest[
+        SetReplace[{{1}}, {{{1}} :> {{I}}, {{I}} :> {{2}}}, 2, Method -> "LowLevel"],
+        {{2}}
+      ],
+
+      (*** pattern names and Module variables with global values are not constants ***)
+      VerificationTest[
+        Block[{x = 0, y = 0},
+          MatchQ[SetReplace[{{1}}, {{x_}} :> Module[{y}, {{x, y}}], Method -> "LowLevel"], {{1, _Symbol}}]],
+        True
+      ],
 
       VerificationTest[
         Length @ SetReplace[{{1}}, {{{1}} :> {{Unique[], Unique[]}}, {{a_, a_}} :> {}}, 2, Method -> #],
@@ -261,6 +280,13 @@
       (*** right-hand side elements that are not atoms before evaluation ***)
       testUnevaluated[
         SetReplace[{{1}}, {{x_}} :> {{ToString[x]}}, Method -> "LowLevel"],
+        {SetReplace::lowLevelNotImplemented}
+      ],
+
+      (*** symbols with own values among the outputs, as their values can change ***)
+      VerificationTest[
+        Block[{x = 0}, With[{result = SetReplace[{{1}}, {{{1}} :> {{x}}}, Method -> "LowLevel"]}, Hold[result]]],
+        Hold[SetReplace[{{1}}, {{{1}} :> {{x}}}, Method -> "LowLevel"]],
         {SetReplace::lowLevelNotImplemented}
       ],
 

@@ -261,16 +261,27 @@ atomPatternQ[Verbatim[Pattern][_Symbol, Verbatim[Blank][]]] := True;
 
 atomPatternQ[_] := False;
 
-(* Right-hand side elements must be atoms before evaluation. AtomQ would evaluate them, which can have side effects
-   (e.g., assignments in Module[{x = 1}, ...]), and would accept expressions such as ToString[x] or Unique[] that only
-   evaluate to atoms. *)
+(* AtomQ without evaluation, which can have side effects (e.g., assignments in Module[{x = 1}, ...]). *)
 SetAttributes[unevaluatedAtomQ, HoldAllComplete];
 unevaluatedAtomQ[expr_] := AtomQ[Unevaluated[expr]];
+
+(* Expressions that evaluate to the same value every time, so C++ code can evaluate them once and use the value as a
+   vertex: atoms other than symbols with own values, as those can change (e.g., r := RandomInteger[10]). Expressions
+   such as Unique[] are not, even if they evaluate to atoms. *)
+SetAttributes[deterministicQ, HoldAllComplete];
+
+(* OwnValues fails for I, which is locked and read-protected. *)
+deterministicQ[symbol_Symbol] := !MatchQ[Quiet[OwnValues[symbol], General::readp], {__}];
+
+deterministicQ[expr_] := unevaluatedAtomQ[expr];
 
 inertConditionSimpleRuleQ[
     (* empty expressions/subsets are not supported in the input, conditions are not supported *)
     inertCondition[left : {{__ ? atomPatternQ}..}, True]
-    :> right : Module[{___ ? unevaluatedAtomQ} (* newly created atoms *), {{___ ? unevaluatedAtomQ}...}]] := Module[{p},
+    :> Module[newAtoms : {___ ? unevaluatedAtomQ}, right : {{___}...}]] := Module[{p, localAtoms},
+  (* Output elements other than pattern names and Module variables must be deterministic. *)
+  localAtoms = Join[Cases[left, Verbatim[Pattern][name_, _] :> Hold[name], {2}], Map[Hold, Hold[newAtoms], {2}][[1]]];
+  AllTrue[Complement[Catenate[Map[Hold, Hold[right], {3}][[1]]], localAtoms], Apply[deterministicQ]] &&
   ConnectedGraphQ @ Graph[
     Flatten[Apply[
         UndirectedEdge,
