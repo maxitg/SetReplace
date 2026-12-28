@@ -3,6 +3,8 @@
 Paclet[
   Name -> "SetReplace",
   Version -> "0.3",
+  (* To update, also change README.md, and then follow the comments in CMakeLists.txt and
+     libSetReplace/WolframLanguageAPI.hpp, as the macOS version and the LibraryLink headers depend on it. *)
   MathematicaVersion -> "15.0+",
   Description -> "SetReplace implements WolframModel and other functions used in the Wolfram Physics Project.",
   Creator -> "Wolfram Research",

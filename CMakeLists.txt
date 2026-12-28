@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.14)
-# Must be set before project(). Keep in sync with DevUtils/BuildLibSetReplace.m, SetReplace.xcodeproj and README.md.
+# To update, set to the minimum macOS version of the Wolfram Language version in PacletInfo.m, here and in
+# DevUtils/BuildLibSetReplace.m, SetReplace.xcodeproj and README.md. Must be set before project().
 if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "13.5" CACHE STRING "Minimum macOS version to target" FORCE)
 endif()

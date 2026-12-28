@@ -1,13 +1,19 @@
 [project]
 name = "setreplace-dev-tools"
 version = "0.0.0"
+# To update, set .python-version and the versions in .trunk/trunk.yaml to the latest one from
+# https://github.com/astral-sh/python-build-standalone/releases. If the minor version changes, also set it here, in
+# .trunk/configs/mypy.ini, and in .trunk/configs/ruff.toml. Then run `uv lock`.
 requires-python = ">=3.15,<3.16"
 
 [dependency-groups]
+# To update, set to the latest version from https://pypi.org/project/pytest here and in .trunk/trunk.yaml. Then run
+# `uv lock --upgrade`, which also updates the dependencies of pytest.
 dev = ["pytest==9.2.0"]
 
 [tool.uv]
 package = false
+# To update, see .circleci/setupPython.sh.
 required-version = "==0.14.0"
 
 [tool.pytest.ini_options]

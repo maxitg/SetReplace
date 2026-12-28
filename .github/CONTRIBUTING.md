@@ -354,7 +354,8 @@ field**_, and confirm. Your changes are now in and will be included in the next 
 ## Code structure
 
 The most important components of the package are the [Wolfram Language code](#wolfram-language-code)
-, [C++ code](#libsetreplace), [tests](#tests), [documentation](#documentation), and [various scripts](#scripts).
+, [C++ code](#libsetreplace), [tests](#tests), [documentation](#documentation), [various scripts](#scripts),
+and [dependencies](#dependencies).
 
 ### Wolfram Language code
 
@@ -619,6 +620,36 @@ All four scripts use functionality defined in the [DevUtils](/DevUtils) package.
 
 Note that the `pack.wls` script will auto-generate the paclet version number based on the number of commits to master
 from the checkpoint defined in [version.wl](/scripts/version.wl).
+
+### Dependencies
+
+Dependencies are declared in these files:
+
+| Type                    | Declared in                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------ |
+| CI images and tools     | [.circleci/config.yml](/.circleci/config.yml), [setupPython.sh](/.circleci/setupPython.sh) |
+| C++ libraries           | [CMakeLists.txt](/CMakeLists.txt)                                                          |
+| LibraryLink headers     | [WolframLanguageAPI.hpp](/libSetReplace/WolframLanguageAPI.hpp)                            |
+| Python and its packages | [pyproject.toml](/pyproject.toml)                                                          |
+| Linters                 | [.trunk/trunk.yaml](/.trunk/trunk.yaml)                                                    |
+
+The [requirements](/README.md#dependencies) of the built paclet should only be raised if there is a reason to:
+
+| Requirement                | Declared in                                                    |
+| -------------------------- | -------------------------------------------------------------- |
+| Wolfram Language           | [PacletInfo.m](/PacletInfo.m)                                  |
+| macOS                      | [CMakeLists.txt](/CMakeLists.txt)                              |
+| glibc                      | linux-build in [.circleci/config.yml](/.circleci/config.yml)   |
+| Visual C++ Redistributable | windows-build in [.circleci/config.yml](/.circleci/config.yml) |
+
+Comments that start with "To update, " explain what to change there and in other files. To list them, run:
+
+```bash
+git grep "To update, "
+```
+
+If you add a dependency, please add such a comment too, or, if the file can't have comments, put it in the closest file
+that can.
 
 ## Code Style
 
