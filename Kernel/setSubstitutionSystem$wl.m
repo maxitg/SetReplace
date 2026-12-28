@@ -334,7 +334,7 @@ leftHandSideScope[_, position_, depth_] /; depth == Length[position] := $$patter
 
 leftHandSideScope[heldRule_, position_, depth_] := Switch[
     {Extract[heldRule, Append[Take[position, depth], 0], HoldComplete], position[[depth + 1]]},
-  {HoldComplete[Condition], 2},
+  {HoldComplete[Condition], Except[0 | 1, _Integer]},
     Take[position, depth],
   {HoldComplete[PatternTest | Optional | Longest | Shortest], 2} |
       {HoldComplete[Verbatim | OptionsPattern | Blank | BlankSequence | BlankNullSequence], _},

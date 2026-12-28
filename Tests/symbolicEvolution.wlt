@@ -226,6 +226,12 @@
         {1, f[x]}
       ],
 
+      (* A Condition can have several tests. *)
+      VerificationTest[
+        SetReplace[#, {Condition[x_, x > 0, x < 5]} :> {x + 10}, Method -> "Symbolic"] & /@ {{2}, {7}},
+        {{12}, {7}}
+      ],
+
       VerificationTest[
         SetReplace[{1, a_}, {a_Integer, Verbatim[a_]} :> {f[a]}, Method -> "Symbolic"],
         {f[1]}
