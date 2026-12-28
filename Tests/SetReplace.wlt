@@ -291,13 +291,6 @@
         SameTest -> MatchQ
       ],
 
-      (*** kernel variables change from one event to the next ***)
-      VerificationTest[
-        SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, $ModuleNumber}}, 3],
-        {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
-        SameTest -> MatchQ
-      ],
-
       (*** symbols with constant own values are the vertices of their values ***)
       VerificationTest[
         Block[{x = 0, y, z}, y := 1/2; z := x;
@@ -452,6 +445,13 @@
         SetReplace[{{1}}, #, Method -> "LowLevel"],
         {SetReplace::lowLevelNotImplemented}
       ] & /@ {{{x_}} :> {{x, RandomReal[]}}, {{x_}} :> {{x, RandomInteger[10]}}, {{x_}} :> {{x, Hash[1]}}},
+
+      (*** kernel variables, which change as the kernel runs ***)
+      VerificationTest[
+        Head[SetReplace[{{1}}, {{x_}} :> {{x, $ModuleNumber}}, Method -> "LowLevel"]],
+        SetReplace,
+        {SetReplace::lowLevelNotImplemented}
+      ],
 
       (*** symbols with conditional own values ***)
       VerificationTest[
