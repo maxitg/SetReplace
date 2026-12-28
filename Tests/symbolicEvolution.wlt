@@ -65,10 +65,10 @@
         {Pattern[1, _][2], g[2, Pattern[1, _]]}
       ],
 
-      (** A pattern named List doesn't rename the lists of outputs **)
+      (** A pattern named List renames List heads in outputs, but not the list of outputs **)
       VerificationTest[
-        SetReplace[{{1}}, {List_[_]} :> {2}, Method -> "Symbolic"],
-        {2}
+        SetReplace[{f[1]}, {List_[_]} :> {2, {3}}, Method -> "Symbolic"],
+        {2, f[3]}
       ],
 
       (** Defaults in OptionsPattern and the heads that Blank requires are kept as written, as in Replace **)
