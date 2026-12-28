@@ -277,6 +277,7 @@
         Block[{CirclePlus, n = 0},
           SetAttributes[CirclePlus, NumericFunction];
           CirclePlus[_, _] := ++n;
+          Protect[CirclePlus];
           SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, CirclePlus[1, 2]}}, 3]],
         {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
         SameTest -> MatchQ
@@ -286,6 +287,7 @@
         Block[{Diamond, n = 0},
           Diamond := ++n;
           SetAttributes[Diamond, Constant];
+          Protect[Diamond];
           SetReplaceList[{{0, 0}}, {{a_, b_}} :> {{b, Diamond}}, 3]],
         {{{0, 0}}, {{0, p_}}, {{p_, q_}}, {{q_, s_}}} /; Unequal[0, p, q, s],
         SameTest -> MatchQ

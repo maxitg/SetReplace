@@ -271,7 +271,12 @@ atomPatternQ[_] := False;
    constant values (e.g., x = 0), as other values can change (e.g., r := RandomInteger[10]), and numeric expressions
    such as 1/2 or Pi/2. Expressions such as Unique[] or RandomReal[] are not, even if they evaluate to atoms or numbers.
    Anything else is not either, as freezing a value that should change gives wrong results without a message. *)
-SetAttributes[{deterministicQ, deterministicNumericQ, numericConstantQ}, HoldAllComplete];
+SetAttributes[{deterministicQ, deterministicNumericQ, numericConstantQ, builtInQ}, HoldAllComplete];
+
+(* Built-in symbols, whose definitions, if any, are read-protected. System` symbols without a built-in meaning, such as
+   CirclePlus or Diamond, can have user definitions, which are not, even if users protect them. *)
+builtInQ[symbol_Symbol] := Context[symbol] === "System`" && (MemberQ[Attributes[symbol], ReadProtected] ||
+  Quiet[OwnValues[symbol]] === {} && Quiet[DownValues[symbol]] === {});
 
 (* Symbols whose own values deterministicQ is checking. *)
 $symbolsWithCheckedValues = {};
@@ -283,9 +288,8 @@ deterministicQ[I] = True;
 deterministicQ[Nothing] = False;
 
 deterministicQ[symbol_Symbol] := Which[
-  (* Built-in constants, such as Pi or Degree. Built-in symbols are protected, unlike System` symbols without a
-     built-in meaning, such as Diamond, which users can define and give the Constant attribute. *)
-  Context[symbol] === "System`" && ContainsAll[Attributes[symbol], {Constant, Protected}], True,
+  (* Built-in constants, such as Pi or Degree. *)
+  builtInQ[symbol] && MemberQ[Attributes[symbol], Constant], True,
   (* Symbols that functions return on failure. *)
   MatchQ[HoldComplete[symbol], HoldComplete[$Failed | $Aborted | $Canceled | $TimedOut]], True,
   (* Kernel variables, such as $ModuleNumber or $Line, change as the kernel runs, and need not have readable values. *)
@@ -306,10 +310,9 @@ deterministicQ[symbol_Symbol] := Which[
 deterministicQ[_ ? unevaluatedAtomQ] := True;
 
 (* Built-in numeric functions, such as Times or Sin, of numbers and numeric constants. Other functions can have the
-   NumericFunction attribute and still give a new value each time, including System` ones without a built-in meaning,
-   such as CirclePlus, which are not protected. *)
+   NumericFunction attribute and still give a new value each time. *)
 deterministicQ[function_Symbol[args___]] :=
-  Context[function] === "System`" && ContainsAll[Attributes[function], {NumericFunction, Protected}] &&
+  builtInQ[function] && MemberQ[Attributes[function], NumericFunction] &&
     MatchQ[HoldComplete[args], HoldComplete[___ ? deterministicNumericQ]];
 
 deterministicQ[_] := False;
