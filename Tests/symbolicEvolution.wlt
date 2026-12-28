@@ -211,8 +211,8 @@
 
       (* The patterns of a rule inside a PatternTest function belong to that rule. *)
       VerificationTest[
-        SetReplace[{f[1]}, {u_ ? (Replace[#, {f[y_] :> y > 0, _ -> False}] &)} :> {g[u]}, Method -> "Symbolic"],
-        {g[f[1]]}
+        SetReplace[{f[1]}, {u_ ? (Replace[#, {f[y_] :> y > 0, _ -> False}] &)} :> {g[u], y}, Method -> "Symbolic"],
+        {g[f[1]], y}
       ],
 
       (* The test of a Condition sees only the pattern variables of its own pattern. *)
