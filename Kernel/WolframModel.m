@@ -57,7 +57,9 @@ fromInitSpec[rulesSpec_Rule, Automatic] := fromInitSpec[{rulesSpec}, Automatic];
 fromInitSpec[rulesSpec_List, Automatic] := Catenate[
   If[#2 === -1, ConstantArray[1, #1], ConstantArray[1, {##}]] & @@@
     Reverse /@ Sort[Normal[Merge[
-      Counts /@ Map[If[ListQ[#], Length[#], -1] &, If[ListQ[#], #, {#}] & /@ rulesSpec[[All, 1]], {2}], Max]]]];
+      Counts /@ Map[
+        If[Length[#] === 0 && # =!= {}, -1, Length[#]] &, If[ListQ[#], #, {#}] & /@ rulesSpec[[All, 1]], {2}],
+      Max]]]];
 
 declareMessage[
   WolframModel::noPatternAutomatic, "Automatic initial state is not supported for pattern rules `rulesSpec`"];
