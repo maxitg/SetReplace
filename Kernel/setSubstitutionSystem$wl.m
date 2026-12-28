@@ -280,19 +280,21 @@ renamePatternVariables[rule_] := ModuleScope[
     GroupBy[bindingPositions, Extract[heldRule, Append[#, 1], HoldComplete] &]]]
 ];
 
-(* Associations are atoms, and Position doesn't enter their keys, which can be patterns. So the associations that are
-   part of the pattern are $$association expressions while the pattern variables are renamed. The outermost ones are
-   replaced first, which makes the ones inside them visible to scope. *)
+(* Position enters the values of associations, and ReplacePart changes them in place, but neither works with keys. So
+   while the pattern variables are renamed, the associations of the pattern with patterns in keys are $$association
+   expressions, one at a time. Only these are built again, because building an association evaluates its keys and
+   values, which can give different ones if, e.g., a symbol in a key got a value after the association was made. *)
 
 associationsToExpressions[heldRule_] := FixedPoint[
-  Function[held, ReplacePart[held, # -> Extract[held, #, associationToExpression] & /@
-    Select[Position[held, _ ? heldAssociationQ], FreeQ[#, _Key] && scope[held, #] === $$pattern &]]],
+  Function[held, With[
+      {position = SelectFirst[Position[held, _ ? heldPatternKeysAssociationQ], scope[held, #] === $$pattern &]},
+    If[MissingQ[position], held, ReplacePart[held, position -> Extract[held, position, associationToExpression]]]]],
   heldRule];
 
 associationToExpression[association_] := $$association @@ Normal[association];
 
-Attributes[heldAssociationQ] = Attributes[heldAtomQ] = {HoldAllComplete};
-heldAssociationQ[expr_] := AssociationQ[Unevaluated[expr]];
+Attributes[heldPatternKeysAssociationQ] = Attributes[heldAtomQ] = {HoldAllComplete};
+heldPatternKeysAssociationQ[expr_] := AssociationQ[Unevaluated[expr]] && !FreeQ[Keys[expr, HoldComplete], _Pattern];
 heldAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 
 expressionsToAssociations[heldRule_] := heldRule /. $$association[rules___] :>

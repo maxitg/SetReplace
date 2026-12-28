@@ -254,6 +254,16 @@
         {2}
       ],
 
+      (* As in Replace, an association keeps its keys, even if a symbol in a key got a value after it was made. *)
+      VerificationTest[
+        Block[{k, association},
+          association = <|k -> 0, 1 -> 1, 2 -> x_|>;
+          k = 1;
+          SetReplace[{<|1 -> 1, 2 -> 5|>}, {association} :> {x}, Method -> "Symbolic"]
+        ],
+        {<|1 -> 1, 2 -> 5|>}
+      ],
+
       (* As in Replace, matched values are not substituted into atoms, such as an association that Rule evaluated, but
          they are into an association that RuleDelayed holds unevaluated. *)
       VerificationTest[
