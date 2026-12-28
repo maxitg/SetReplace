@@ -59,6 +59,42 @@
         ],
         Hold[WolframModel[{{1, 2}} -> {{1, 2}}, {{1, 2}}, 1]],
         {LibraryFunction::cfsa, WolframModel::lowLevelInitFailed}
+      ],
+
+      (** New vertices should not take the names of rule literals that are not in the initial state. **)
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{x_, y_, "blue"}} :> Module[{z}, {{x, z, "green"}, {z, y, "red"}}]|>,
+          {{1, 2, "blue"}},
+          1,
+          "FinalState",
+          Method -> "LowLevel"],
+        {{1, z_Symbol, "green"}, {z_Symbol, 2, "red"}},
+        SameTest -> MatchQ
+      ],
+
+      (* As "a", the new vertex would make the second rule fire. Initial vertices and literals are numbered together
+         in sorted order, so "a" gets 2, the first number after the initial state. *)
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{{x_}} :> Module[{n}, {{n, n}}], {{"a", "a"}} :> {{"boom"}}}|>,
+          {{1}},
+          Infinity,
+          "EventsCount",
+          Method -> "LowLevel",
+          "EventSelectionFunction" -> #],
+        1
+      ] & /@ {"GlobalSpacelike", None},
+
+      (* Literals only in rule inputs. As "a", the new vertex would make the second rule fire. *)
+      VerificationTest[
+        WolframModel[
+          <|"PatternRules" -> {{{x_}} :> Module[{n}, {{n, n}}], {{"a", "a"}} :> {}}|>,
+          {{1}},
+          Infinity,
+          "EventsCount",
+          Method -> "LowLevel"],
+        1
       ]
     }
   |>

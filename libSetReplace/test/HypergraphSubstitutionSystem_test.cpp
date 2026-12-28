@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <functional>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 #include <vector>
 
@@ -352,6 +354,99 @@ TEST(HypergraphSubstitutionSystem, abortKeepsNoMatchesOfRemovedTokens) {
     atomsIndex.removeTokens({0, 1});
     matcher.addMatchesInvolvingTokens({}, doNotAbort);
     EXPECT_TRUE(matcher.allMatches().empty()) << "abort at poll " << abortPoll;
+  }
+}
+
+TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleAtoms) {
+  // Explicit atoms 2 (input of the second rule) and 3 (its output) are not in the initial state. The atom created by
+  // the first rule must differ from both: as 2, it would make the second rule match the new token, and as 3, it would
+  // be the same vertex as the output literal.
+  HypergraphSubstitutionSystem system(
+      {{{{-1}}, {{-2, -2}}}, {{{2, 2}}, {{3}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
+  const auto tokens = system.tokens();
+  ASSERT_EQ(tokens.size(), 2);
+  EXPECT_EQ(tokens[1][0], tokens[1][1]);
+  EXPECT_GT(tokens[1][0], 3);
+}
+
+TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleInputAtoms) {
+  // Explicit atom 2 only in a rule input. As 2, the new atom would make the second rule fire.
+  HypergraphSubstitutionSystem system(
+      {{{{-1}}, {{-2, -2}}}, {{{2, 2}}, {}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
+  const auto tokens = system.tokens();
+  ASSERT_EQ(tokens.size(), 2);
+  EXPECT_NE(tokens[1][0], 2);
+}
+
+TEST(HypergraphSubstitutionSystem, newAtomsDoNotReuseExplicitRuleOutputAtoms) {
+  // Explicit atom 2 only in a rule output. As 2, the new atom would be the same vertex as that literal.
+  HypergraphSubstitutionSystem system(
+      {{{{-1}}, {{-2, 2}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 1);
+  const auto tokens = system.tokens();
+  ASSERT_EQ(tokens.size(), 2);
+  EXPECT_NE(tokens[1][0], 2);
+}
+
+// The error that a function throws, or nothing if it does not throw one.
+std::optional<HypergraphSubstitutionSystem::Error> thrownError(const std::function<void()>& function) {
+  try {
+    function();
+  } catch (const HypergraphSubstitutionSystem::Error& error) {
+    return error;
+  }
+  return std::nullopt;
+}
+
+TEST(HypergraphSubstitutionSystem, newAtomsStartAfterLargestAtom) {
+  HypergraphSubstitutionSystem system({{{{-1}}, {{-2}}}}, {{1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replaceOnce(doNotAbort), 1);
+  EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{1}, {2}}));
+}
+
+TEST(HypergraphSubstitutionSystem, newAtomsUpToLargestAtomValue) {
+  HypergraphSubstitutionSystem system(
+      {{{{-1}}, {{-2}}}}, {{max64int - 1}}, 1, {}, HypergraphMatcher::EventDeduplication::None, 0);
+  EXPECT_EQ(system.replaceOnce(doNotAbort), 1);
+  EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{max64int - 1}, {max64int}}));
+  // No atom is left for the second event, which is not added.
+  EXPECT_EQ(thrownError([&system]() { system.replaceOnce(doNotAbort); }),
+            HypergraphSubstitutionSystem::Error::AtomCountOverflow);
+  EXPECT_EQ(system.events().size(), 2);
+  EXPECT_EQ(system.tokens().size(), 2);
+}
+
+TEST(HypergraphSubstitutionSystem, eventDeduplicationNewAtomsAfterExplicitRuleAtoms) {
+  // The first rule creates {m, m + 1}, where the new atom m + 1 comes right after the explicit atom m. The other two
+  // rules turn it into {{-3, m, 1}} and {{m + 1, -3, 1}}, which are not isomorphic, so both events must stay. Both
+  // orders of these rules, because the isomorphism check treats its two outputs differently. m is above the atom that
+  // isomorphic() appends to every token.
+  constexpr Atom m = 1'000'000'000'000'000'000;
+  const Rule newAtomRule = {{{-1}}, {{m, -2}}, EventSelectionFunction::All};
+  const Rule secondRule = {{{-1, -2}}, {{-3, -1, 1}}, EventSelectionFunction::All};
+  const Rule thirdRule = {{{-1, -2}}, {{-2, -3, 1}}, EventSelectionFunction::All};
+  for (const auto& rules :
+       {std::vector<Rule>{newAtomRule, secondRule, thirdRule}, std::vector<Rule>{newAtomRule, thirdRule, secondRule}}) {
+    HypergraphSubstitutionSystem system(
+        rules, {{1}}, max64int, {}, HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs, 0);
+    EXPECT_EQ(system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort), 3);
+    EXPECT_EQ(system.tokens()[1], (AtomsVector{m, m + 1}));
+  }
+
+  // With the explicit atom max64int - 1, the new atom is max64int, and the other two rules have no atom left. Their
+  // outputs must still be compared without an overflow, which only UBSan detects here, because the evolution throws
+  // AtomCountOverflow either way.
+  const Rule nearMaximumRule = {{{-1}}, {{max64int - 1, -2}}, EventSelectionFunction::All};
+  for (const auto& rules : {std::vector<Rule>{nearMaximumRule, secondRule, thirdRule},
+                            std::vector<Rule>{nearMaximumRule, thirdRule, secondRule}}) {
+    HypergraphSubstitutionSystem system(
+        rules, {{1}}, max64int, {}, HypergraphMatcher::EventDeduplication::SameInputSetIsomorphicOutputs, 0);
+    EXPECT_EQ(
+        thrownError([&system]() { system.replace(HypergraphSubstitutionSystem::StepSpecification(), doNotAbort); }),
+        HypergraphSubstitutionSystem::Error::AtomCountOverflow);
+    EXPECT_EQ(system.tokens(), (std::vector<AtomsVector>{{1}, {max64int - 1, max64int}}));
   }
 }
 }  // namespace SetReplace
