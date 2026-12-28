@@ -182,10 +182,13 @@ dependency is worth it, please open a feature request first to discuss it. If yo
 function, you are always welcome to add the function to _SetReplace_, but you will have to improve it to follow the same
 quality standards as the rest of the code.
 
-The unit tests are particularly important if you are implementing a weed fix, as it is crucial to make sure the weed you
-are fixing is not going to return in the future. And if you are implementing a new function, unit tests should cover not
-only the functionality but also the behavior in case the function is called with invalid arguments. Each function should
-have at least some unit tests; there is a test in [meta.wlt](/Tests/meta.wlt) to enforce that.
+The purpose of unit tests is to catch future regressions. They are particularly important if you are implementing a weed
+fix, as it is crucial to make sure the weed you are fixing is not going to return in the future. And if you are
+implementing a new function, unit tests should cover not only the functionality but also the behavior in case the
+function is called with invalid arguments. Each function should have at least some unit tests; there is a test in
+[meta.wlt](/Tests/meta.wlt) to enforce that. However, if a test is unlikely to ever catch a regression, because it only
+restates the code, or because it relies on the internal implementation so that it cannot distinguish between a
+regression and a refactor, it probably shouldn't exist.
 
 If sharing variables among multiple tests, use [`With`](https://reference.wolfram.com/language/ref/With.html) instead
 of [`Module`](https://reference.wolfram.com/language/ref/Module.html) or global assignment, because otherwise, variables
@@ -208,10 +211,11 @@ fact, `.nb` files are listed in the `.gitignore` file precisely so that you cann
 
 Each pull request message should include motivation, information on what was changed, optional comments for the reviewer
 about the implementation, and **examples**, including screenshots if the output is
-a [`Graphics`](https://reference.wolfram.com/language/ref/Graphics.html) object. If your pull request closes an existing
-issue (as it generally should, as it's best to discuss your changes before implementing them), reference that issue in
-your pull request message. For an example of a good pull request message,
-see [#268](https://github.com/maxitg/SetReplace/pull/268).
+a [`Graphics`](https://reference.wolfram.com/language/ref/Graphics.html) object. The goal of the message is to reduce
+the total time it takes to read the message and the code, or to say something the code doesn't. So, don't make it
+longer than it needs to be. If your pull request closes an existing issue (as it generally should, as it's best to
+discuss your changes before implementing them), reference that issue in your pull request message. For an example of a
+good pull request message, see [#268](https://github.com/maxitg/SetReplace/pull/268).
 
 Next, assign the labels.
 The convention for labels is the same as for [issues](#types-and-labels), and usually, labels will be the same as in the
