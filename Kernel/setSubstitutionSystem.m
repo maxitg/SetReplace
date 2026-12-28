@@ -294,9 +294,13 @@ inertConditionSimpleRuleQ[
     (* empty expressions/subsets are not supported in the input, conditions are not supported *)
     inertCondition[left : {{__ ? atomPatternQ}..}, True]
     :> Module[newAtoms : {___ ? unevaluatedAtomQ}, right : {{___}...}]] := Module[{p, localAtoms},
-  (* Output elements other than pattern names and Module variables must be deterministic. *)
+  (* Output elements other than pattern names and Module variables must be deterministic. C++ code evaluates them once,
+     so they cannot contain pattern names or Module variables either (e.g., x + 1 or Sin[1] with a pattern named Sin). *)
   localAtoms = Join[Cases[left, Verbatim[Pattern][name_, _] :> Hold[name], {2}], Map[Hold, Hold[newAtoms], {2}][[1]]];
-  AllTrue[Complement[Catenate[Map[Hold, Hold[right], {3}][[1]]], localAtoms], Apply[deterministicQ]] &&
+  AllTrue[
+    Complement[Catenate[Map[Hold, Hold[right], {3}][[1]]], localAtoms],
+    ContainsNone[Cases[#, symbol_Symbol :> Hold[symbol], {0, Infinity}, Heads -> True], localAtoms] &&
+      Apply[deterministicQ, #] &] &&
   ConnectedGraphQ @ Graph[
     Flatten[Apply[
         UndirectedEdge,

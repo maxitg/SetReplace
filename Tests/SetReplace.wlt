@@ -271,6 +271,28 @@
         {{{1, 2}}, False}
       ],
 
+      (*** expressions with pattern names or Module variables, even as heads, are not constants ***)
+      VerificationTest[
+        SetReplace[{{1}}, #],
+        {{2}}
+      ] & /@ {{{E_}} :> {{E + 1}}, {{I_}} :> {{I + 1}}},
+
+      (* Built with Apply, as Module would rename the pattern name of a rule written out. *)
+      VerificationTest[
+        Module[{c}, NumericQ[c] = True; SetReplace[{{1}}, RuleDelayed @@ Hold[{{c_}}, {{c + 1}}]]],
+        {{2}}
+      ],
+
+      VerificationTest[
+        MatchQ[SetReplace[{{1}}, {{a_}} :> Module[{E}, {{a, E + 1}}]], {{1, 1 + Except[E, _Symbol]}}],
+        True
+      ],
+
+      VerificationTest[
+        SetReplace[{{Cos}}, {{Sin_}} :> {{Sin[1]}}],
+        {{Cos[1]}}
+      ],
+
       (** Examples not supported by LowLevel implementation **)
 
       (*** not a hypergraph ***)
