@@ -351,12 +351,13 @@ General::noLowLevel =
   "Low level implementation was not compiled for your system type.";
 
 General::lowLevelNotImplemented =
-  "Low level implementation is only available for local rules, " <>
-  "and only for sets of lists (hypergraphs).";
+  "Low level implementation is only available for local rules and sets of lists (hypergraphs), " <>
+  "and only if rule outputs are pattern names, Module variables or constants such as 1/2, not symbols with values.";
 
 General::symbNotImplemented =
-  "Custom event ordering, selection and deduplication are only available for local rules, " <>
-  "and only for sets of lists (hypergraphs).";
+  "Custom event ordering, selection and deduplication are only available for local rules and sets of lists " <>
+  "(hypergraphs), and only if rule outputs are pattern names, Module variables or constants such as 1/2, not " <>
+  "symbols with values.";
 
 setSubstitutionSystem[
       rules_ ? setReplaceRulesQ,
