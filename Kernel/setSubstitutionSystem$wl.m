@@ -271,7 +271,7 @@ renamePatternVariables[rule_] := ModuleScope[
   (* An invalid name on the left-hand side is reported once here, rather than at every match. Patterns elsewhere are
      kept as written, as in Replace. *)
   FirstCase[
-    Extract[heldRule, bindingPositions, HoldComplete],
+    expressionsToAssociations[Extract[heldRule, bindingPositions, HoldComplete]],
     HoldComplete[p : Verbatim[Pattern][Except[_Symbol], _]] :> (Message[Pattern::patvar, p]; Throw[$Failed])];
   First @ expressionsToAssociations @ ReplacePart[heldRule, Catenate @ KeyValueMap[
     Function[{name, nameBindings}, Thread[
