@@ -160,7 +160,11 @@ expr : wolframModel[rulesSpec_ ? wolframModelRulesSpecQ,
   patternRules = fromRulesSpec[rulesSpec];
   initialSet = fromInitSpec[rulesSpec, initSpec];
   {steps, terminationReasonOverride, optionsOverride, abortBehavior} =
-    fromStepsSpec[initialSet, stepsSpec, OptionValue[TimeConstraint], OptionValue["EventSelectionFunction"]];
+    fromStepsSpec[
+      initialSet,
+      stepsSpec,
+      OptionValue[TimeConstraint],
+      Replace[OptionValue["EventSelectionFunction"], $eventSelectionFunctions]];
   overridenOptionValue = OptionValue[WolframModel, Join[optionsOverride, {o}], #] &;
   evolution = If[initialSet =!= $Failed,
     Check[

@@ -9,6 +9,7 @@ PackageExport["$SetReplaceMethods"]
    All SetReplace* and WolframModel functions use argument checks and implementation done here. *)
 
 PackageScope["$eventOrderingFunctions"]
+PackageScope["$eventSelectionFunctions"]
 
 PackageScope["setReplaceRulesQ"]
 PackageScope["stepCountQ"]
@@ -104,7 +105,7 @@ $stepSpecNamesInErrorMessage = <|
 
 stepCountQ[n_] := IntegerQ[n] && n >= 0 || n == \[Infinity];
 
-multiwayEventSelectionFunctionQ[None | "MultiwaySpacelike"] = True;
+multiwayEventSelectionFunctionQ[None | $spacelike] = True;
 
 multiwayEventSelectionFunctionQ[_] = False;
 
@@ -308,7 +309,11 @@ setSubstitutionSystem[
       returnOnAbortQ_,
       o : OptionsPattern[]] /;
         stepSpecQ[
-          caller, set, stepSpec, OptionValue[setSubstitutionSystem, {o}, "EventSelectionFunction"]] := ModuleScope[
+          caller,
+          set,
+          stepSpec,
+          Replace[OptionValue[setSubstitutionSystem, {o}, "EventSelectionFunction"], $eventSelectionFunctions]
+        ] := ModuleScope[
   method = OptionValue[Method];
   timeConstraint = OptionValue[TimeConstraint];
   eventOrderingFunction = parseEventOrderingFunction[caller, OptionValue["EventOrderingFunction"]];
