@@ -137,36 +137,6 @@ jobs:
       - store_test_results:
           path: TestResults
 
-  cpp-32-test:
-    docker:
-      - image: i386/alpine:3.25.1@sha256:2563ae40d904dae1d7b880f7349a0c985b003d54b3bba15ecc53a2e3a9a7d0ca
-        auth:
-          username: maxitg
-          password: $DOCKERHUB_PASSWORD
-
-    steps:
-      - checkout
-
-      - run:
-          name: Install Required Tools
-          command: apk add --no-cache bash git g++ make cmake
-
-      - run:
-          name: Build
-          command: |
-            mkdir build
-            cd build
-            cmake .. -DSET_REPLACE_BUILD_TESTING=ON \
-                     -DSET_REPLACE_ENABLE_ALLWARNINGS=ON
-            cmake --build .
-
-      - run:
-          name: Test
-          command: ./libSetReplaceTest.sh
-
-      - store_test_results:
-          path: TestResults
-
   linux-build:
     docker:
       # To update, only change the digest, as a newer Ubuntu can raise the glibc version that the paclet requires. It is
@@ -283,7 +253,6 @@ workflows:
       - macos-build
       - windows-build
       - cpp-test
-      - cpp-32-test
       - wolfram-language-paclet-test:
           requires:
             - linux-build

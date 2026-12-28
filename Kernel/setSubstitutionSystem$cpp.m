@@ -13,8 +13,7 @@ importLibSetReplaceFunction[
    Integer,                  (* event selection function *)
    {Integer, 1, "Constant"}, (* ordering function index, forward / reverse, function, forward / reverse, ... *)
    Integer,                  (* event deduplication *)
-   (* random seed, passed as two numbers because LibraryLink does not support unsigned ints *)
-   {Integer, 1, "Constant"}},
+   Integer},                 (* random seed *)
   "Void"];
 
 importLibSetReplaceFunction[
@@ -105,9 +104,10 @@ ruleAtomsToIndices[left_ :> right_, globalIndex_, localIndex_] := ModuleScope[
 ];
 
 $unset = -1;
+$maxInt64 = 2^63 - 1;
 $maxUInt32 = 2^32 - 1;
 
-(* LibraryLink only accepts machine-size numbers. Larger limits can never be reached, so they are passed as $unset. *)
+(* LibraryLink only accepts machine-size numbers. Larger limits can never be reached, so they are passed as disabled. *)
 $unreachableStepLimit = _Integer ? (# > Developer`$MaxMachineInteger &);
 $unreachableTimeConstraint = _ ? (# > $MaxMachineNumber &);
 
@@ -126,7 +126,7 @@ $terminationReasonCodes = <|
 (* GlobalSpacelike is syntactic sugar for "EventSelectionFunction" -> "MultiwaySpacelike", "MaxDestroyerEvents" -> 1 *)
 
 maxDestroyerEvents[_, $globalSpacelike] = 1;
-maxDestroyerEvents[Automatic | _ ? MissingQ | Infinity | $unreachableStepLimit, _] = $unset;
+maxDestroyerEvents[Automatic | _ ? MissingQ | Infinity | $unreachableStepLimit, _] = $maxInt64;
 maxDestroyerEvents[n_, _] := n;
 
 (* 0 -> All
@@ -180,7 +180,7 @@ setSubstitutionSystem$cpp[
     maxDestroyerEvents[stepSpec[$maxDestroyerEvents], eventSelectionFunction],
     Catenate[Replace[eventOrderingFunction, $orderingFunctionCodes, {2}]],
     Replace[eventDeduplication, $eventDeduplicationCodes],
-    IntegerDigits[RandomInteger[{0, $maxUInt32}], 2^16, 2]
+    RandomInteger[{0, $maxUInt32}]
   ];
   (* Null on success. Otherwise, a LibraryFunctionError, or the unevaluated call if LibraryLink rejected an argument. *)
   If[initResult =!= Null,
@@ -199,7 +199,7 @@ setSubstitutionSystem$cpp[
       setID,
       stepSpec /@ {
           $maxEvents, $maxGenerationsLocal, $maxFinalVertices, $maxFinalVertexDegree, $maxFinalExpressions} /.
-        {Infinity | (_ ? MissingQ) | $unreachableStepLimit -> $unset},
+        {Infinity | (_ ? MissingQ) | $unreachableStepLimit -> $maxInt64},
       Replace[timeConstraint, Infinity | $unreachableTimeConstraint -> $unset]]
   ,
     abortedQ = True
