@@ -271,7 +271,7 @@ atomPatternQ[_] := False;
    constant values (e.g., x = 0), as other values can change (e.g., r := RandomInteger[10]), and numeric expressions
    such as 1/2 or Pi/2. Expressions such as Unique[] or RandomReal[] are not, even if they evaluate to atoms or numbers.
    Anything else is not either, as freezing a value that should change gives wrong results without a message. *)
-SetAttributes[{deterministicQ, deterministicNumericQ}, HoldAllComplete];
+SetAttributes[{deterministicQ, deterministicNumericQ, numericConstantQ}, HoldAllComplete];
 
 (* Symbols whose own values deterministicQ is checking. *)
 $symbolsWithCheckedValues = {};
@@ -312,18 +312,22 @@ deterministicQ[function_Symbol[args___]] :=
 
 deterministicQ[_] := False;
 
+(* Constants that are numbers. deterministicQ comes first, as NumericQ runs up values (e.g.,
+   UpValues[c] = {HoldPattern[NumericQ[c]] :> ...}). *)
+deterministicNumericQ[expr_] := deterministicQ[expr] && numericConstantQ[expr];
+
 (* Works around a Wolfram Language weed: NumericQ gives False for unevaluated numeric expressions such as
-   Unevaluated[1/2] and Unevaluated[I], although its documentation says they are numeric. *)
-deterministicNumericQ[I] = True;
+   Unevaluated[1/2] and Unevaluated[I], although its documentation says they are numeric. So only atoms go to NumericQ,
+   and constants made with numeric functions are numeric, as deterministicQ only accepts numeric arguments for them. *)
+numericConstantQ[I] = True;
 
-(* A symbol with a constant own value is also numeric if the value is (e.g., k + 1 with k = 5). deterministicQ comes
-   first, as NumericQ runs up values (e.g., UpValues[c] = {HoldPattern[NumericQ[c]] :> ...}). *)
-deterministicNumericQ[symbol_Symbol] := deterministicQ[symbol] && (NumericQ[Unevaluated[symbol]] ||
-  MatchQ[Quiet[OwnValues[symbol]], {Verbatim[HoldPattern][_Symbol] :> _ ? deterministicNumericQ}]);
+(* A symbol with a constant own value is also numeric if the value is (e.g., k + 1 with k = 5). *)
+numericConstantQ[symbol_Symbol] := NumericQ[Unevaluated[symbol]] ||
+  MatchQ[Quiet[OwnValues[symbol]], {Verbatim[HoldPattern][_Symbol] :> _ ? numericConstantQ}];
 
-deterministicNumericQ[atom_ ? unevaluatedAtomQ] := deterministicQ[atom] && NumericQ[Unevaluated[atom]];
+numericConstantQ[atom_ ? unevaluatedAtomQ] := NumericQ[Unevaluated[atom]];
 
-deterministicNumericQ[expr_] := deterministicQ[expr];
+numericConstantQ[_] := True;
 
 inertConditionSimpleRuleQ[
     (* empty expressions/subsets are not supported in the input, conditions are not supported *)
