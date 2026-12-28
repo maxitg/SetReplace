@@ -29,6 +29,9 @@ elif [[ ${os} == "Darwin" && ${arch} == "x86_64" ]]; then
 elif [[ ${os} == "Linux" && ${arch} == "x86_64" ]]; then
   libraryResourcesDirName=Linux-x86-64
   libraryExtension=so
+elif [[ ${os} == "Linux" && ${arch} == "aarch64" ]]; then
+  libraryResourcesDirName=Linux-ARM64
+  libraryExtension=so
 elif [[ ${os} =~ ^(MINGW|MSYS|CYGWIN) && ${machine} == "x86_64" ]]; then # Windows
   libraryResourcesDirName=Windows-x86-64
   libraryExtension=dll
