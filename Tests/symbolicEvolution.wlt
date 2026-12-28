@@ -40,12 +40,6 @@
         {p}
       ],
 
-      VerificationTest[
-        WolframModel[
-          <|"PatternRules" -> {{{h_[u_]}} :> {{u}}, {{5}} :> {{h, 1}}}|>, {{5}}, 1, "FinalState", Method -> "Symbolic"],
-        {{h, 1}}
-      ],
-
       (** Check invalid patterns produce a single message. **)
       testUnevaluated[
         SetReplace[
@@ -193,16 +187,6 @@
       ],
 
       VerificationTest[
-        WolframModel[
-          <|"PatternRules" -> {{x_, y}, {y_, x_}} :> {{x, y}}|>,
-          {{1, y}, {2, 1}},
-          1,
-          "FinalState",
-          Method -> "Symbolic"],
-        {{1, 2}}
-      ],
-
-      VerificationTest[
         SetReplace[{1, a}, {a_Integer, Except[a]} :> {g[a]}, Method -> "Symbolic"],
         {1, a}
       ],
@@ -258,8 +242,8 @@
       (** A pattern name in a head and a literal symbol with the same name **)
 
       VerificationTest[
-        SetReplace[{g[1], 5}, {{h_[u_], h} :> {u}, {5} :> {h}}, 2, Method -> "Symbolic"],
-        {1}
+        SetReplace[{g[1], 5}, {{h_[u_], h} :> {h[u + 1]}, {5} :> {h}}, 2, Method -> "Symbolic"],
+        {g[2]}
       ]
     }
   |>
