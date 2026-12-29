@@ -85,6 +85,21 @@
 
       randomDegenerateGraphMatchTests[edgeCount_, edgeLength_, graphCount_, method_] :=
         randomDegenerateGraphMatchTestsWithFunction[edgeCount, edgeLength, graphCount, matchingFunction[method]];
+
+      (* Here we make the rule degenerate instead, and check it no longer matches, i.e., {{0, 0}} -> {} should not match
+         {{0, 1}}. The rule uses up all hyperedges but has fewer vertices, so it can never match. Unlike two random
+         graphs, the rule and the init are almost the same here, so the match has to check every repeated vertex. *)
+      randomDegenerateRuleMatchTests[edgeCount_, edgeLength_, graphCount_, method_] := ModuleScope[
+        tests = randomConnectedGraphs[edgeCount, edgeLength, graphCount];
+        Map[
+          With[{set1 = #[[1]], identifiedVertex1 = #[[2, 1]], identifiedVertex2 = #[[2, 2]], set2 = #[[3]]},
+            VerificationTest[
+              Not @ matchingFunction[method][
+                <|"Init" -> set1, "HypergraphRule" -> ((set2 /. identifiedVertex1 -> identifiedVertex2) -> {})|>]]] &,
+          BlockRandom[
+            {#, RandomSample[Union @@ #, 2], RandomSample[#]} & /@ tests,
+            RandomSeeding -> ToString[{"randomDegenerateRuleMatchTest", edgeCount, edgeLength, graphCount}]]]
+      ];
     ),
     "tests" -> {
       (** Complex matching **)
@@ -123,19 +138,32 @@
 
       (** Random tests **)
 
+      (* "Symbolic" and MultisetSubstitutionSystem try hyperedges in every order, so most of their tests use
+         4 hyperedges, which only have 24 orders. The tests with 6 hyperedges (720 orders) are slow, but are needed to
+         check that no orders are skipped if there are many of them. *)
+
       randomSameGraphMatchTests[##, "LowLevel"] & @@@ {{10, 2, 10000}, {10, 3, 5000}, {10, 6, 1000}},
       {randomSameGraphMatchTests[##, "Symbolic"], randomSameGraphMatchTests[##, MultisetSubstitutionSystem]} & @@@
-        {{6, 2, 5000}, {6, 3, 500}, {6, 10, 100}},
+        {{6, 2, 500}, {6, 3, 50}, {6, 10, 10}},
+      Function[{method},
+        randomSameGraphMatchTests[##, method] & @@@ {{4, 2, 500}, {4, 3, 100}, {4, 10, 50}}] /@ $methods,
 
       randomDistinctGraphMatchTests[##, "LowLevel"] & @@@ {{10, 2, 10000}, {10, 3, 10000}, {10, 6, 10000}},
       {randomDistinctGraphMatchTests[##, "Symbolic"],
           randomDistinctGraphMatchTests[##, MultisetSubstitutionSystem]} & @@@
-        {{6, 2, 5000}, {6, 3, 5000}, {6, 6, 5000}},
+        {{6, 2, 500}, {6, 3, 500}, {6, 6, 500}},
+      Function[{method},
+        randomDistinctGraphMatchTests[##, method] & @@@ {{4, 2, 500}, {4, 3, 500}, {4, 6, 200}}] /@ $methods,
 
       randomDegenerateGraphMatchTests[##, "LowLevel"] & @@@ {{10, 2, 10000}, {10, 3, 5000}, {10, 6, 1000}},
       {randomDegenerateGraphMatchTests[##, "Symbolic"],
           randomDegenerateGraphMatchTests[##, MultisetSubstitutionSystem]} & @@@
-        {{6, 2, 5000}, {6, 3, 500}, {6, 10, 100}}
+        {{6, 2, 500}, {6, 3, 50}, {6, 10, 10}},
+      Function[{method},
+        randomDegenerateGraphMatchTests[##, method] & @@@ {{4, 2, 500}, {4, 3, 100}, {4, 10, 50}}] /@ $methods,
+
+      Function[{method},
+        randomDegenerateRuleMatchTests[##, method] & @@@ {{4, 2, 500}, {4, 3, 100}, {4, 10, 50}}] /@ $methods
     }
   |>
 |>
