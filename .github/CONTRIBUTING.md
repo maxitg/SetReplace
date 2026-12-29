@@ -352,21 +352,23 @@ We merge pull requests with [Trunk Merge Queue](https://docs.trunk.io/merge-queu
 message of your pull request are up to date**_, as they become the commit message. Then, add it to the queue in one of
 these ways:
 
+- Check the box in Trunk's comment on the pull request.
 - Click "Add to Merge Queue" on the pull request page, which needs Trunk's
   [browser extension](https://docs.trunk.io/merge-queue/browser-extensions) for Chrome or Firefox.
 - Run `./trunk merge 123`, where `123` is the pull request number. Log in with `./trunk login` first.
 
-Both need a Trunk account that is a member of our Trunk organization. If you don't have one, comment `/trunk merge` on
-the pull request. Otherwise, please avoid these comments to keep the discussion easy to follow.
+The extension and `./trunk` need a Trunk account that is a member of our Trunk organization. Please don't comment
+`/trunk merge`, to keep the discussion easy to follow.
 
 You don't need to wait for the checks or the approval, Trunk will do that for you. It then tests your changes on top of
 the latest master and the pull requests ahead of yours in the queue, and merges them if everything passes. So, you don't
 need to rebase if your pull request is merely behind master, only if it has conflicts. Congratulations! :tada: Your
 changes are now in and will be included in the next release.
 
-If the tests fail, Trunk removes the pull request from the queue, and the details are linked from its Trunk Merge Queue
-check. If the failure has nothing to do with your changes (e.g., a CI outage), add it to the queue again. To remove a
-pull request from the queue yourself, click "Remove" in the extension or run `./trunk merge cancel 123`.
+Trunk keeps its comment up to date, so you can see there if the pull request is in the queue. If the tests fail, Trunk
+removes it from the queue and adds the details to the comment. If the failure has nothing to do with your changes (e.g.,
+a CI outage), add the pull request to the queue again. To remove it from the queue yourself, click "Remove" in the
+extension or run `./trunk merge cancel 123`. If you can't use either, comment `/trunk cancel`.
 
 ## Code structure
 
