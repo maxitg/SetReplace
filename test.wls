@@ -86,6 +86,13 @@ $testFiles = If[Length @ $commandLineArgs >= 1,
   FileNames[FileNameJoin[{AbsoluteFileName["."], "Tests", "*.wlt"}]]
 ];
 
+(* Only the last part of a repeated file would run. *)
+If[!DuplicateFreeQ[$testFiles],
+  Print["Each test file can only be specified once. Repeated: ",
+    StringRiffle[FileBaseName /@ Keys[Select[Counts[$testFiles], # > 1 &]], ", "], "."];
+  Exit[1];
+];
+
 If[!FileExistsQ[#],
   Print["Test file ", #, " does not exist."];
   Exit[1];
@@ -111,9 +118,11 @@ importAsHeldExpression[file_] := Module[{exprs},
   exprs
 ];
 
-readTestGroups[file_] := Append[KeyMap[ReleaseHold, #], "part" -> Lookup[$testParts, file, All]] & /@
+readTestGroups[file_] := Append[KeyMap[ReleaseHold, #], "file" -> file] & /@
   ReleaseHold @ Map[Hold, importAsHeldExpression[file], {5}];
 $testGroups = Join @@ readTestGroups /@ $testFiles;
+
+$selectedTestCounts = <||>;
 
 (* Interleaved, because tests of similar difficulty are usually next to each other. *)
 takePart[tests_, All] := tests;
@@ -133,7 +142,7 @@ removeHoldFormFromInputString[input_String] := StringReplace[
 ];
 
 $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
-    testList, testResults, testReport, options, parallelQ, runInit, failedTests,
+    testList, testResults, testReport, options, parallelQ, part, runInit, failedTests,
     requiresFrontEnd, probablyRequiresFrontEnd, bodyWrapper},
   (* Notify the user which test group we are running *)
   testGroupNameAndPadding = testGroupName <> StringJoin[ConstantArray[" ", Max[40 - StringLength[testGroupName], 1]]];
@@ -146,6 +155,7 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
   options = Association[ReleaseHold[Lookup[testGroup, "options", <||>]]];
   parallelQ = $allowParallelization && Lookup[options, "Parallel", True];
   requiresFrontEnd = Lookup[options, "RequiresFrontEnd", probablyRequiresFrontEnd];
+  part = Lookup[$testParts, testGroup["file"], All];
 
   resetTestStatus = "\r\033[" <> ToString[StringLength[testGroupNameAndPadding]] <> "C\033[K";
   writeTestStatus[status___] := WriteString["stdout", resetTestStatus, status];
@@ -157,13 +167,16 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
     (* Run init, changing VerificationTest to test in all definitions *)
     runInit[] := ReleaseHold[testGroup["init"] /. VerificationTest -> constrainedTest];
     runCleanup[] := ReleaseHold[testGroup["cleanup"] /. VerificationTest -> constrainedTest];
+    (* Runs of different parts need the same list of tests, even if it is made with unseeded random functions. *)
+    If[part =!= All, SeedRandom[testGroupName]];
     runInit[];
     If[parallelQ, ParallelEvaluate[runInit[]]];
 
     (* Make a list of tests, but don't run them yet *)
     writeTestStatus[$cyanColor, "[0/...]", $endColor];
     testList = takePart[
-      Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]], testGroup["part"]];
+      Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]], part];
+    $selectedTestCounts[testGroup["file"]] = Lookup[$selectedTestCounts, testGroup["file"], 0] + Count[testList, _test];
     testCount = Length[testList];
     writeTestStatus[$cyanColor, "[0/", testCount, "]", $endColor];
 
@@ -249,6 +262,12 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
   (* Return the report, we'll need it later *)
   testGroupName -> testReport
 ]], $testGroups]];
+
+(* A part can become empty if tests are removed from a file. A single group can be empty, as groups can be small. *)
+If[$testParts[#] =!= All && Lookup[$selectedTestCounts, #, 0] === 0,
+  Print[$redColor, "The selected part of ", FileBaseName[#], " has no tests.", $endColor];
+  $successQ = False;
+] & /@ Keys[$testParts];
 
 (* Create a notebook with results *)
 

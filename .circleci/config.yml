@@ -68,7 +68,7 @@ jobs:
 
       - run:
           name: Test
-          # This assumes parallelism: 4 and would not run all tests otherwise.
+          # The tests are split for parallelism: 4, so this fails with any other value.
           command: ./.circleci/withCpuLimit.py ./.circleci/test.sh
 
       - run:

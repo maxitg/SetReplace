@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -eo pipefail
 
+if [[ ${CIRCLE_NODE_TOTAL} -ne 4 ]]; then
+  echo "The tests are split between 4 containers, but there are ${CIRCLE_NODE_TOTAL}."
+  exit 1
+fi
+
 # hypergraphMatching takes more than half of the total time, so every container runs a part of it. The parts are chosen
 # so that all containers finish at about the same time. Together, they must cover all twelfths.
 case ${CIRCLE_NODE_INDEX} in
@@ -29,7 +34,6 @@ else
   mapfile -t testsToRun <<<"${testsToSplit}"
 fi
 
-# hypergraphMatching goes last because it sets global variables, such as v1, that could affect other tests.
 testsToRun+=("hypergraphMatching:${hypergraphMatchingPart}")
 
 rm -f exit_status.txt
