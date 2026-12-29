@@ -361,7 +361,8 @@ the pull request. Otherwise, please avoid these comments to keep the discussion 
 
 You don't need to wait for the checks or the approval, Trunk will do that for you. It then tests your changes on top of
 the latest master and the pull requests ahead of yours in the queue, and merges them if everything passes. So, you don't
-need to rebase if your pull request is merely behind master, only if it has conflicts. Congratulations! :tada: Your changes are now in and will be included in the next release.
+need to rebase if your pull request is merely behind master, only if it has conflicts. Congratulations! :tada: Your
+changes are now in and will be included in the next release.
 
 If the tests fail, Trunk removes the pull request from the queue, and the details are linked from its Trunk Merge Queue
 check. If the failure has nothing to do with your changes (e.g., a CI outage), add it to the queue again. To remove a
