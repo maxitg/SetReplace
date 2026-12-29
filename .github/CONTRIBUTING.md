@@ -246,9 +246,10 @@ perform tests. Using parallel sub-kernels will accelerate running the entire tes
 but if you are running only a single test file with a small number of tests, the startup time of the sub-kernels can
 outweigh any speedup they give, and so `--disable-parallelization` will improve performance.
 
-We have a CI that automatically runs tests for all commits on all branches (kudos to [Circle CI](https://circleci.com)
-for providing free resources for this project). You need collaborator access to run the CI. If you don't have such
-access yet, the reviewer will run it for you.
+We have a CI that automatically runs tests for all commits on all branches except master, which only gets commits that
+the [merge queue](#merging) has already tested (kudos to [Circle CI](https://circleci.com) for providing free resources
+for this project). You need collaborator access to run the CI. If you don't have such access yet, the reviewer will run
+it for you.
 
 We have a
 workflow ([example](https://app.circleci.com/pipelines/github/maxitg/SetReplace/1452/workflows/75b2a72b-c36e-43e2-bb51-2ff0e690e64c))
@@ -347,9 +348,17 @@ constructive criticism. Don't just say something is bad, say how to improve it.
 Generally speaking, the author of the pull request should be the one merging it. However, if you don't yet have
 collaborator access to the repository, you will have to ask someone else to do it.
 
-Once you see the green "Squash and merge" button, all the necessary checks have passed, and you can merge your pull
-request! Congratulations! :tada: Push the green button, _**paste your pull request message to the commit message
-field**_, and confirm. Your changes are now in and will be included in the next release.
+We merge pull requests with [Trunk Merge Queue](https://docs.trunk.io/merge-queue). First, _**make sure the title and
+message of your pull request are up to date**_, as they become the commit message. Then, comment `/trunk merge` on the
+pull request. You don't need to wait for the checks or the approval, Trunk will do that for you.
+
+Trunk then tests your changes on top of the latest master and the pull requests ahead of yours in the queue, and merges
+them if everything passes. So, you don't need to rebase if your pull request is merely behind master, only if it has
+conflicts. Congratulations! :tada: Your changes are now in and will be included in the next release.
+
+If the tests fail, Trunk removes the pull request from the queue and comments with a link to the failed checks. If the
+failure has nothing to do with your changes (e.g., a CI outage), comment `/trunk merge` again. To remove a pull request
+from the queue yourself, comment `/trunk cancel`.
 
 ## Code structure
 

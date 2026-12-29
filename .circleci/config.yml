@@ -247,6 +247,12 @@ jobs:
 workflows:
   version: 2
   build-and-test:
+    # Skip code that the merge queue tests anyway. It prepares the code on the skipped trunk-* branches, tests it on
+    # trunk-merge/*, and only then merges it to master.
+    when: >-
+      not (pipeline.git.branch == "master"
+      or pipeline.git.branch starts-with "trunk-temp/"
+      or pipeline.git.branch starts-with "trunk-conflict-investigation/")
     jobs:
       - lint
       - linux-build
