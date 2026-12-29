@@ -625,21 +625,21 @@ from the checkpoint defined in [version.wl](/scripts/version.wl).
 
 Each row of this table is updated separately:
 
-| Dependency                   | Declared in                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------ |
-| Docker images, including GCC | [.circleci/config.yml](/.circleci/config.yml)                                  |
-| CircleCI orbs                | [.circleci/config.yml](/.circleci/config.yml)                                  |
-| Xcode                        | [.circleci/config.yml](/.circleci/config.yml)                                  |
-| Visual Studio                | [.circleci/config.yml](/.circleci/config.yml)                                  |
-| CMake on CI                  | [.circleci/config.yml](/.circleci/config.yml)                                  |
-| Minimum CMake version        | [CMakeLists.txt](/CMakeLists.txt)                                              |
-| C++ standard                 | [CMakeLists.txt](/CMakeLists.txt)                                              |
-| C++ libraries                | [CMakeLists.txt](/CMakeLists.txt)                                              |
-| LibraryLink headers          | [WolframLanguageAPI.hpp](/libSetReplace/WolframLanguageAPI.hpp)                |
-| Python                       | [pyproject.toml](/pyproject.toml), [.trunk/trunk.yaml](/.trunk/trunk.yaml)     |
-| Python packages              | [pyproject.toml](/pyproject.toml), [.trunk/trunk.yaml](/.trunk/trunk.yaml)     |
-| uv                           | [setupPython.sh](/.circleci/setupPython.sh), [pyproject.toml](/pyproject.toml) |
-| Trunk, linters, and Node     | [.trunk/trunk.yaml](/.trunk/trunk.yaml)                                        |
+| Dependency                    | Declared in                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| Docker images, including GCC  | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| CircleCI orbs (Windows image) | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| Xcode                         | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| Visual Studio (on that image) | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| CMake on CI                   | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| Minimum CMake version         | [CMakeLists.txt](/CMakeLists.txt)                                              |
+| C++ standard                  | [CMakeLists.txt](/CMakeLists.txt)                                              |
+| C++ libraries                 | [CMakeLists.txt](/CMakeLists.txt)                                              |
+| LibraryLink headers           | [WolframLanguageAPI.hpp](/libSetReplace/WolframLanguageAPI.hpp)                |
+| Python                        | [pyproject.toml](/pyproject.toml), [.trunk/trunk.yaml](/.trunk/trunk.yaml)     |
+| Python packages               | [pyproject.toml](/pyproject.toml), [.trunk/trunk.yaml](/.trunk/trunk.yaml)     |
+| uv                            | [setupPython.sh](/.circleci/setupPython.sh), [pyproject.toml](/pyproject.toml) |
+| Trunk, linters, and Node      | [.trunk/trunk.yaml](/.trunk/trunk.yaml)                                        |
 
 Comments that start with "To update, " explain what to change there and in other files. To list them, run:
 
