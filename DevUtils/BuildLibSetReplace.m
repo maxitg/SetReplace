@@ -174,13 +174,13 @@ $warningsFlags = {
 
 $compileOptions = Switch[$OperatingSystem,
   "Windows",
-    {"/std:c++17 /O3", "/EHsc"},
+    {"/std:c++20 /O3", "/EHsc"},
   "MacOSX",
     (* To update, see CMakeLists.txt. The macOS version comes after CCompilerDriver's own version flag, so it takes
        precedence. *)
-    Join[{"-std=c++17 -O3"}, $warningsFlags, {"-mmacosx-version-min=15.0"}],
+    Join[{"-std=c++20 -O3"}, $warningsFlags, {"-mmacosx-version-min=15.0"}],
   "Unix",
-    Join[{"-std=c++17 -O3"}, $warningsFlags]
+    Join[{"-std=c++20 -O3"}, $warningsFlags]
 ];
 
 flushLibrariesIfFull[libraryDirectory_] := Scope[

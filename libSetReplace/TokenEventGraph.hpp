@@ -18,6 +18,8 @@ struct Match {
   /** @brief Tokens matching the rule inputs.
    */
   std::vector<TokenID> inputTokens;
+
+  bool operator==(const Match&) const = default;
 };
 
 using MatchPtr = std::shared_ptr<const Match>;

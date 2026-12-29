@@ -6,5 +6,5 @@ BinPackArguments: false
 BinPackParameters: false
 ColumnLimit: 120
 DerivePointerAlignment: false
-Standard: c++17
+Standard: c++20
 ...

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <compare>
 #include <functional>
 #include <map>
 #include <memory>
@@ -23,77 +24,40 @@ class MatchComparator {
  private:
   const HypergraphMatcher::OrderingSpec orderingSpec_;
 
-  template <typename T>
-  static int compare(T a, T b) {
-    return a < b ? -1 : static_cast<int>(a > b);
+  static std::strong_ordering compare(const Match& a,
+                                      const Match& b,
+                                      const HypergraphMatcher::OrderingFunction& ordering) {
+    switch (ordering) {
+      case HypergraphMatcher::OrderingFunction::SortedInputTokenIndices:
+        return sortedInputTokens(a, std::less<>()) <=> sortedInputTokens(b, std::less<>());
+      case HypergraphMatcher::OrderingFunction::ReverseSortedInputTokenIndices:
+        return sortedInputTokens(a, std::greater<>()) <=> sortedInputTokens(b, std::greater<>());
+      case HypergraphMatcher::OrderingFunction::InputTokenIndices:
+        return a.inputTokens <=> b.inputTokens;
+      case HypergraphMatcher::OrderingFunction::RuleIndex:
+        return a.rule <=> b.rule;
+      default:
+        return std::strong_ordering::equal;  // throw is called in constructor of Matcher::Implementation
+    }
+  }
+
+  static std::vector<TokenID> sortedInputTokens(const Match& match, const auto& tokenComparator) {
+    auto tokens = match.inputTokens;
+    std::ranges::sort(tokens, tokenComparator);
+    return tokens;
   }
 
  public:
   explicit MatchComparator(HypergraphMatcher::OrderingSpec orderingSpec) : orderingSpec_(std::move(orderingSpec)) {}
 
   bool operator()(const MatchPtr& a, const MatchPtr& b) const {
-    for (const auto& ordering : orderingSpec_) {
-      int comparison = compare(a, b, ordering.first);
+    for (const auto& [function, direction] : orderingSpec_) {
+      const auto comparison = compare(*a, *b, function);
       if (comparison != 0) {
-        switch (ordering.second) {
-          case HypergraphMatcher::OrderingDirection::Normal:
-            break;
-          case HypergraphMatcher::OrderingDirection::Reverse:
-            comparison = -comparison;
-            break;
-          default:
-            return false;  // throw is called in constructor of Matcher::Implementation
-        }
-        return comparison < 0;
+        return direction == HypergraphMatcher::OrderingDirection::Normal ? comparison < 0 : comparison > 0;
       }
     }
     return false;
-  }
-
-  static int compare(const MatchPtr& a, const MatchPtr& b, const HypergraphMatcher::OrderingFunction& ordering) {
-    switch (ordering) {
-      case HypergraphMatcher::OrderingFunction::SortedInputTokenIndices:
-        return compareSortedIDs(a, b, false);
-
-      case HypergraphMatcher::OrderingFunction::ReverseSortedInputTokenIndices:
-        return compareSortedIDs(a, b, true);
-
-      case HypergraphMatcher::OrderingFunction::InputTokenIndices:
-        return compareUnsortedIDs(a, b);
-
-      case HypergraphMatcher::OrderingFunction::RuleIndex:
-        return compare(a->rule, b->rule);
-
-      default:
-        return 0;  // throw is called in constructor of Matcher::Implementation
-    }
-  }
-
-  static int compareVectors(const std::vector<TokenID>& first, const std::vector<TokenID>& second) {
-    const auto mismatchingIterators = std::mismatch(first.begin(), first.end(), second.begin(), second.end());
-    if (mismatchingIterators.first != first.end() && mismatchingIterators.second != second.end()) {
-      return compare(*mismatchingIterators.first, *mismatchingIterators.second);
-    } else {
-      return compare(first.size(), second.size());
-    }
-  }
-
-  static int compareSortedIDs(const MatchPtr& a, const MatchPtr& b, const bool reverseOrder) {
-    std::vector<TokenID> aTokens(a->inputTokens.begin(), a->inputTokens.end());
-    std::vector<TokenID> bTokens(b->inputTokens.begin(), b->inputTokens.end());
-
-    if (!reverseOrder) {
-      std::sort(aTokens.begin(), aTokens.end(), std::less<>());
-      std::sort(bTokens.begin(), bTokens.end(), std::less<>());
-    } else {
-      std::sort(aTokens.begin(), aTokens.end(), std::greater<>());
-      std::sort(bTokens.begin(), bTokens.end(), std::greater<>());
-    }
-    return compareVectors(aTokens, bTokens);
-  }
-
-  static int compareUnsortedIDs(const MatchPtr& a, const MatchPtr& b) {
-    return compareVectors(a->inputTokens, b->inputTokens);
   }
 };
 
@@ -120,15 +84,7 @@ class MatchHasher {
 
 class MatchEquality {
  public:
-  size_t operator()(const MatchPtr& a, const MatchPtr& b) const {
-    if (a->rule != b->rule || a->inputTokens.size() != b->inputTokens.size()) {
-      return false;
-    }
-
-    const auto mismatchedIterators =
-        std::mismatch(a->inputTokens.begin(), a->inputTokens.end(), b->inputTokens.begin(), b->inputTokens.end());
-    return mismatchedIterators.first == a->inputTokens.end() && mismatchedIterators.second == b->inputTokens.end();
-  }
+  bool operator()(const MatchPtr& a, const MatchPtr& b) const { return *a == *b; }
 };
 }  // namespace
 
@@ -226,7 +182,7 @@ class HypergraphMatcher::Implementation {
                            ? MatchStorage::Main
                            : MatchStorage::NewMatches;
 
-        auto addMatchesForRuleRange = [=](RuleID start) {
+        auto addMatchesForRuleRange = [=, this](RuleID start) {
           for (RuleID i = start; i < static_cast<RuleID>(rules_.size()); i += numThreadsToUse) {
             addMatchesForRule(tokenIDs, i, shouldAbort, matchStorage);
           }
@@ -234,12 +190,9 @@ class HypergraphMatcher::Implementation {
 
         if (numThreadsToUse > 0) {
           // Multi-threaded path
-          std::vector<std::thread> threads(numThreadsToUse);
+          std::vector<std::jthread> threads;  // joined by the destructor
           for (int i = 0; i < numThreadsToUse; ++i) {
-            threads[i] = std::thread(addMatchesForRuleRange, i);
-          }
-          for (auto& thread : threads) {
-            thread.join();
+            threads.emplace_back(addMatchesForRuleRange, i);
           }
         } else {
           // Single-threaded path
@@ -376,7 +329,7 @@ class HypergraphMatcher::Implementation {
   }
 
   static bool isTokenUnused(const Match& match, const TokenID tokenID) {
-    return std::find(match.inputTokens.begin(), match.inputTokens.end(), tokenID) == match.inputTokens.end();
+    return std::ranges::find(match.inputTokens, tokenID) == match.inputTokens.end();
   }
 
   void setCurrentErrorIfNone(Error newError) const {
@@ -476,7 +429,7 @@ class HypergraphMatcher::Implementation {
 
     const auto bucketIt = matchQueue_.emplace(matchPtr, Bucket()).first;  // works because comparison is smart
     auto& bucket = bucketIt->second;
-    if (!bucket.first.count(matchPtr)) {  // works because hashing is smart
+    if (!bucket.first.contains(matchPtr)) {  // works because hashing is smart
       bucket.second.push_back(matchPtr);
       bucket.first[matchPtr] = bucket.second.size() - 1;
 
@@ -488,9 +441,7 @@ class HypergraphMatcher::Implementation {
   }
 
   static bool isMatchComplete(const Match& match) {
-    return std::find_if(match.inputTokens.begin(), match.inputTokens.end(), [](const auto& token) -> bool {
-             return token < 0;
-           }) == match.inputTokens.end();
+    return std::ranges::none_of(match.inputTokens, [](const TokenID token) { return token < 0; });
   }
 
   std::pair<size_t, std::vector<TokenID>> nextBestInputAndTokensToTry(
@@ -621,7 +572,7 @@ class HypergraphMatcher::Implementation {
   static bool sameInputSet(const MatchPtr& match, const std::unordered_set<TokenID>& referenceInputTokens) {
     if (match->inputTokens.size() != referenceInputTokens.size()) return false;
     for (const auto& input : match->inputTokens) {
-      if (!referenceInputTokens.count(input)) {  // note, token IDs in a match never repeat
+      if (!referenceInputTokens.contains(input)) {  // note, token IDs in a match never repeat
         return false;
       }
     }
@@ -728,8 +679,8 @@ class HypergraphMatcher::Implementation {
     for (auto& token : *set) {
       for (auto& atom : token) {
         if (atom < 0) {
-          if (!patternToAtom.count(atom)) {
-            while (usedAtoms.count(nextAtom)) ++nextAtom;
+          if (!patternToAtom.contains(atom)) {
+            while (usedAtoms.contains(nextAtom)) ++nextAtom;
             patternToAtom[atom] = nextAtom++;
           }
           atom = patternToAtom[atom];

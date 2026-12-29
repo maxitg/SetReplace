@@ -27,15 +27,7 @@ class AtomsIndex::Implementation {
 
     for (const auto& atom : involvedAtoms) {
       auto& atomTokenSet = index_[atom];
-      auto atomTokenIterator = atomTokenSet.begin();
-      const auto atomTokenSetEnd = atomTokenSet.cend();
-      while (atomTokenIterator != atomTokenSetEnd) {
-        if (tokensToDelete.count(*atomTokenIterator)) {
-          atomTokenIterator = atomTokenSet.erase(atomTokenIterator);
-        } else {
-          ++atomTokenIterator;
-        }
-      }
+      std::erase_if(atomTokenSet, [&tokensToDelete](const TokenID token) { return tokensToDelete.contains(token); });
       if (atomTokenSet.empty()) {
         index_.erase(atom);
       }

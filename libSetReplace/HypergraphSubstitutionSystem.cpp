@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <limits>
 #include <memory>
+#include <ranges>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -164,13 +165,9 @@ class HypergraphSubstitutionSystem::Implementation {
 
   std::vector<AtomsVector> tokens() const {
     std::vector<std::pair<TokenID, AtomsVector>> idsAndTokens(tokens_.begin(), tokens_.end());
-    std::sort(idsAndTokens.begin(), idsAndTokens.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    std::vector<AtomsVector> result;
-    result.reserve(idsAndTokens.size());
-    for (const auto& idAndToken : idsAndTokens) {
-      result.emplace_back(idAndToken.second);
-    }
-    return result;
+    std::ranges::sort(idsAndTokens, {}, &std::pair<TokenID, AtomsVector>::first);
+    const auto sortedTokens = idsAndTokens | std::views::values;
+    return {sortedTokens.begin(), sortedTokens.end()};
   }
 
   Generation maxCompleteGeneration(const std::function<bool()>& shouldAbort) {
@@ -246,10 +243,8 @@ class HypergraphSubstitutionSystem::Implementation {
     const auto previousMaxGeneration = stepSpec_.maxGenerationsLocal;
     stepSpec_ = newStepSpec;
     if (newStepSpec.maxGenerationsLocal > previousMaxGeneration) {
-      for (const auto& idAndToken : tokens_) {
-        if (causalGraph_.tokenGeneration(idAndToken.first) == previousMaxGeneration) {
-          unindexedTokens_.push_back(idAndToken.first);
-        }
+      for (const auto id : tokens_ | std::views::keys) {
+        if (causalGraph_.tokenGeneration(id) == previousMaxGeneration) unindexedTokens_.push_back(id);
       }
     }
   }
@@ -290,7 +285,7 @@ class HypergraphSubstitutionSystem::Implementation {
     for (const auto& atomAndDegreeDelta : atomDegreeDeltas) {
       const Atom atom = atomAndDegreeDelta.first;
       const int64_t degreeDelta = atomAndDegreeDelta.second;
-      const int64_t currentDegree = static_cast<int64_t>(atomDegrees_.count(atom)) ? atomDegrees_.at(atom) : 0;
+      const int64_t currentDegree = atomDegrees_.contains(atom) ? atomDegrees_.at(atom) : 0;
       if (currentDegree == 0 && degreeDelta > 0) {
         ++newAtomsCount;
       } else if (currentDegree > 0 && currentDegree + degreeDelta == 0) {
@@ -346,7 +341,7 @@ class HypergraphSubstitutionSystem::Implementation {
     std::vector<AtomsVector> result = atomVectors;
     for (auto& token : result) {
       for (auto& atom : token) {
-        if (atom < 0 && names.count(atom) == 0) {
+        if (atom < 0 && !names.contains(atom)) {
           names[atom] = createAtom();
         }
         if (atom < 0) {
