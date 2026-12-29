@@ -2,9 +2,8 @@ version: 2.1
 
 orbs:
   # To update, set to the latest version from https://circleci.com/developer/orbs/orb/circleci/windows. It selects the
-  # Visual Studio version that builds the paclet's library, so check that the version of Visual C++ Redistributable in
-  # README.md is still correct.
-  win: circleci/windows@2.2.0
+  # Windows image, so check if CMAKE_GENERATOR in windows-build can be updated too.
+  win: circleci/windows@5.2.0
 
 jobs:
   # To update, set the Docker images in this file to their latest tags from https://hub.docker.com, with digests from
@@ -261,6 +260,10 @@ jobs:
 
       - run:
           name: Build
+          environment:
+            # To update, set to the latest Visual Studio version on the image. If this is not set, CMake uses the latest
+            # one it knows, so updating CMake can change the compiler.
+            CMAKE_GENERATOR: Visual Studio 18 2026
           command: scripts/buildLibraryResources.sh
 
       - persist_to_workspace:

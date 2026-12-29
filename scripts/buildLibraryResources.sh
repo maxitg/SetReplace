@@ -29,11 +29,11 @@ elif [[ ${os} == "Darwin" && ${arch} == "x86_64" ]]; then
 elif [[ ${os} == "Linux" && ${arch} == "x86_64" ]]; then
   libraryResourcesDirName=Linux-x86-64
   libraryExtension=so
-elif [[ ${OSTYPE} == "msys" && ${machine} == "x86_64" ]]; then # Windows
+elif [[ ${os} =~ ^(MINGW|MSYS|CYGWIN) && ${machine} == "x86_64" ]]; then # Windows
   libraryResourcesDirName=Windows-x86-64
   libraryExtension=dll
 else
-  echo "Operating system unsupported"
+  echo "Operating system unsupported: ${os} ${arch}"
   exit 1
 fi
 
@@ -57,7 +57,7 @@ if shaTool=$(command -v shasum); then
       echo "${arch}"
     } | shasum -a 256 | cut -d\  -f1
   )
-elif [[ ${OSTYPE} == "msys" ]] && shaTool=$(command -v certutil); then # there is another certutil in macOS
+elif [[ ${libraryExtension} == "dll" ]] && shaTool=$(command -v certutil); then # there is another certutil in macOS
   echo "Using SHA tool: ${shaTool}"
   {
     for fileToHash in ${sourceFiles}; do

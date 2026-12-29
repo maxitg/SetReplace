@@ -34,7 +34,9 @@ option(SET_REPLACE_ENABLE_ALLWARNINGS
        "Add all compiler warnings to the C++ targets"
        OFF)
 if(MSVC)
-  list(APPEND SET_REPLACE_DEFAULT_COMPILE_OPTIONS /EHsc)
+  # Without the second option, std::mutex crashes if the installed Visual C++ Redistributable is older than 14.38. See
+  # https://github.com/microsoft/STL/issues/4978.
+  list(APPEND SET_REPLACE_DEFAULT_COMPILE_OPTIONS /EHsc /D_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR)
   if(SET_REPLACE_ENABLE_ALLWARNINGS)
     list(APPEND SET_REPLACE_DEFAULT_COMPILE_OPTIONS /W4 /WX)
   endif()
