@@ -15,10 +15,10 @@ EXTERN_C DLLEXPORT void WolframLibrary_uninitialize(WolframLibraryData libData);
 
 /** @brief Creates a new hypergraph substitution system.
  */
-EXTERN_C DLLEXPORT int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
-                                                              mint argc,
-                                                              MArgument* argv,
-                                                              MArgument result);
+EXTERN_C DLLEXPORT int hypergraphSubstitutionSystemCreate(WolframLibraryData libData,
+                                                          mint argc,
+                                                          MArgument* argv,
+                                                          MArgument result);
 
 /** @brief Performs a specified number of replacements, but does not return anything.
  */

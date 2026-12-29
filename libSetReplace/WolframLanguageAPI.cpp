@@ -105,21 +105,6 @@ HypergraphMatcher::OrderingSpec getOrderingSpec(WolframLibraryData libData, MTen
   return result;
 }
 
-// Seed is passed as two uint16_t because LibraryLink does not support unsigned ints, which becomes a problem on 32-bit
-// architectures
-uint32_t getSeed(WolframLibraryData libData, MTensor seedTensor) {
-  mint tensorLength = libData->MTensor_getFlattenedLength(seedTensor);
-  if (tensorLength != 2) throw LIBRARY_FUNCTION_ERROR;
-  mint* tensorData = libData->MTensor_getIntegerData(seedTensor);
-  uint32_t result = 0;
-  for (mint i = 0; i < tensorLength; ++i) {
-    result = (1 << 16) * result + static_cast<uint32_t>(getData(tensorData, tensorLength, i));
-  }
-  return result;
-}
-
-constexpr int64_t wlStepLimitDisabled = -1;
-
 HypergraphSubstitutionSystem::StepSpecification getStepSpec(WolframLibraryData libData, MTensor stepsTensor) {
   mint tensorLength = libData->MTensor_getFlattenedLength(stepsTensor);
   constexpr mint specLength = 5;
@@ -130,9 +115,6 @@ HypergraphSubstitutionSystem::StepSpecification getStepSpec(WolframLibraryData l
     std::vector<int64_t> stepSpecElements(specLength);
     for (mint k = 0; k < specLength; ++k) {
       stepSpecElements[k] = static_cast<int64_t>(getData(tensorData, specLength, k));
-      if (stepSpecElements[k] == wlStepLimitDisabled) {
-        stepSpecElements[k] = HypergraphSubstitutionSystem::stepLimitDisabled;
-      }
       if (stepSpecElements[k] < 0) throw LIBRARY_FUNCTION_ERROR;
     }
 
@@ -173,8 +155,7 @@ MTensor putHypergraph(const std::vector<AtomsVector>& tokens, WolframLibraryData
   appendToTensor({static_cast<mint>(atomsPointer)});
 
   for (const auto& token : tokens) {
-    // Cannot do static_cast due to 32-bit Windows support
-    appendToTensor(std::vector<mint>(token.begin(), token.end()));
+    appendToTensor(token);
   }
 
   return output;
@@ -224,23 +205,21 @@ MTensor putEvents(const std::vector<Event>& events, WolframLibraryData libData) 
                   static_cast<mint>(fakeGeneration)});
 
   for (const auto& event : events) {
-    // Cannot do static_cast due to 32-bit Windows support
-    appendToTensor(std::vector<mint>(event.inputTokens.begin(), event.inputTokens.end()));
+    appendToTensor(event.inputTokens);
     outputsPointer += event.inputTokens.size();
   }
 
   for (const auto& event : events) {
-    // Cannot do static_cast due to 32-bit Windows support
-    appendToTensor(std::vector<mint>(event.outputTokens.begin(), event.outputTokens.end()));
+    appendToTensor(event.outputTokens);
   }
 
   return output;
 }
 
-int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
-                                           mint argc,
-                                           const MArgument* argv,
-                                           [[maybe_unused]] MArgument result) {
+int hypergraphSubstitutionSystemCreate(WolframLibraryData libData,
+                                       mint argc,
+                                       const MArgument* argv,
+                                       [[maybe_unused]] MArgument result) {
   if (argc != 8) {
     return LIBRARY_FUNCTION_ERROR;
   }
@@ -248,9 +227,6 @@ int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
   SystemID thisSystemID;
   std::vector<Rule> rules;
   std::vector<AtomsVector> initialTokens;
-  // WL passes wlStepLimitDisabled (-1) instead of HypergraphSubstitutionSystem::stepLimitDisabled (max int64) for
-  // infinity because passing 64-bit ints is not supported on 32-bit systems in LibraryLink
-  int64_t wlMaxDestroyerEvents;
   uint64_t maxDestroyerEvents;
   HypergraphMatcher::OrderingSpec orderingSpec;
   HypergraphMatcher::EventDeduplication eventDeduplication;
@@ -259,12 +235,10 @@ int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
     thisSystemID = MArgument_getInteger(argv[0]);
     rules = getRules(libData, MArgument_getMTensor(argv[1]), MArgument_getMTensor(argv[2]));
     initialTokens = getHypergraph(libData, MArgument_getMTensor(argv[3]));
-    wlMaxDestroyerEvents = MArgument_getInteger(argv[4]);
-    maxDestroyerEvents = wlMaxDestroyerEvents == wlStepLimitDisabled ? HypergraphSubstitutionSystem::stepLimitDisabled
-                                                                     : wlMaxDestroyerEvents;
+    maxDestroyerEvents = MArgument_getInteger(argv[4]);
     orderingSpec = getOrderingSpec(libData, MArgument_getMTensor(argv[5]));
     eventDeduplication = static_cast<HypergraphMatcher::EventDeduplication>(MArgument_getInteger(argv[6]));
-    randomSeed = getSeed(libData, MArgument_getMTensor(argv[7]));
+    randomSeed = static_cast<unsigned int>(MArgument_getInteger(argv[7]));
   } catch (...) {
     return LIBRARY_FUNCTION_ERROR;
   }
@@ -285,7 +259,7 @@ std::function<bool()> shouldAbort(WolframLibraryData libData) {
 
 HypergraphSubstitutionSystem& hypergraphSubstitutionSystemFromID(const SystemID id) {
   const auto setIDIterator = hypergraphSubstitutionSystems_.find(id);
-  // The value is nullptr if the ID was registered, but hypergraphSubstitutionSystemInitialize has not succeeded for it.
+  // The value is nullptr if the ID was registered, but hypergraphSubstitutionSystemCreate has not succeeded for it.
   if (setIDIterator != hypergraphSubstitutionSystems_.end() && setIDIterator->second) {
     return *setIDIterator->second;
   } else {
@@ -422,11 +396,11 @@ EXTERN_C void WolframLibrary_uninitialize(WolframLibraryData libData) {
   (*libData->unregisterLibraryExpressionManager)("SetReplace");
 }
 
-EXTERN_C int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
-                                                    mint argc,
-                                                    MArgument* argv,
-                                                    MArgument result) {
-  return SetReplace::hypergraphSubstitutionSystemInitialize(libData, argc, argv, result);
+EXTERN_C int hypergraphSubstitutionSystemCreate(WolframLibraryData libData,
+                                                mint argc,
+                                                MArgument* argv,
+                                                MArgument result) {
+  return SetReplace::hypergraphSubstitutionSystemCreate(libData, argc, argv, result);
 }
 
 EXTERN_C int hypergraphSubstitutionSystemReplace(WolframLibraryData libData,
