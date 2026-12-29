@@ -117,7 +117,7 @@ Exploring the hypergraph models of this variety is the primary purpose of this p
 
 You only need three things to use _SetReplace_:
 
-- Windows, macOS 13.5+, or Linux. On Linux, the library in the
+- Windows, macOS 15+, or Linux. On Linux, the library in the
   [release paclets](https://github.com/maxitg/SetReplace/releases) needs glibc 2.34 or newer. On older systems, build
   the paclet yourself as described in [Build Instructions](#build-instructions).
 - Windows only &mdash;
