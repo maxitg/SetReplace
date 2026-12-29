@@ -18,7 +18,7 @@ match pattern$.
 SyntaxInformation[PatternLengthBounds] = {"ArgumentsPattern" -> {pattern_}};
 
 (* main, first, as the argument count check would evaluate parts of an argument that the caller keeps unevaluated *)
-PatternLengthBounds[pattern_] := patternLengthBounds[pattern];
+PatternLengthBounds[pattern_] := If[unknownSystemSymbolFreeQ[pattern], patternLengthBounds[pattern], {0, Infinity}];
 
 (* Argument count *)
 PatternLengthBounds[args___] := 0 /;
@@ -129,18 +129,21 @@ patternSequenceLengthBounds[Verbatim[IgnoringInactive][___]] := {Infinity, 0};
 patternSequenceLengthBounds[Verbatim[Literal][p_]] := patternSequenceLengthBounds[p];
 patternSequenceLengthBounds[Verbatim[Literal][___]] := {Infinity, 0};
 
-(* Other elements match a single element, except the System` symbols that aren't known and the elements whose innermost
-   head is one. The "PatternLengthBounds Pattern Constructs" tests check that the constructs among the known System`
-   symbols are enumerated above. A System` symbol that isn't known, such as one added in a later WL version, might be a
-   new pattern construct, which need not be a compound expression with the symbol as its head: it could be the bare
-   symbol, or an operator form such as s[options][x]. *)
-patternSequenceLengthBounds[element_] /; unknownSystemSymbolQ @@ innermostHead[element] := {0, Infinity};
+(* Other elements match a single element. The "PatternLengthBounds Pattern Constructs" tests check that the constructs
+   among the known System` symbols are enumerated above. *)
 patternSequenceLengthBounds[_] := {1, 1};
 
-(* The innermost head, such as s in s[x][y], or the element itself if it's an atom *)
-Attributes[innermostHead] = {HoldAllComplete};
-innermostHead[head_[___]] := innermostHead[head];
-innermostHead[atom_] := HoldComplete[atom];
+(* A System` symbol that isn't known, such as one added in a later WL version, might be a new pattern construct, or
+   change what other parts of the pattern match, wherever it is in the pattern. So a pattern with one anywhere, keys of
+   associations included, gets the bounds of any expression. *)
+Attributes[unknownSystemSymbolFreeQ] = {HoldAllComplete};
+unknownSystemSymbolFreeQ[expr_] :=
+  FreeQ[HoldComplete[expr], _Symbol ? unknownSystemSymbolQ | _ ? unknownSystemSymbolKeyQ, {0, Infinity}, Heads -> True];
+
+(* FreeQ enters the values of associations, but not their keys *)
+Attributes[unknownSystemSymbolKeyQ] = {HoldAllComplete};
+unknownSystemSymbolKeyQ[association_] :=
+  AssociationQ[Unevaluated[association]] && !AllTrue[Keys[association, HoldComplete], unknownSystemSymbolFreeQ @@ # &];
 
 (* A structural lookup, as Context and SymbolName would run code that a user attaches to them with upvalues *)
 Attributes[unknownSystemSymbolQ] = {HoldAllComplete};
