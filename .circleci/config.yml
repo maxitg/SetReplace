@@ -11,11 +11,18 @@ jobs:
   # REPOSITORY is, e.g., cimg/base, or library/alpine for official images. The packages installed by the jobs are not
   # pinned, as they come from the distribution of the image.
   wolfram-language-paclet-test:
+    parameters:
+      run-tests: # if false, only build the paclet
+        type: boolean
+        default: true
+      parallelism:
+        type: integer
+        default: 4
     docker:
       # To update, also follow the comment about new Wolfram Language versions in Kernel/PatternLengthBounds.m.
       - image: wolframresearch/wolframengine:15.0.0@sha256:3ac08d6aaa33e6dccdda38d14cf8a7e5c22cc84d037a1a7562900914a487ef65
         user: root
-    parallelism: 4
+    parallelism: << parameters.parallelism >>
 
     steps:
       - checkout
@@ -61,6 +68,13 @@ jobs:
 
       - store_artifacts:
           path: ./BuiltPaclets/
+
+      - unless:
+          condition: << parameters.run-tests >>
+          steps:
+            - run:
+                name: Skip Tests
+                command: circleci-agent step halt
 
       - run:
           name: Reinstall
@@ -247,14 +261,36 @@ jobs:
 workflows:
   version: 2
   build-and-test:
+    # The merge queue only prepares the code on these branches. It then tests it on trunk-merge/*.
+    when: >-
+      not (pipeline.git.branch starts-with "trunk-temp/"
+      or pipeline.git.branch starts-with "trunk-conflict-investigation/")
+    # When adding or removing a job that runs on pull requests, also change the required checks in the branch protection
+    # rule for master, as the merge queue uses them too.
     jobs:
-      - lint
       - linux-build
       - macos-build
       - windows-build
-      - cpp-test
+      # Skip tests on master. The merge queue has already tested this code, but squashing it to master makes a new
+      # commit, which CircleCI would test again.
+      - lint:
+          filters: &except-master
+            branches:
+              ignore: master
+      - cpp-test:
+          filters: *except-master
       - wolfram-language-paclet-test:
-          requires:
+          filters: *except-master
+          requires: &library-builds
             - linux-build
             - macos-build
             - windows-build
+      # Release paclets are built from master, as the ones from other branches have different versions and commits.
+      - wolfram-language-paclet-test:
+          name: wolfram-language-paclet-build
+          run-tests: false
+          parallelism: 1
+          filters:
+            branches:
+              only: master
+          requires: *library-builds

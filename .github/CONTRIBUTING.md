@@ -246,9 +246,10 @@ perform tests. Using parallel sub-kernels will accelerate running the entire tes
 but if you are running only a single test file with a small number of tests, the startup time of the sub-kernels can
 outweigh any speedup they give, and so `--disable-parallelization` will improve performance.
 
-We have a CI that automatically runs tests for all commits on all branches (kudos to [Circle CI](https://circleci.com)
-for providing free resources for this project). You need collaborator access to run the CI. If you don't have such
-access yet, the reviewer will run it for you.
+We have a CI that automatically runs tests for all commits on all branches except master, which only gets commits that
+the [merge queue](#merging) has already tested (kudos to [Circle CI](https://circleci.com) for providing free resources
+for this project). You need collaborator access to run the CI. If you don't have such access yet, the reviewer will run
+it for you.
 
 We have a
 workflow ([example](https://app.circleci.com/pipelines/github/maxitg/SetReplace/1452/workflows/75b2a72b-c36e-43e2-bb51-2ff0e690e64c))
@@ -260,7 +261,8 @@ building its own.
 
 Your code must successfully complete all builds and pass all tests to be mergeable to master.
 
-The paclets built by the wolfram-language-paclet-test job are the same as we use for releases.
+For commits on master, the CI only builds the paclet (in wolfram-language-paclet-build). These are the paclets we use for
+releases, as the ones from other branches have different version numbers and commits.
 
 In addition to correctness tests, we have a performance testing tool, which is currently in the early stage of
 development, and only allows testing of the performance of the evolution. To use it, run in the repository root:
@@ -347,9 +349,26 @@ constructive criticism. Don't just say something is bad, say how to improve it.
 Generally speaking, the author of the pull request should be the one merging it. However, if you don't yet have
 collaborator access to the repository, you will have to ask someone else to do it.
 
-Once you see the green "Squash and merge" button, all the necessary checks have passed, and you can merge your pull
-request! Congratulations! :tada: Push the green button, _**paste your pull request message to the commit message
-field**_, and confirm. Your changes are now in and will be included in the next release.
+We merge pull requests with [Trunk Merge Queue](https://docs.trunk.io/merge-queue). First, _**make sure the title and
+message of your pull request are up to date**_, as they become the commit message. Then, add it to the queue in one of
+these ways:
+
+- Check the box in Trunk's comment on the pull request.
+- Click "Add to Merge Queue" on the pull request page, which needs Trunk's
+  [browser extension](https://docs.trunk.io/merge-queue/browser-extensions) for Chrome or Firefox.
+- Run `./trunk merge 123`, where `123` is the pull request number. Log in with `./trunk login` first.
+
+The extension and `./trunk` need a Trunk account that is a member of our Trunk organization.
+
+You don't need to wait for the checks or the approval, Trunk will do that for you. It then tests your changes on top of
+the latest master and the pull requests ahead of yours in the queue, and merges them if everything passes. So, you don't
+need to rebase if your pull request is merely behind master, only if it has conflicts. Congratulations! :tada: Your
+changes are now in and will be included in the next release.
+
+Trunk keeps its comment up to date, so you can see there if the pull request is in the queue. If the tests fail, Trunk
+removes it from the queue and adds the details to the comment. If the failure has nothing to do with your changes (e.g.,
+a CI outage), add the pull request to the queue again. To remove it from the queue yourself, click "Remove" in the
+extension or run `./trunk merge cancel 123`. If you can't use either, comment `/trunk cancel`.
 
 ## Code structure
 
