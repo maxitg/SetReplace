@@ -28,7 +28,7 @@
         LibraryFunctionError["LIBRARY_FUNCTION_ERROR", 6]
       ] & @@@ {
         {"hypergraphSubstitutionSystemReplace",
-          {Integer, {Integer, 1, "Constant"}, Real}, "Void", {1, -1, -1, -1, -1}, -1.},
+          {Integer, {Integer, 1, "Constant"}, Real}, "Void", {1, 1, 1, 1, 1}, -1.},
         {"hypergraphSubstitutionSystemTokens", {Integer}, {Integer, 1}},
         {"hypergraphSubstitutionSystemEvents", {Integer}, {Integer, 1}},
         {"hypergraphSubstitutionSystemMaxCompleteGeneration", {Integer}, Integer},

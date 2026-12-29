@@ -216,10 +216,10 @@ MTensor putEvents(const std::vector<Event>& events, WolframLibraryData libData) 
   return output;
 }
 
-int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
-                                           mint argc,
-                                           const MArgument* argv,
-                                           [[maybe_unused]] MArgument result) {
+int hypergraphSubstitutionSystemCreate(WolframLibraryData libData,
+                                       mint argc,
+                                       const MArgument* argv,
+                                       [[maybe_unused]] MArgument result) {
   if (argc != 8) {
     return LIBRARY_FUNCTION_ERROR;
   }
@@ -259,7 +259,7 @@ std::function<bool()> shouldAbort(WolframLibraryData libData) {
 
 HypergraphSubstitutionSystem& hypergraphSubstitutionSystemFromID(const SystemID id) {
   const auto setIDIterator = hypergraphSubstitutionSystems_.find(id);
-  // The value is nullptr if the ID was registered, but hypergraphSubstitutionSystemInitialize has not succeeded for it.
+  // The value is nullptr if the ID was registered, but hypergraphSubstitutionSystemCreate has not succeeded for it.
   if (setIDIterator != hypergraphSubstitutionSystems_.end() && setIDIterator->second) {
     return *setIDIterator->second;
   } else {
@@ -396,11 +396,11 @@ EXTERN_C void WolframLibrary_uninitialize(WolframLibraryData libData) {
   (*libData->unregisterLibraryExpressionManager)("SetReplace");
 }
 
-EXTERN_C int hypergraphSubstitutionSystemInitialize(WolframLibraryData libData,
-                                                    mint argc,
-                                                    MArgument* argv,
-                                                    MArgument result) {
-  return SetReplace::hypergraphSubstitutionSystemInitialize(libData, argc, argv, result);
+EXTERN_C int hypergraphSubstitutionSystemCreate(WolframLibraryData libData,
+                                                mint argc,
+                                                MArgument* argv,
+                                                MArgument result) {
+  return SetReplace::hypergraphSubstitutionSystemCreate(libData, argc, argv, result);
 }
 
 EXTERN_C int hypergraphSubstitutionSystemReplace(WolframLibraryData libData,

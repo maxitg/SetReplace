@@ -5,7 +5,7 @@ PackageImport["GeneralUtilities`"]
 PackageScope["setSubstitutionSystem$cpp"]
 
 importLibSetReplaceFunction[
-  "hypergraphSubstitutionSystemInitialize" -> cpp$setInitialize,
+  "hypergraphSubstitutionSystemCreate" -> cpp$setInitialize,
   {Integer,                  (* set ID *)
    {Integer, 1, "Constant"}, (* rules *)
    {Integer, 1, "Constant"}, (* event selection functions for rules *)
