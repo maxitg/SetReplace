@@ -165,6 +165,15 @@
           {{{1, 2}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 6}}, {{1, 2}, {1, 3}, {1, 4}, {5, 1}, {6, 1}, {7, 1}}},
           $methods}],
 
+      (* If the hyperedges were lost instead of matched, the result would be {}, same as in the test above. *)
+      VerificationTest[
+        SetReplace[
+          {{1, 2}, {1, 3}, {1, 4}, {5, 1}, {6, 1}, {7, 1}},
+          ToPatternRules[{{7, 1}, {6, 1}, {5, 1}, {1, 4}, {1, 3}, {1, 2}} -> {{1, 1}}],
+          Method -> #],
+        {{1, 1}}
+      ] & /@ {"LowLevel", "Symbolic"},
+
       Function[{method},
         Function[{init, hypergraphRule},
             VerificationTest[noMatchFunction[method][<|"Init" -> init, "HypergraphRule" -> hypergraphRule|>]]] @@@ {
