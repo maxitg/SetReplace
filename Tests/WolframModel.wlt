@@ -355,6 +355,32 @@
         {4, 12, "MaxEvents"}
       ],
 
+      (*** Limits that do not fit into a machine integer can never be reached, so they should work as Infinity. ***)
+      VerificationTest[
+        WolframModel[
+          {{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, #, {"EventsCount", "TerminationReason"}, Method -> "LowLevel"],
+        {7, "MaxGenerations"}
+      ] & /@ {
+        <|"MaxGenerations" -> 3, "MaxEvents" -> 2^63|>,
+        <|"MaxGenerations" -> 3, "MaxVertices" -> 2^63|>,
+        <|"MaxGenerations" -> 3, "MaxVertexDegree" -> 2^63|>,
+        <|"MaxGenerations" -> 3, "MaxEdges" -> 10^20|>},
+
+      VerificationTest[
+        WolframModel[
+          {{1, 2}} -> {{1, 3}, {3, 2}},
+          {{1, 2}},
+          <|"MaxGenerations" -> 2^64, "MaxEvents" -> 6|>,
+          {"EventsCount", "TerminationReason"},
+          Method -> "LowLevel"],
+        {6, "MaxEvents"}
+      ],
+
+      VerificationTest[
+        SetReplace[{{1, 2}, {2, 3}, {3, 4}}, {{a_, b_}, {b_, c_}} :> {{a, c}}, 2^63, Method -> "LowLevel"],
+        {{1, 4}}
+      ],
+
       (*** MaxDestroyerEvents ***)
       With[{rule = {{1, 2}, {2, 3}} -> {{2, 3}, {2, 4}, {3, 4}, {2, 1}}, init = {{1, 1}, {1, 1}}},
         {
@@ -389,6 +415,17 @@
             {0, 0}
           ]
         }
+      ],
+
+      (* As with Infinity: limits of 3 or fewer give fewer events *)
+      VerificationTest[
+        WolframModel[
+          {{1, 2}, {2, 3}} -> {{1, 3}},
+          {{1, 2}, {2, 3}, {3, 4}, {4, 5}},
+          <|"MaxDestroyerEvents" -> 2^63|>,
+          {"AllEventsCount", "TerminationReason"},
+          "EventSelectionFunction" -> "MultiwaySpacelike"],
+        {12, "FixedPoint"}
       ],
 
       VerificationTest[
@@ -1471,6 +1508,18 @@
           "timedOut"
         ] & /@ $SetReplaceMethods
       }],
+
+      (*** Time constraints that do not fit into the C++ clock (2^63 ns) or a machine real can never be reached. ***)
+      VerificationTest[
+        WolframModel[
+          {{1, 2}} -> {{1, 3}, {3, 2}},
+          {{1, 2}},
+          5,
+          {"EventsCount", "TerminationReason"},
+          Method -> "LowLevel",
+          TimeConstraint -> #],
+        {31, "MaxGenerations"}
+      ] & /@ {N[2^63 / 10^9], 1.*^300, 10^400},
 
       (** MemoryConstrained **)
 
