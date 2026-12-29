@@ -178,7 +178,7 @@ $compileOptions = Switch[$OperatingSystem,
   "MacOSX",
     (* To update, see CMakeLists.txt. The macOS version comes after CCompilerDriver's own version flag, so it takes
        precedence. *)
-    Join[{"-std=c++17 -O3"}, $warningsFlags, {"-mmacosx-version-min=13.5"}],
+    Join[{"-std=c++17 -O3"}, $warningsFlags, {"-mmacosx-version-min=15.0"}],
   "Unix",
     Join[{"-std=c++17 -O3"}, $warningsFlags]
 ];
