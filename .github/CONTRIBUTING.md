@@ -349,16 +349,23 @@ Generally speaking, the author of the pull request should be the one merging it.
 collaborator access to the repository, you will have to ask someone else to do it.
 
 We merge pull requests with [Trunk Merge Queue](https://docs.trunk.io/merge-queue). First, _**make sure the title and
-message of your pull request are up to date**_, as they become the commit message. Then, comment `/trunk merge` on the
-pull request. You don't need to wait for the checks or the approval, Trunk will do that for you.
+message of your pull request are up to date**_, as they become the commit message. Then, add it to the queue in one of
+these ways:
 
-Trunk then tests your changes on top of the latest master and the pull requests ahead of yours in the queue, and merges
-them if everything passes. So, you don't need to rebase if your pull request is merely behind master, only if it has
-conflicts. Congratulations! :tada: Your changes are now in and will be included in the next release.
+- Click "Add to Merge Queue" on the pull request page, which needs Trunk's
+  [browser extension](https://docs.trunk.io/merge-queue/browser-extensions) for Chrome or Firefox.
+- Run `./trunk merge 123`, where `123` is the pull request number. Log in with `./trunk login` first.
 
-If the tests fail, Trunk removes the pull request from the queue and comments with a link to the failed checks. If the
-failure has nothing to do with your changes (e.g., a CI outage), comment `/trunk merge` again. To remove a pull request
-from the queue yourself, comment `/trunk cancel`.
+Both need a Trunk account that is a member of our Trunk organization. If you don't have one, comment `/trunk merge` on
+the pull request. Otherwise, please avoid these comments to keep the discussion easy to follow.
+
+You don't need to wait for the checks or the approval, Trunk will do that for you. It then tests your changes on top of
+the latest master and the pull requests ahead of yours in the queue, and merges them if everything passes. So, you don't
+need to rebase if your pull request is merely behind master, only if it has conflicts. Congratulations! :tada: Your changes are now in and will be included in the next release.
+
+If the tests fail, Trunk removes the pull request from the queue, and the details are linked from its Trunk Merge Queue
+check. If the failure has nothing to do with your changes (e.g., a CI outage), add it to the queue again. To remove a
+pull request from the queue yourself, click "Remove" in the extension or run `./trunk merge cancel 123`.
 
 ## Code structure
 
