@@ -11,11 +11,18 @@ jobs:
   # REPOSITORY is, e.g., cimg/base, or library/alpine for official images. The packages installed by the jobs are not
   # pinned, as they come from the distribution of the image.
   wolfram-language-paclet-test:
+    parameters:
+      run-tests: # if false, only build the paclet
+        type: boolean
+        default: true
+      parallelism:
+        type: integer
+        default: 4
     docker:
       # To update, also follow the comment about new Wolfram Language versions in Kernel/PatternLengthBounds.m.
       - image: wolframresearch/wolframengine:15.0.0@sha256:3ac08d6aaa33e6dccdda38d14cf8a7e5c22cc84d037a1a7562900914a487ef65
         user: root
-    parallelism: 4
+    parallelism: << parameters.parallelism >>
 
     steps:
       - checkout
@@ -61,6 +68,13 @@ jobs:
 
       - store_artifacts:
           path: ./BuiltPaclets/
+
+      - unless:
+          condition: << parameters.run-tests >>
+          steps:
+            - run:
+                name: Skip Tests
+                command: circleci-agent step halt
 
       - run:
           name: Reinstall
@@ -249,9 +263,8 @@ workflows:
   build-and-test:
     # Skip code that the merge queue tests anyway. It prepares the code on the skipped trunk-* branches, tests it on
     # trunk-merge/*, and only then squashes it to master, which makes a new commit that CircleCI would test again.
-    # Pipelines started manually still run on master, as only its commits give release paclets the right version.
     when: >-
-      not ((pipeline.git.branch == "master" and pipeline.event.name == "push")
+      not (pipeline.git.branch == "master"
       or pipeline.git.branch starts-with "trunk-temp/"
       or pipeline.git.branch starts-with "trunk-conflict-investigation/")
     jobs:
@@ -261,6 +274,22 @@ workflows:
       - windows-build
       - cpp-test
       - wolfram-language-paclet-test:
+          requires:
+            - linux-build
+            - macos-build
+            - windows-build
+
+  build-paclet:
+    # The paclets from the merge queue can't be released, as they have the version and the commit of the queue's branch.
+    when: pipeline.git.branch == "master"
+    jobs:
+      - linux-build
+      - macos-build
+      - windows-build
+      - wolfram-language-paclet-test:
+          name: wolfram-language-paclet-build
+          run-tests: false
+          parallelism: 1
           requires:
             - linux-build
             - macos-build
