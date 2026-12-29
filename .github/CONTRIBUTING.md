@@ -357,8 +357,7 @@ these ways:
   [browser extension](https://docs.trunk.io/merge-queue/browser-extensions) for Chrome or Firefox.
 - Run `./trunk merge 123`, where `123` is the pull request number. Log in with `./trunk login` first.
 
-The extension and `./trunk` need a Trunk account that is a member of our Trunk organization. Please don't comment
-`/trunk merge`, to keep the discussion easy to follow.
+The extension and `./trunk` need a Trunk account that is a member of our Trunk organization.
 
 You don't need to wait for the checks or the approval, Trunk will do that for you. It then tests your changes on top of
 the latest master and the pull requests ahead of yours in the queue, and merges them if everything passes. So, you don't
