@@ -69,7 +69,7 @@ class TokenEventGraph::Implementation {
     const auto& firstDestroyerChoices = destroyerChoices_.at(tokenIDsToCreatorEvents_.at(first));
     const auto& secondDestroyerChoices = destroyerChoices_.at(tokenIDsToCreatorEvents_.at(second));
 
-    if (firstDestroyerChoices.count(second) || secondDestroyerChoices.count(first)) {
+    if (firstDestroyerChoices.contains(second) || secondDestroyerChoices.contains(first)) {
       // This implies one token is required for another one to be possible. So, they are causally related.
       return SeparationType::Timelike;
     }
@@ -77,7 +77,7 @@ class TokenEventGraph::Implementation {
     for (const auto& firstTokenAndChosenEvent : firstDestroyerChoices) {
       const auto& token = firstTokenAndChosenEvent.first;
       const auto& chosenEvent = firstTokenAndChosenEvent.second;
-      if (secondDestroyerChoices.count(token) && secondDestroyerChoices.at(token) != chosenEvent) {
+      if (secondDestroyerChoices.contains(token) && secondDestroyerChoices.at(token) != chosenEvent) {
         // Both `first` and `second` tokens require a particular destroyer event to be chosen for `token` to exist.
         // However, these destroyer events have to be different (`chosenEvent` and `secondDestroyerChoices.at(token)`).
         // So, the tokens are on different multihistory branches.
@@ -136,7 +136,7 @@ class TokenEventGraph::Implementation {
       for (const auto& inputEventTokenAndChosenEvent : destroyerChoices_.at(inputEvent)) {
         const auto& token = inputEventTokenAndChosenEvent.first;
         const auto& chosenEvent = inputEventTokenAndChosenEvent.second;
-        if (newDestroyerChoices.count(token) && newDestroyerChoices.at(token) != chosenEvent) {
+        if (newDestroyerChoices.contains(token) && newDestroyerChoices.at(token) != chosenEvent) {
           // the prerequisite events for the `lastEvent` have inconsistent requirements. The lastEvent is not spacelike.
           isSpacelikeEvolution_ = false;
           destroyerChoices_.clear();

@@ -26,8 +26,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 if(NOT CMAKE_CXX_STANDARD)
-    # To update, also change DevUtils/BuildLibSetReplace.m, SetReplace.xcodeproj, .clang-format and README.md.
-    set(CMAKE_CXX_STANDARD 17)
+    # To update, also change target_compile_features below, DevUtils/BuildLibSetReplace.m, SetReplace.xcodeproj,
+    # .clang-format and README.md.
+    set(CMAKE_CXX_STANDARD 20)
     message(STATUS "${PROJECT_NAME} using CMAKE_CXX_STANDARD: ${CMAKE_CXX_STANDARD}")
 endif()
 
@@ -86,6 +87,7 @@ list(TRANSFORM libSetReplace_headers PREPEND "libSetReplace/")
 list(TRANSFORM libSetReplace_sources PREPEND "libSetReplace/")
 
 add_library(SetReplace ${libSetReplace_sources})
+target_compile_features(SetReplace PUBLIC cxx_std_20)  # projects that use the library need it for its headers
 target_include_directories(SetReplace PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/libSetReplace>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>

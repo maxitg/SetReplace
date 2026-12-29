@@ -125,7 +125,7 @@ You only need three things to use _SetReplace_:
 - [Wolfram Language 15.0+](https://www.wolfram.com/language/)
   including [WolframScript](https://www.wolfram.com/wolframscript/). A free version is available
   as [Wolfram Engine](https://www.wolfram.com/engine/).
-- A C++17 compiler to build the low-level part of the package. See
+- A C++20 compiler to build the low-level part of the package. See
   [how to set up a compiler to use in WolframScript](https://reference.wolfram.com/language/CCompilerDriver/tutorial/SpecificCompilers.html#509267359).
 
 ## Build Instructions
@@ -149,10 +149,10 @@ them.
 For more info about doing development on the _SetReplace_ codebase and the associated workflows, see
 the [Contributing guide](.github/CONTRIBUTING.md#building-in-place).
 
-### C++17
+### C++20
 
-If, while building, you see an error message about C++17, make sure the C++ compiler you are using is up-to-date. If
-your default system compiler does not support C++17, you can choose a different one with environmental variables. The
+If, while building, you see an error message about C++20, make sure the C++ compiler you are using is up-to-date. If
+your default system compiler does not support C++20, you can choose a different one with environmental variables. The
 following, for instance, typically works on a Mac:
 
 ```bash
