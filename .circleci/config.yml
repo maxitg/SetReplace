@@ -249,8 +249,9 @@ workflows:
   build-and-test:
     # Skip code that the merge queue tests anyway. It prepares the code on the skipped trunk-* branches, tests it on
     # trunk-merge/*, and only then squashes it to master, which makes a new commit that CircleCI would test again.
+    # Pipelines started manually still run on master, as only its commits give release paclets the right version.
     when: >-
-      not (pipeline.git.branch == "master"
+      not ((pipeline.git.branch == "master" and pipeline.event.name == "push")
       or pipeline.git.branch starts-with "trunk-temp/"
       or pipeline.git.branch starts-with "trunk-conflict-investigation/")
     jobs:

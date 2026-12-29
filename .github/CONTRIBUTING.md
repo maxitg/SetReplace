@@ -261,7 +261,10 @@ building its own.
 
 Your code must successfully complete all builds and pass all tests to be mergeable to master.
 
-The paclets built by the wolfram-language-paclet-test job are the same as we use for releases.
+The paclets built by the wolfram-language-paclet-test job are the same as we use for releases. A release needs a paclet
+built from master, as the ones from other branches have different version numbers and commits. To build it, click
+"Trigger Pipeline" on the [pipelines page](https://app.circleci.com/pipelines/github/maxitg/SetReplace) and select
+master.
 
 In addition to correctness tests, we have a performance testing tool, which is currently in the early stage of
 development, and only allows testing of the performance of the evolution. To use it, run in the repository root:
