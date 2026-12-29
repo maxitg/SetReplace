@@ -1,3 +1,4 @@
+# To update, make sure that the CMake versions on the Docker images in .circleci/config.yml are not older.
 cmake_minimum_required(VERSION 3.14)
 # To update, set to the oldest macOS version that regularly gets security updates according to
 # https://support.apple.com/en-us/100100, or to the minimum of the Wolfram Language version in PacletInfo.m if that is

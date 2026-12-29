@@ -623,24 +623,23 @@ from the checkpoint defined in [version.wl](/scripts/version.wl).
 
 ### Dependencies
 
-Dependencies are declared in these files:
+Each row of this table is updated separately:
 
-| Type                    | Declared in                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------ |
-| CI images and tools     | [.circleci/config.yml](/.circleci/config.yml), [setupPython.sh](/.circleci/setupPython.sh) |
-| C++ libraries           | [CMakeLists.txt](/CMakeLists.txt)                                                          |
-| LibraryLink headers     | [WolframLanguageAPI.hpp](/libSetReplace/WolframLanguageAPI.hpp)                            |
-| Python and its packages | [pyproject.toml](/pyproject.toml)                                                          |
-| Linters                 | [.trunk/trunk.yaml](/.trunk/trunk.yaml)                                                    |
-
-The [requirements](/README.md#dependencies) of the built paclet should only be raised if there is a reason to:
-
-| Requirement                | Declared in                                                    |
-| -------------------------- | -------------------------------------------------------------- |
-| Wolfram Language           | [PacletInfo.m](/PacletInfo.m)                                  |
-| macOS                      | [CMakeLists.txt](/CMakeLists.txt)                              |
-| glibc                      | linux-build in [.circleci/config.yml](/.circleci/config.yml)   |
-| Visual C++ Redistributable | windows-build in [.circleci/config.yml](/.circleci/config.yml) |
+| Dependency                   | Declared in                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------ |
+| Docker images, including GCC | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| CircleCI orbs                | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| Xcode                        | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| Visual Studio                | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| CMake on CI                  | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| Minimum CMake version        | [CMakeLists.txt](/CMakeLists.txt)                                              |
+| C++ standard                 | [CMakeLists.txt](/CMakeLists.txt)                                              |
+| C++ libraries                | [CMakeLists.txt](/CMakeLists.txt)                                              |
+| LibraryLink headers          | [WolframLanguageAPI.hpp](/libSetReplace/WolframLanguageAPI.hpp)                |
+| Python                       | [pyproject.toml](/pyproject.toml), [.trunk/trunk.yaml](/.trunk/trunk.yaml)     |
+| Python packages              | [pyproject.toml](/pyproject.toml), [.trunk/trunk.yaml](/.trunk/trunk.yaml)     |
+| uv                           | [setupPython.sh](/.circleci/setupPython.sh), [pyproject.toml](/pyproject.toml) |
+| Trunk, linters, and Node     | [.trunk/trunk.yaml](/.trunk/trunk.yaml)                                        |
 
 Comments that start with "To update, " explain what to change there and in other files. To list them, run:
 
@@ -649,7 +648,21 @@ git grep "To update, "
 ```
 
 If you add a dependency, please add such a comment too, or, if the file can't have comments, put it in the closest file
-that can.
+that can. If it doesn't fit any row of the table, add a new one.
+
+The built paclet also has [requirements](/README.md#dependencies):
+
+| Requirement                | Declared in                                                    |
+| -------------------------- | -------------------------------------------------------------- |
+| Wolfram Language           | [PacletInfo.m](/PacletInfo.m)                                  |
+| macOS                      | [CMakeLists.txt](/CMakeLists.txt)                              |
+| glibc                      | linux-build in [.circleci/config.yml](/.circleci/config.yml)   |
+| Visual C++ Redistributable | windows-build in [.circleci/config.yml](/.circleci/config.yml) |
+
+Requirements should not include versions that no longer get security updates. Other than that, there is no need to raise
+them just because a new version is available. But if a newer version of a requirement, the C++ standard, or CMake has a
+feature you want to use, don't work around the old version. Raise it instead, in a separate pull request with the
+`breaking` label. If you have to keep a workaround for an old version, say so in the pull request message.
 
 ## Code Style
 
