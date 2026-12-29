@@ -16,6 +16,11 @@ else
   arch="${machine}"
 fi
 
+if [[ ${os} != "Darwin" && ${arch} != "${machine}" ]]; then
+  echo "Building for ${arch} on ${machine} is only supported on macOS"
+  exit 1
+fi
+
 # Set the platform-specific names
 
 if [[ ${os} == "Darwin" && ${arch} == "arm64" ]]; then
