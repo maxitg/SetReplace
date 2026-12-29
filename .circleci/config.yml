@@ -261,9 +261,9 @@ jobs:
       - run:
           name: Build
           environment:
-            # To update, set to the latest Visual Studio on the image, which would otherwise depend on the CMake version.
-            # Set the Redistributable version in README.md to the MSVC version from the path of cl.exe in the log.
-            CMAKE_GENERATOR: Visual Studio 17 2022
+            # To update, set to the latest Visual Studio version on the image. If this is not set, CMake uses the latest
+            # one it knows, so updating CMake can change the compiler.
+            CMAKE_GENERATOR: Visual Studio 18 2026
           command: scripts/buildLibraryResources.sh
 
       - persist_to_workspace:
