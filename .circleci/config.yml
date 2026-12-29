@@ -122,6 +122,11 @@ jobs:
           when: always
 
   cpp-test:
+    parameters:
+      resource-class:
+        type: string
+        default: medium
+    resource_class: << parameters.resource-class >>
     docker:
       - image: alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
         auth:
@@ -152,6 +157,11 @@ jobs:
           path: TestResults
 
   linux-build:
+    parameters:
+      resource-class:
+        type: string
+        default: medium
+    resource_class: << parameters.resource-class >>
     docker:
       # To update, only change the digest, as a newer Ubuntu can raise the glibc version that the paclet requires. It is
       # currently 2.34 (Ubuntu 22.04+, Debian 12+, RHEL 9+), as printed for the library from this job by
@@ -180,7 +190,7 @@ jobs:
       - persist_to_workspace:
           root: LibraryResources
           paths:
-            - Linux-x86-64
+            - Linux-*
 
       - store_artifacts:
           path: ./LibraryResources/
@@ -269,6 +279,9 @@ workflows:
     # rule for master, as the merge queue uses them too.
     jobs:
       - linux-build
+      - linux-build:
+          name: linux-arm64-build
+          resource-class: arm.medium
       - macos-build
       - windows-build
       # Skip tests on master. The merge queue has already tested this code, but squashing it to master makes a new
@@ -279,10 +292,15 @@ workflows:
               ignore: master
       - cpp-test:
           filters: *except-master
+      - cpp-test:
+          name: cpp-arm64-test
+          resource-class: arm.medium
+          filters: *except-master
       - wolfram-language-paclet-test:
           filters: *except-master
           requires: &library-builds
             - linux-build
+            - linux-arm64-build
             - macos-build
             - windows-build
       # Release paclets are built from master, as the ones from other branches have different versions and commits.

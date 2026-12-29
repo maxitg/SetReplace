@@ -16,6 +16,11 @@ else
   arch="${machine}"
 fi
 
+if [[ ${os} != "Darwin" && ${arch} != "${machine}" ]]; then
+  echo "Building for ${arch} on ${machine} is only supported on macOS"
+  exit 1
+fi
+
 # Set the platform-specific names
 
 if [[ ${os} == "Darwin" && ${arch} == "arm64" ]]; then
@@ -28,6 +33,9 @@ elif [[ ${os} == "Darwin" && ${arch} == "x86_64" ]]; then
   libraryExtension=dylib
 elif [[ ${os} == "Linux" && ${arch} == "x86_64" ]]; then
   libraryResourcesDirName=Linux-x86-64
+  libraryExtension=so
+elif [[ ${os} == "Linux" && ${arch} == "aarch64" ]]; then
+  libraryResourcesDirName=Linux-ARM64
   libraryExtension=so
 elif [[ ${os} =~ ^(MINGW|MSYS|CYGWIN) && ${machine} == "x86_64" ]]; then # Windows
   libraryResourcesDirName=Windows-x86-64
