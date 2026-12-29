@@ -261,36 +261,36 @@ jobs:
 workflows:
   version: 2
   build-and-test:
-    # Skip code that the merge queue tests anyway. It prepares the code on the skipped trunk-* branches, tests it on
-    # trunk-merge/*, and only then squashes it to master, which makes a new commit that CircleCI would test again.
+    # The merge queue only prepares the code on these branches. It then tests it on trunk-merge/*.
     when: >-
-      not (pipeline.git.branch == "master"
-      or pipeline.git.branch starts-with "trunk-temp/"
+      not (pipeline.git.branch starts-with "trunk-temp/"
       or pipeline.git.branch starts-with "trunk-conflict-investigation/")
+    # When adding or removing a job that runs on pull requests, also change the required checks in the branch protection
+    # rule for master, as the merge queue uses them too.
     jobs:
-      - lint
       - linux-build
       - macos-build
       - windows-build
-      - cpp-test
+      # Skip tests on master. The merge queue has already tested this code, but squashing it to master makes a new commit,
+      # which CircleCI would test again.
+      - lint:
+          filters: &except-master
+            branches:
+              ignore: master
+      - cpp-test:
+          filters: *except-master
       - wolfram-language-paclet-test:
-          requires:
+          filters: *except-master
+          requires: &library-builds
             - linux-build
             - macos-build
             - windows-build
-
-  build-paclet:
-    # The paclets from the merge queue can't be released, as they have the version and the commit of the queue's branch.
-    when: pipeline.git.branch == "master"
-    jobs:
-      - linux-build
-      - macos-build
-      - windows-build
+      # Release paclets are built from master, as the ones from other branches have different versions and commits.
       - wolfram-language-paclet-test:
           name: wolfram-language-paclet-build
           run-tests: false
           parallelism: 1
-          requires:
-            - linux-build
-            - macos-build
-            - windows-build
+          filters:
+            branches:
+              only: master
+          requires: *library-builds
