@@ -271,8 +271,8 @@ workflows:
       - linux-build
       - macos-build
       - windows-build
-      # Skip tests on master. The merge queue has already tested this code, but squashing it to master makes a new commit,
-      # which CircleCI would test again.
+      # Skip tests on master. The merge queue has already tested this code, but squashing it to master makes a new
+      # commit, which CircleCI would test again.
       - lint:
           filters: &except-master
             branches:
