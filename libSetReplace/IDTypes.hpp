@@ -2,6 +2,7 @@
 #define LIBSETREPLACE_IDTYPES_HPP_
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace SetReplace {

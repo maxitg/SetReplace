@@ -4,6 +4,7 @@
 #include <atomic>
 #include <compare>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -215,6 +216,8 @@ class HypergraphMatcher::Implementation {
       // Drop the matches that were found but not inserted. Otherwise, the next call would insert them, even if the
       // caller removes their tokens in between, because removeMatchesInvolvingTokens only sees inserted matches.
       newMatches_.clear();
+      // It is still set if starting a thread failed after another one reported an error.
+      currentError = None;
       throw;
     }
 
