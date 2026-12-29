@@ -58,13 +58,29 @@ $successQ = True;
 
 (* Get test files *)
 
+(* An argument such as WolframModel:1-3/12 selects a part of the tests, so that CI can share a slow file between
+   containers. An invalid part stays in the file name, so the run stops because there is no such file. *)
+$testParts = <||>;
+testFileFromArgument[arg_String] := Module[{name, part, path},
+  {name, part} = Replace[
+    StringCases[
+      arg,
+      StartOfString ~~ file__ ~~ ":" ~~ first : DigitCharacter .. ~~ "-" ~~ last : DigitCharacter .. ~~ "/" ~~
+          total : DigitCharacter .. ~~ EndOfString :>
+        {file, FromDigits /@ {first, last, total}}],
+    {{parsed : {_, {first_, last_, total_}}} /; 1 <= first <= last <= total :> parsed, _ -> {arg, All}}];
+  path = FileNameJoin[{AbsoluteFileName["."], "Tests", name <> ".wlt"}];
+  $testParts[path] = part;
+  path
+];
+
 $testFiles = If[Length @ $commandLineArgs >= 1,
   Replace[$commandLineArgs, {
     args : {"-e", ___} :> Select[
       FileNames[FileNameJoin[{AbsoluteFileName["."], "Tests", "*.wlt"}]],
       !MatchQ[FileBaseName @ #, Alternatives @@ Rest[args]] &
     ],
-    args_List :> (FileNameJoin[{AbsoluteFileName["."], "Tests", # <> ".wlt"}] & /@ args)}
+    args_List :> testFileFromArgument /@ args}
   ]
 ,
   FileNames[FileNameJoin[{AbsoluteFileName["."], "Tests", "*.wlt"}]]
@@ -95,9 +111,13 @@ importAsHeldExpression[file_] := Module[{exprs},
   exprs
 ];
 
-$testGroups = Join @@ (
-  KeyMap[ReleaseHold, #] & /@
-    ReleaseHold @ Map[Hold, importAsHeldExpression[#], {5}] & /@ $testFiles);
+readTestGroups[file_] := Append[KeyMap[ReleaseHold, #], "part" -> Lookup[$testParts, file, All]] & /@
+  ReleaseHold @ Map[Hold, importAsHeldExpression[file], {5}];
+$testGroups = Join @@ readTestGroups /@ $testFiles;
+
+(* Interleaved, because tests of similar difficulty are usually next to each other. *)
+takePart[tests_, All] := tests;
+takePart[tests_, {first_, last_, total_}] := Pick[tests, first <= Mod[#, total, 1] <= last & /@ Range[Length[tests]]];
 
 Attributes[test] = Attributes[constrainedTest] = {HoldAll};
 
@@ -142,7 +162,8 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
 
     (* Make a list of tests, but don't run them yet *)
     writeTestStatus[$cyanColor, "[0/...]", $endColor];
-    testList = Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]];
+    testList = takePart[
+      Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]], testGroup["part"]];
     testCount = Length[testList];
     writeTestStatus[$cyanColor, "[0/", testCount, "]", $endColor];
 
