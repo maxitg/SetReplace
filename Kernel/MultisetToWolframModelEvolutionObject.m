@@ -8,7 +8,7 @@ declareTypeTranslation[toWolframModelEvolutionObject,
 
 toWolframModelEvolutionObject[Multihistory[_, KeyValuePattern[{
     "Rules" -> rules_,
-    "TokenEventMultihistory" -> Multihistory[SetReplaceType[TokenEventSystem, 0], data_]
+    "TokenEventMultihistory" -> Multihistory[_, data_] ? tokenEventMultihistoryQ
   }]]] := WolframModelEvolutionObject[<|
   "Version" -> 2,
   "Rules" -> rules,

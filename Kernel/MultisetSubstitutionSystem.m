@@ -237,7 +237,7 @@ declareTypeTranslation[
   toTokenEventMultihistory, SetReplaceType[MultisetSubstitutionSystem, 0], SetReplaceType[TokenEventSystem, 0]];
 
 toTokenEventMultihistory[Multihistory[_, KeyValuePattern[
-    "TokenEventMultihistory" -> multihistory : Multihistory[SetReplaceType[TokenEventSystem, 0], _]]]] := multihistory;
+    "TokenEventMultihistory" -> multihistory_ ? tokenEventMultihistoryQ]]] := multihistory;
 
 declareMessage[
   General::corruptMultisetMultihistory,

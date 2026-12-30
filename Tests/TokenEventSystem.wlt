@@ -33,15 +33,23 @@
         VerificationTest[BinaryDeserialize @ BinarySerialize @ multihistory, multihistory]
       ],
 
-      (* Multihistories created before TokenEventSystem existed, and ones that contain something else instead of it *)
-      Function[{type, data},
-        testUnevaluated[SetReplaceTypeConvert[type] @ Multihistory[SetReplaceType[MultisetSubstitutionSystem, 0], data],
-                        SetReplaceTypeConvert::corruptMultisetMultihistory]
-      ] @@@ Tuples[{
-        {TokenEventSystem, WolframModelEvolutionObject},
-        {<|"Rules" -> {}|>,
-         <|"Rules" -> {},
-           "TokenEventMultihistory" -> Multihistory[SetReplaceType[AtomicStateSystem, 0], <||>]|>}}],
+      (* Damaged multihistories, and ones created before TokenEventSystem existed *)
+      With[{
+          multihistory = GenerateMultihistory[MultisetSubstitutionSystem[{n_} :> {n + 1}], MaxEvents -> 3] @ {0},
+          tokenEventKeys = {
+            "TerminationReason", "Tokens", "EventRuleIndices", "EventInputs", "EventOutputs", "EventGenerations"}},
+        Function[{type, damage},
+          With[{damagedMultihistory = damage[multihistory]},
+            testUnevaluated[SetReplaceTypeConvert[type] @ damagedMultihistory,
+                            SetReplaceTypeConvert::corruptMultisetMultihistory]
+          ]
+        ] @@@ Tuples[{
+          {TokenEventSystem, WolframModelEvolutionObject},
+          Join[
+            {MapAt[KeyDrop["TokenEventMultihistory"], 2],
+             MapAt[AtomicStateSystem &, {2, Key["TokenEventMultihistory"], 1, 1}]},
+            Function[key, MapAt[KeyDrop[key], {2, Key["TokenEventMultihistory"], 2}]] /@ tokenEventKeys]}]
+      ],
 
       (* The same evolution of different systems is the same object, unlike the objects of these systems. *)
       With[{

@@ -5,6 +5,7 @@ PackageImport["GeneralUtilities`"]
 PackageExport["TokenEventSystem"]
 
 PackageScope["tokenEventMultihistory"]
+PackageScope["tokenEventMultihistoryQ"]
 
 SetUsage @ "
 TokenEventSystem is the type of Multihistory objects that only contain tokens and events, regardless of the system \
@@ -27,3 +28,17 @@ SyntaxInformation[TokenEventSystem] = {"ArgumentsPattern" -> {}};
    Tokens and events are in ordinary lists, so that they can be shared between objects, compared and saved. *)
 
 tokenEventMultihistory[data_Association] := Multihistory[SetReplaceType[TokenEventSystem, 0], data];
+
+(* Checks that everything is there, so that damaged objects do not silently give wrong results. *)
+
+tokenEventMultihistoryQ[Multihistory[
+    SetReplaceType[TokenEventSystem, 0],
+    KeyValuePattern[{
+      "TerminationReason" -> _String,
+      "Tokens" -> _List,
+      "EventRuleIndices" -> _List,
+      "EventInputs" -> _List,
+      "EventOutputs" -> _List,
+      "EventGenerations" -> _List}] ? AssociationQ]] := True;
+
+tokenEventMultihistoryQ[_] := False;
