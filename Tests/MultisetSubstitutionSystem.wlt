@@ -394,9 +394,9 @@
          they can't be wrong because we handle a pattern incorrectly to find out how many tokens it matches. *)
 
       (* All {rule, inputs, outputs, instantiation} in the event order of the system *)
-      expectedMatches[rules_, tokens_, contents_, maxInputs_] := Catenate @ Catenate @ Table[
+      expectedMatches[rules_, tokens_, contents_, {minInputs_, maxInputs_}] := Catenate @ Catenate @ Table[
         MapIndexed[{rule, inputs, #1, First[#2]} &, ReplaceList[contents /@ inputs, rules[[rule]]]],
-        {inputs, Catenate[Permutations /@ Subsets[tokens, {1, maxInputs}]]},
+        {inputs, Catenate[Permutations /@ Subsets[tokens, {minInputs, maxInputs}]]},
         {rule, Length[rules]}];
 
       (* {rule, inputs, outputs} of all events. This will not be necessary once we have properties. *)
@@ -407,7 +407,7 @@
       expectedSingleHistory[rules_, init_, maxInputs_, maxEvents_] := Module[{
           contents = init, tokens = Range[Length[init]], events = {}, matches},
         Do[
-          matches = expectedMatches[rules, tokens, contents[[#]] &, maxInputs];
+          matches = expectedMatches[rules, tokens, contents[[#]] &, {1, maxInputs}];
           If[matches === {}, Break[]];
           With[{inputs = matches[[1, 2]], outputs = matches[[1, 3]]},
             AppendTo[events, matches[[1, ;; 3]]];
@@ -422,7 +422,8 @@
 
       (* Events of a multihistory are the events of all its states. Each state comes from replacing the inputs of an
          event with its outputs in another one. Different states can have the same event, so events are named
-         {rule, inputs, instantiation}, and tokens are named {creator event, index}.
+         {rule, inputs, instantiation}, and tokens are named {creator event, index}. Tokens of the last generation can't
+         be inputs, so they are not included in the states.
          Yields <|event -> output contents, ...|>. *)
       expectedEventsOfAllStates[rules_, init_, maxInputs_, maxGeneration_] := Module[{
           contents, generations, events = <||>, states, stateIndex = 1, state, event, outputs},
@@ -438,8 +439,9 @@
             events[event] = outputContents;
             AssociateTo[contents, Thread[outputs -> outputContents]];
             AssociateTo[generations, Thread[outputs -> 1 + Max[generations /@ inputs]]];
-            states = DeleteDuplicates @ Append[states, Sort @ Join[Complement[state, inputs], outputs]];
-          ] @@@ expectedMatches[rules, Select[state, generations[#] < maxGeneration &], contents, maxInputs];
+            states = DeleteDuplicates @ Append[
+              states, Sort @ Join[Complement[state, inputs], Select[outputs, generations[#] < maxGeneration &]]];
+          ] @@@ expectedMatches[rules, state, contents, {1, maxInputs}];
         ];
         events
       ];
@@ -482,16 +484,23 @@
         {Hold[_], Hold[x_Integer], Hold[{x_, n}], Hold[{x_, {y_, _}}], Hold[x_[y_]], Hold[f[x_, y_ : 2]], Hold[x_ : 1],
          Hold[x_ /; x =!= 2], Hold[x_ /; y =!= 2], Hold[_ ? (# =!= 1 &)], Hold[x_ | {x_, _}], Hold[x_ | {y_, _}],
          Hold[x_ | PatternSequence[y_, _]], Hold[s__], Hold[s___], Hold[s__Integer], Hold[s : _ ..], Hold[x_ ..],
-         Hold[x_ ...], Hold[Repeated[_, {2}]], Hold[Longest[s__]], Hold[{s___, t___}], Hold[PatternSequence[x_, y_]],
+         Hold[x_ ...], Hold[Repeated[_, {2}]], Hold[Repeated[_, {1, 2}]], Hold[RepeatedNull[x_, 2]], Hold[Longest[s__]],
+         Hold[Shortest[s__]], Hold[{s___, t___}], Hold[PatternSequence[x_, y_]],
          Hold[OrderlessPatternSequence[x_, f[y_]]], Hold[Except[x_]], Hold[Except[n]], Hold[Except[x_, y_]],
-         Hold[Verbatim[x_]], Hold[HoldPattern[x_]]}};
-      toRule[Hold[patterns___], Hold[condition_], Hold[output_]] := {patterns} /; condition :> output;
+         Hold[Except[n, y_]], Hold[Verbatim[x_]], Hold[HoldPattern[x_]], Hold[HoldPattern[s__]],
+         Hold[s__ /; Length[{s}] < 3], Hold[s__ ? (# =!= 1 &)]}};
+      toRule[Hold[patterns___], Hold[condition_], Hold[output_]] := RandomChoice[{4, 4, 1, 1, 1, 1} -> {
+        {patterns} :> output,
+        {patterns} /; condition :> output,
+        HoldPattern[{patterns}] /; condition :> output,
+        ({patterns} | {_, 1}) :> output,
+        whole : {patterns} :> output,
+        Except[{1}, {patterns}] :> output}];
       randomRules[] := Table[
         toRule[
           Join @@ Table[randomPattern[], RandomInteger[{1, 3}]],
           randomPart @ {
-            Hold[True], Hold[True], Hold[x =!= y], Hold[OrderedQ[{x, y}]], Hold[OrderedQ[{s}]],
-            Hold[FreeQ[{a, b, c}, n]]},
+            Hold[x =!= y], Hold[OrderedQ[{x, y}]], Hold[OrderedQ[{s}]], Hold[FreeQ[{a, b, c}, n]]},
           randomPart @ {Hold[{}], Hold[{x}], Hold[{{x, y}}], Hold[{f[x], y}], Hold[{{s}, {t}}]}],
         RandomInteger[{1, 2}]];
       randomInit[minLength_, maxLength_] := ReleaseHold @ Table[
@@ -505,8 +514,12 @@
 
       (* All matches in one state *)
       Table[
-        With[{rules = randomRules[], init = randomInit[1, 4]},
-          With[{expected = expectedMatches[rules, Range[Length[init]], init[[#]] &, 3][[All, ;; 3]]},
+        With[{
+            rules = randomRules[], init = randomInit[1, 3],
+            minInputs = RandomChoice[{1, 1, 2}], maxInputs = RandomChoice[{2, 3}]},
+          With[{
+              expected = expectedMatches[
+                rules, Range[Length[init]], init[[#]] &, {minInputs, maxInputs}][[All, ;; 3]]},
             If[Length[expected] > $maxEvents,
               Nothing
             ,
@@ -514,12 +527,13 @@
                 events @
                   GenerateMultihistory[
                     MultisetSubstitutionSystem[rules],
-                    MaxGeneration -> 1, MinEventInputs -> 1, MaxEventInputs -> 3, MaxEvents -> $maxEvents + 1] @ init,
+                    MaxGeneration -> 1, MinEventInputs -> minInputs, MaxEventInputs -> maxInputs,
+                    MaxEvents -> $maxEvents + 1] @ init,
                 expected]
             ]
           ]
         ],
-        1000],
+        2000],
 
       Table[
         With[{rules = randomRules[], init = randomInit[2, 5]},
@@ -535,8 +549,8 @@
          created them. *)
       Table[
         With[{
-            rules = randomRules[], init = randomInit[2, 3], maxDestroyerEvents = RandomChoice[{Infinity, Infinity, 2}]},
-          With[{expected = expectedMultihistory[rules, init, 2, 3, maxDestroyerEvents]},
+            rules = randomRules[], init = randomInit[2, 4], maxDestroyerEvents = RandomChoice[{Infinity, Infinity, 2}]},
+          With[{expected = expectedMultihistory[rules, init, 3, 3, maxDestroyerEvents]},
             If[MissingQ[expected] || Length[expected] > $maxEvents,
               Nothing
             ,
@@ -545,7 +559,7 @@
                   GenerateMultihistory[
                     MultisetSubstitutionSystem[rules],
                     MaxGeneration -> 3, MaxDestroyerEvents -> maxDestroyerEvents,
-                    MinEventInputs -> 1, MaxEventInputs -> 2, MaxEvents -> $maxEvents + 1] @ init,
+                    MinEventInputs -> 1, MaxEventInputs -> 3, MaxEvents -> $maxEvents + 1] @ init,
                 expected]
             ]
           ]
