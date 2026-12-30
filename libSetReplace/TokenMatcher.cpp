@@ -84,13 +84,15 @@ class MatchOrdering {
   /** @brief Beginning of a key that is not larger than the key of any match of the rule to newestToken and older
    * tokens.
    * @details It either never decreases or never increases with newestToken, see newestTokensFirst.
+   * @param oldestCandidates function that yields up to a given number of the oldest tokens that match any of the
+   * inputs.
    */
   OrderingKey lowerBound(const RuleID rule,
                          const size_t inputsCount,
-                         const TokenID oldestToken,
-                         const TokenID newestToken) const {
+                         const TokenID newestToken,
+                         const auto& oldestCandidates) const {
     OrderingKey result;
-    const auto olderTokensCount = static_cast<TokenID>(inputsCount) - 1;
+    const auto olderTokensCount = inputsCount - 1;
     for (const auto& [function, direction] : orderingSpec_) {
       if (function == OrderingFunction::Any) {
         continue;
@@ -102,10 +104,10 @@ class MatchOrdering {
       } else if (function == OrderingFunction::SortedInputTokenIndices) {
         std::vector<int64_t> tokens;
         if (direction == OrderingDirection::Normal) {
-          for (TokenID i = 0; i < olderTokensCount; ++i) tokens.push_back(oldestToken + i);
+          tokens = oldestCandidates(olderTokensCount);
           tokens.push_back(newestToken);
         } else {
-          tokens.push_back(newestToken - olderTokensCount);
+          tokens.push_back(newestToken - static_cast<TokenID>(olderTokensCount));
         }
         append(tokens, direction, &result);
       }
@@ -122,6 +124,7 @@ class TokenMatcher::Implementation {
   struct Rule {
     RuleID id;
     std::vector<RuleInput> inputs;
+    std::set<PatternID> patterns;  // patterns of all inputs
     size_t variablesCount;
     std::set<TokenID> unsearchedTokens;  // tokens for which we haven't searched for matches with older tokens
   };
@@ -199,26 +202,26 @@ class TokenMatcher::Implementation {
   }
 
   void addRule(const RuleID ruleID, const std::vector<RuleInput>& inputs) {
+    std::set<PatternID> patterns;
     size_t variablesCount = 0;
     for (const auto& [pattern, variables] : inputs) {
       if (pattern < 0 || pattern >= static_cast<PatternID>(patterns_.size()) ||
           variables.size() != patterns_[pattern].variables.size()) {
         throw Error::InvalidRule;
       }
+      patterns.insert(pattern);
       for (const auto variable : variables) {
         if (variable < 0) throw Error::InvalidRule;
         variablesCount = std::max(variablesCount, static_cast<size_t>(variable) + 1);
       }
     }
-    auto& rule = rules_.emplace_back(Rule{ruleID, inputs, variablesCount, {}});
+    auto& rule = rules_.emplace_back(Rule{ruleID, inputs, patterns, variablesCount, {}});
     if (inputs.empty()) {
       insertMatch({ruleID, {}});
       return;
     }
-    for (const auto& input : inputs) {
-      for (const auto& candidate : patterns_[input.pattern].allCandidates) {
-        rule.unsearchedTokens.insert(candidate.token);
-      }
+    for (const auto pattern : patterns) {
+      for (const auto& candidate : patterns_[pattern].allCandidates) rule.unsearchedTokens.insert(candidate.token);
     }
   }
 
@@ -235,7 +238,7 @@ class TokenMatcher::Implementation {
     });
     for (auto& rule : rules_) {
       const bool matchesAnyInput = std::ranges::any_of(
-          rule.inputs, [&](const RuleInput& input) { return !(*tokens_[token])[input.pattern].empty(); });
+          rule.patterns, [&](const PatternID pattern) { return !(*tokens_[token])[pattern].empty(); });
       if (matchesAnyInput) rule.unsearchedTokens.insert(token);
     }
   }
@@ -324,20 +327,27 @@ class TokenMatcher::Implementation {
     for (auto& rule : rules_) {
       if (rule.unsearchedTokens.empty()) continue;
       const auto token = newestTokensFirst_ ? *rule.unsearchedTokens.rbegin() : *rule.unsearchedTokens.begin();
-      auto lowerBound = ordering_.lowerBound(rule.id, rule.inputs.size(), oldestCandidate(rule), token);
+      auto lowerBound = ordering_.lowerBound(
+          rule.id, rule.inputs.size(), token, [&](const size_t maxCount) { return oldestCandidates(rule, maxCount); });
       if (!result || lowerBound < result->lowerBound) result = {std::move(lowerBound), token, &rule};
     }
     return result;
   }
 
-  /** @brief The oldest token that matches any of the inputs. There should be at least one.
+  /** @brief The oldest tokens that match any of the inputs, the oldest one first.
    */
-  TokenID oldestCandidate(const Rule& rule) const {
-    auto result = std::numeric_limits<TokenID>::max();
-    for (const auto& input : rule.inputs) {
-      const auto& candidates = patterns_[input.pattern].allCandidates;
-      if (!candidates.empty()) result = std::min(result, candidates.begin()->token);
+  std::vector<TokenID> oldestCandidates(const Rule& rule, const size_t maxCount) const {
+    std::set<TokenID> tokens;
+    for (const auto pattern : rule.patterns) {
+      const auto& candidates = patterns_[pattern].allCandidates;
+      auto candidate = candidates.begin();
+      for (size_t i = 0; i < maxCount && candidate != candidates.end(); ++i) {
+        tokens.insert(candidate->token);
+        candidate = candidates.lower_bound({candidate->token + 1, 0});
+      }
     }
+    std::vector<TokenID> result(tokens.begin(), tokens.end());
+    if (result.size() > maxCount) result.resize(maxCount);
     return result;
   }
 

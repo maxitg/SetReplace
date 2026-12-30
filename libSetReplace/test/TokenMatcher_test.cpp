@@ -287,26 +287,36 @@ TEST(TokenMatcher, manyTokensInOrder) {
 }
 
 TEST(TokenMatcher, onlySearchesWhenNeeded) {
-  // The pair of the oldest or the newest tokens is the next match, so there is no need to look at the other tokens.
-  constexpr TokenID firstToken = 100;
-  constexpr TokenID lastToken = 1099;
-  for (const auto& function :
-       {OrderingFunction::SortedInputTokenIndices, OrderingFunction::ReverseSortedInputTokenIndices}) {
-    for (const auto& direction : {OrderingDirection::Normal, OrderingDirection::Reverse}) {
-      int pairsCount = 0;
-      TokenMatcher matcher({0}, {{function, direction}}, [&pairsCount](const TokenID, const TokenID) {
-        ++pairsCount;
-        return true;
-      });
-      matcher.addRule(0, {{0, {}}, {0, {}}});
-      matcher.addToken(0, std::make_shared<TokenPatternMatches>(TokenPatternMatches{{}}));  // matches nothing
-      const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
-      for (TokenID token = firstToken; token <= lastToken; ++token) matcher.addToken(token, patternMatches);
-      const auto expectedMatch = direction == OrderingDirection::Normal ? Match{0, {firstToken, firstToken + 1}}
-                                                                        : Match{0, {lastToken - 1, lastToken}};
-      ASSERT_EQ(matcher.nextMatch(doNotAbort), expectedMatch);
-      // The newest token is matched with all the other ones.
-      EXPECT_LT(pairsCount, direction == OrderingDirection::Normal ? 10 : 3000);
+  // The oldest or the newest tokens are the next match, so there is no need to look at most of the other tokens. Tokens
+  // that don't match anything should not change that.
+  const auto matching = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
+  const auto notMatching = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{}});
+  for (const size_t inputsCount : {2, 3}) {
+    for (const auto& function :
+         {OrderingFunction::SortedInputTokenIndices, OrderingFunction::ReverseSortedInputTokenIndices}) {
+      for (const auto& direction : {OrderingDirection::Normal, OrderingDirection::Reverse}) {
+        int pairsCount = 0;
+        TokenMatcher matcher({0}, {{function, direction}}, [&pairsCount](const TokenID, const TokenID) {
+          ++pairsCount;
+          return true;
+        });
+        matcher.addRule(0, std::vector<TokenMatcher::RuleInput>(inputsCount, {0, {}}));
+        std::vector<TokenID> matchingTokens;
+        for (TokenID token = 0; token < 200; ++token) {
+          const bool isMatching = token % 2 == 1;
+          matcher.addToken(token, isMatching ? matching : notMatching);
+          if (isMatching) matchingTokens.push_back(token);
+        }
+        const auto expectedTokens =
+            direction == OrderingDirection::Normal
+                ? std::vector<TokenID>(matchingTokens.begin(), matchingTokens.begin() + inputsCount)
+                : std::vector<TokenID>(matchingTokens.end() - inputsCount, matchingTokens.end());
+        ASSERT_EQ(matcher.nextMatch(doNotAbort), (Match{0, expectedTokens}));
+        // There are 9900 pairs, and 970,200 sequences of 3 tokens. The newest tokens are matched with all other
+        // ones.
+        const int maxPairsCount = direction == OrderingDirection::Normal ? 100 : (inputsCount == 2 ? 2000 : 1000000);
+        EXPECT_LT(pairsCount, maxPairsCount);
+      }
     }
   }
 }
