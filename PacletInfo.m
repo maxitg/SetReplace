@@ -11,6 +11,7 @@ Paclet[
     "SetReplace implements WolframModel and other functions for exploring set and graph rewriting systems.",
   Creator -> "SetReplace contributors",
   URL -> "https://github.com/maxitg/SetReplace",
+  License -> "MIT",
   SystemID -> {"MacOSX-x86-64", "MacOSX-ARM64", "Linux-x86-64", "Linux-ARM64", "Windows-x86-64"},
   Extensions -> {
     {"Kernel", Context -> "SetReplace`"},
