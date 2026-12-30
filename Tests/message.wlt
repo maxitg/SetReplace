@@ -9,14 +9,14 @@
       Global`testUnevaluated[args___] := SetReplace`PackageScope`testUnevaluated[VerificationTest, args];
 
       HalfInteger[x_] := ModuleScope[
-        result = Catch[halfInteger[x], _ ? FailureQ, message[HalfInteger]];
+        result = Catch[tryHalfInteger[x], _ ? FailureQ, message[HalfInteger]];
         result /; !FailureQ[result]
       ];
 
-      halfInteger[x_ ? EvenQ] := x / 2;
+      tryHalfInteger[x_ ? EvenQ] := x / 2;
 
       declareMessage[HalfInteger::odd, "The number `number` is odd."];
-      halfInteger[x_ ? OddQ] := throw[Failure["odd", <|"number" -> x|>]];
+      tryHalfInteger[x_ ? OddQ] := throw[Failure["odd", <|"number" -> x|>]];
     },
     "tests" -> {
       VerificationTest[
