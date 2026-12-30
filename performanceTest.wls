@@ -86,9 +86,24 @@ Check[
       {{1, 1}, {1, 1}},
       <|"MaxEvents" -> 3000|>,
       "EventOrderingFunction" -> {"OldestEdge", "RuleOrdering", "RuleIndex"}],
+    "Newest edges first" -> WolframModel[
+      {{1, 2}, {1, 3}} -> {{1, 3}, {1, 4}, {2, 4}, {3, 4}},
+      {{1, 1}, {1, 1}},
+      <|"MaxEvents" -> 5000|>,
+      "EventOrderingFunction" -> {"NewestEdge", "RuleOrdering", "RuleIndex"}],
+    "Multihistory up to a generation" -> WolframModel[
+      {{1, 2}, {1, 3}} -> {{1, 2}, {1, 4}, {2, 4}},
+      {{1, 2}, {1, 3}},
+      6,
+      "EventSelectionFunction" -> "MultiwaySpacelike"],
+    "Multihistory with an event limit" -> WolframModel[
+      {{1, 2}, {1, 3}} -> {{1, 2}, {1, 4}, {2, 4}},
+      {{1, 1}, {1, 1}},
+      <|"MaxEvents" -> 500|>,
+      "EventSelectionFunction" -> "MultiwaySpacelike"],
     "Pattern rule with a condition" -> WolframModel[
       <|"PatternRules" -> {f[x_, y_], g[y_, z_]} /; x =!= z :> {f[x, z], g[z, y], f[y, x]}|>,
-      Catenate @ Table[{f[i, i + 1], g[i + 1, i + 5]}, {i, 20}],
+      Catenate @ Table[{f[i, i + 1], g[i + 1, i + 2]}, {i, 20}],
       <|"MaxEvents" -> 1000|>],
     "Multiset addition" -> GenerateMultihistory[
       MultisetSubstitutionSystem[{a_, b_} :> {a + b}],
