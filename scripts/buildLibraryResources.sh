@@ -84,20 +84,22 @@ fi
 shortSHA=$(echo "${sha}" | cut -c 1-13)
 echo "libSetReplace sources hash: ${shortSHA}"
 
-# Build the library
+# Build the library, in a directory for each LibraryResources directory. macOS builds both architectures in one
+# checkout, and in a shared directory, make could keep an object file of the other architecture that looks up to date.
 
-mkdir -p build
-cd build
-cmake .. -DSET_REPLACE_ENABLE_ALLWARNINGS=ON -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release \
+buildDir=build/${libraryResourcesDirName}
+mkdir -p "${buildDir}"
+cd "${buildDir}"
+cmake ../.. -DSET_REPLACE_ENABLE_ALLWARNINGS=ON -DBUILD_SHARED_LIBS=ON -DCMAKE_BUILD_TYPE=Release \
   ${cmakeArchitectureArg:+"${cmakeArchitectureArg}"}
 cmake --build . --config Release # Needed for multi-config generators
-cd ..
+cd ../..
 
 # Find the compiled library
 
-compiledLibrary=build/libSetReplace.${libraryExtension}
+compiledLibrary=${buildDir}/libSetReplace.${libraryExtension}
 if [[ ! -f ${compiledLibrary} ]]; then
-  compiledLibrary=build/Release/SetReplace.${libraryExtension}
+  compiledLibrary=${buildDir}/Release/SetReplace.${libraryExtension}
 fi
 
 if [[ ! -f ${compiledLibrary} ]]; then
@@ -106,6 +108,22 @@ if [[ ! -f ${compiledLibrary} ]]; then
 fi
 
 echo "Found compiled library at ${setReplaceRoot}/${compiledLibrary}"
+
+# Check that the library exports the LibraryLink functions. The macOS linker leaves out an object file of the wrong
+# architecture with only a warning, and then the library loads, but has no functions. Windows is not checked, as its
+# shell has no nm.
+
+if [[ ${libraryExtension} != "dll" ]]; then
+  if [[ ${libraryExtension} == "dylib" ]]; then
+    nmOptions=(-gU)
+  else
+    nmOptions=(-D --defined-only)
+  fi
+  if [[ $(nm "${nmOptions[@]}" "${compiledLibrary}") != *WolframLibrary_initialize* ]]; then
+    echo "The compiled library does not export WolframLibrary_initialize"
+    exit 1
+  fi
+fi
 
 # Copy the library to LibraryResources
 
