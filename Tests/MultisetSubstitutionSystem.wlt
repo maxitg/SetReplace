@@ -390,8 +390,8 @@
   |>,
   "Multiset System Random Rules" -> <|
     "init" -> (
-      (* The expected events come from trying every sequence of tokens with ReplaceList, without looking inside the
-         rules. So, unlike the implementation, they can't be wrong because of a pattern that we handle incorrectly. *)
+      (* The expected events come from trying ReplaceList on every sequence of tokens. So, unlike the implementation,
+         they can't be wrong because we handle a pattern incorrectly to find out how many tokens it matches. *)
 
       (* All {rule, inputs, outputs, instantiation} in the event order of the system *)
       expectedMatches[rules_, tokens_, contents_, maxInputs_] := Catenate @ Catenate @ Table[
@@ -399,68 +399,78 @@
         {inputs, Catenate[Permutations /@ Subsets[tokens, {1, maxInputs}]]},
         {rule, Length[rules]}];
 
+      (* {rule, inputs, outputs} of all events. This will not be necessary once we have properties. *)
+      events[Multihistory[_, data_]] := MapThread[
+        {#1, #2, Normal[data["Expressions"]][[#3]]} &,
+        Rest /@ Normal /@ Lookup[data, {"EventRuleIndices", "EventInputs", "EventOutputs"}]];
+
       expectedSingleHistory[rules_, init_, maxInputs_, maxEvents_] := Module[{
           contents = init, tokens = Range[Length[init]], events = {}, matches},
         Do[
           matches = expectedMatches[rules, tokens, contents[[#]] &, maxInputs];
           If[matches === {}, Break[]];
           With[{inputs = matches[[1, 2]], outputs = matches[[1, 3]]},
-            AppendTo[events, matches[[1, {1, 2}]]];
+            AppendTo[events, matches[[1, ;; 3]]];
             tokens = Join[Complement[tokens, inputs], Length[contents] + Range[Length[outputs]]];
             contents = Join[contents, outputs]
           ];
         ,
           maxEvents
         ];
-        {events, contents}
+        events
       ];
 
       (* Events of a multihistory are the events of all its states. Each state comes from replacing the inputs of an
-         event with its outputs in another one. To compare events that different states create in a different order,
-         events are named {rule, inputs, instantiation}, and tokens are named {creator event, index}. *)
-      expectedMultihistory[rules_, init_, maxInputs_, maxGeneration_, maxStates_] := Module[{
-          contents, generations, events = <||>, states, matches, event, outputs},
+         event with its outputs in another one. Different states can have the same event, so events are named
+         {rule, inputs, instantiation}, and tokens are named {creator event, index}.
+         Yields <|event -> output contents, ...|>. *)
+      expectedEventsOfAllStates[rules_, init_, maxInputs_, maxGeneration_] := Module[{
+          contents, generations, events = <||>, states, stateIndex = 1, state, event, outputs},
         states = {Table[{0, k}, {k, Length[init]}]};
         contents = AssociationThread[First[states] -> init];
         generations = AssociationThread[First[states] -> 0];
-        Do[
-          If[stateIndex > Length[states], Return[events, Module]];
-          matches = expectedMatches[
-            rules, Select[states[[stateIndex]], generations[#] < maxGeneration &], contents, maxInputs];
+        While[stateIndex <= Length[states],
+          If[Length[states] > $maxStates || Length[events] > $maxEvents, Return[Missing["TooManyEvents"], Module]];
+          state = states[[stateIndex++]];
           Function[{rule, inputs, outputContents, instantiation},
             event = {rule, inputs, instantiation};
             outputs = Table[{event, k}, {k, Length[outputContents]}];
             events[event] = outputContents;
             AssociateTo[contents, Thread[outputs -> outputContents]];
             AssociateTo[generations, Thread[outputs -> 1 + Max[generations /@ inputs]]];
-            states = DeleteDuplicates @ Append[states, Sort @ Join[Complement[states[[stateIndex]], inputs], outputs]];
-          ] @@@ matches;
-        ,
-          {stateIndex, maxStates}
+            states = DeleteDuplicates @ Append[states, Sort @ Join[Complement[state, inputs], outputs]];
+          ] @@@ expectedMatches[rules, Select[state, generations[#] < maxGeneration &], contents, maxInputs];
         ];
-        Missing["TooManyStates"]
+        events
       ];
 
-      (* {rule, inputs, output contents} of all events. These will not be necessary once we have properties. *)
-      events[Multihistory[_, data_]] := MapThread[
-        {#1, #2, Normal[data["Expressions"]][[#3]]} &,
-        Rest /@ Normal /@ Lookup[data, {"EventRuleIndices", "EventInputs", "EventOutputs"}]];
-      expressions[Multihistory[_, data_]] := Normal @ data["Expressions"];
-      namedEvents[multihistory : Multihistory[_, data_]] := Module[{
-          names = Table[{0, k}, {k, Length[data["EventOutputs"]["Part", 1]]}], instantiationCounts = <||>, event},
-        Association[
-          Function[{rule, inputs, outputs},
-            event = {rule, names[[inputs]]};
-            instantiationCounts[event] = Lookup[instantiationCounts, Key[event], 0] + 1;
-            AppendTo[event, instantiationCounts[event]];
-            names = Join[names, Table[{event, k}, {k, Length[outputs]}]];
-            event -> outputs
-          ] @@@ events[multihistory]]
+      (* The next event is always the first one in the event order out of the ones with existing inputs. *)
+      expectedMultihistory[rules_, init_, maxInputs_, maxGeneration_, maxDestroyerEvents_] := Module[{
+          outputs = expectedEventsOfAllStates[rules, init, maxInputs, maxGeneration], tokenIndices,
+          destroyerCounts = <||>, events = {}, possibleEvents, event, inputs},
+        If[MissingQ[outputs], Return[outputs, Module]];
+        tokenIndices = Association @ Table[{0, k} -> k, {k, Length[init]}];
+        While[True,
+          possibleEvents = Select[
+            Keys[outputs],
+            AllTrue[
+              #[[2]], KeyExistsQ[tokenIndices, #] && Lookup[destroyerCounts, Key[#], 0] < maxDestroyerEvents &] &];
+          If[possibleEvents === {}, Return[events, Module]];
+          event = First @ SortBy[
+            possibleEvents,
+            With[{indices = tokenIndices /@ #[[2]]}, {Length[indices], Sort[indices], indices, #[[1]], #[[3]]}] &];
+          inputs = event[[2]];
+          AppendTo[events, {event[[1]], tokenIndices /@ inputs, outputs[event]}];
+          Scan[(destroyerCounts[#] = Lookup[destroyerCounts, Key[#], 0] + 1) &, inputs];
+          Do[tokenIndices[{event, k}] = Length[tokenIndices] + 1, {k, Length[outputs[event]]}];
+          KeyDropFrom[outputs, {event}];
+        ]
       ];
 
       (* Before a system completes, it tries all sequences of all tokens it has created, which is slow if there are
          many. So, we skip such systems. *)
       $maxEvents = 20;
+      $maxStates = 100;
 
       (* In the parts of random rules, x and y are random names of single elements, s and t are random names of
          sequences, and n is a random integer. *)
@@ -479,8 +489,10 @@
       randomRules[] := Table[
         toRule[
           Join @@ Table[randomPattern[], RandomInteger[{1, 3}]],
-          randomPart @ {Hold[True], Hold[True], Hold[x =!= y], Hold[OrderedQ[{x, y}]], Hold[FreeQ[{a, b, c}, n]]},
-          randomPart @ {Hold[{}], Hold[{x}], Hold[{{x, y}}], Hold[{f[x], y}]}],
+          randomPart @ {
+            Hold[True], Hold[True], Hold[x =!= y], Hold[OrderedQ[{x, y}]], Hold[OrderedQ[{s}]],
+            Hold[FreeQ[{a, b, c}, n]]},
+          randomPart @ {Hold[{}], Hold[{x}], Hold[{{x, y}}], Hold[{f[x], y}], Hold[{{s}, {t}}]}],
         RandomInteger[{1, 2}]];
       randomInit[minLength_, maxLength_] := ReleaseHold @ Table[
         randomPart @ {Hold[{n, 1}], Hold[{n, 2}], Hold[n], Hold[f[n]], Hold[{n, {1, n}}], Hold[f[1, n]], Hold[x_]},
@@ -489,7 +501,9 @@
     "tests" -> {
       SeedRandom[727];
 
-      (* All matches in one state, and their order *)
+      (* An extra event is enough to find a weed, so MaxEvents keeps evolutions with weeds from running for too long. *)
+
+      (* All matches in one state *)
       Table[
         With[{rules = randomRules[], init = randomInit[1, 4]},
           With[{expected = expectedMatches[rules, Range[Length[init]], init[[#]] &, 3][[All, ;; 3]]},
@@ -499,8 +513,8 @@
               VerificationTest[
                 events @
                   GenerateMultihistory[
-                    MultisetSubstitutionSystem[rules], MaxGeneration -> 1, MinEventInputs -> 1, MaxEventInputs -> 3] @
-                      init,
+                    MultisetSubstitutionSystem[rules],
+                    MaxGeneration -> 1, MinEventInputs -> 1, MaxEventInputs -> 3, MaxEvents -> $maxEvents + 1] @ init,
                 expected]
             ]
           ]
@@ -510,9 +524,9 @@
       Table[
         With[{rules = randomRules[], init = randomInit[2, 5]},
           VerificationTest[
-            Through[{events /* (#[[All, ;; 2]] &), expressions} @
+            events @
               GenerateSingleHistory[
-                MultisetSubstitutionSystem[rules], MaxEvents -> 6, MinEventInputs -> 1, MaxEventInputs -> 3] @ init],
+                MultisetSubstitutionSystem[rules], MinEventInputs -> 1, MaxEventInputs -> 3, MaxEvents -> 6] @ init,
             expectedSingleHistory[rules, init, 3, 6]]
         ],
         200],
@@ -520,17 +534,19 @@
       (* It takes 3 generations to match tokens that can't exist together because of earlier events than the ones that
          created them. *)
       Table[
-        With[{rules = randomRules[], init = randomInit[2, 3]},
-          With[{expected = expectedMultihistory[rules, init, 2, 3, 100]},
+        With[{
+            rules = randomRules[], init = randomInit[2, 3], maxDestroyerEvents = RandomChoice[{Infinity, Infinity, 2}]},
+          With[{expected = expectedMultihistory[rules, init, 2, 3, maxDestroyerEvents]},
             If[MissingQ[expected] || Length[expected] > $maxEvents,
               Nothing
             ,
               VerificationTest[
-                KeySort @ namedEvents @
+                events @
                   GenerateMultihistory[
-                    MultisetSubstitutionSystem[rules], MaxGeneration -> 3, MinEventInputs -> 1, MaxEventInputs -> 2] @
-                      init,
-                KeySort @ expected]
+                    MultisetSubstitutionSystem[rules],
+                    MaxGeneration -> 3, MaxDestroyerEvents -> maxDestroyerEvents,
+                    MinEventInputs -> 1, MaxEventInputs -> 2, MaxEvents -> $maxEvents + 1] @ init,
+                expected]
             ]
           ]
         ],
