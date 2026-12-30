@@ -6,20 +6,23 @@ declareTypeTranslation[toWolframModelEvolutionObject,
                        SetReplaceType[MultisetSubstitutionSystem, 0],
                        SetReplaceType[WolframModelEvolutionObject, 2]];
 
-toWolframModelEvolutionObject[Multihistory[_, data_]] := WolframModelEvolutionObject[<|
-  "Version" -> 2,
-  "Rules" -> Normal @ checkNotMissing[data["Rules"]],
-  "MaxCompleteGeneration" -> Missing[],
-  "TerminationReason" -> Switch[data["TerminationReason"],
-    "Complete", "FixedPoint",
-    "MaxEvents", "MaxEvents",
-    _, throw[Failure["corruptMultisetMultihistory", <||>]]],
-  "AtomLists" -> Normal @ checkNotMissing[data["Expressions"]],
-  "EventRuleIDs" -> Normal @ checkNotMissing[data["EventRuleIndices"]],
-  "EventInputs" -> Normal @ checkNotMissing[data["EventInputs"]],
-  "EventOutputs" -> Normal @ checkNotMissing[data["EventOutputs"]],
-  "EventGenerations" -> Normal @ checkNotMissing[data["EventGenerations"]]
-|>];
+toWolframModelEvolutionObject[Multihistory[_, data_]] := ModuleScope[
+  tokenEventData = Last @ checkNotMissing[data["TokenEventMultihistory"]];
+  WolframModelEvolutionObject[<|
+    "Version" -> 2,
+    "Rules" -> checkNotMissing[data["Rules"]],
+    "MaxCompleteGeneration" -> Missing[],
+    "TerminationReason" -> Switch[tokenEventData["TerminationReason"],
+      "Complete", "FixedPoint",
+      "MaxEvents", "MaxEvents",
+      _, throw[Failure["corruptMultisetMultihistory", <||>]]],
+    "AtomLists" -> checkNotMissing[tokenEventData["Tokens"]],
+    "EventRuleIDs" -> checkNotMissing[tokenEventData["EventRuleIndices"]],
+    "EventInputs" -> checkNotMissing[tokenEventData["EventInputs"]],
+    "EventOutputs" -> checkNotMissing[tokenEventData["EventOutputs"]],
+    "EventGenerations" -> checkNotMissing[tokenEventData["EventGenerations"]]
+  |>]
+];
 
 declareMessage[
   General::corruptMultisetMultihistory,

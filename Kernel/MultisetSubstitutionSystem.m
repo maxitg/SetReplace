@@ -63,17 +63,13 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
     Multihistory[
       SetReplaceType[MultisetSubstitutionSystem, 0],
       <|"Rules" -> rules,
-        "TerminationReason" -> terminationReason,
-        "Expressions" -> expressions,
-        "EventRuleIndices" -> eventRuleIndices,
-        "EventInputs" -> eventInputs,
-        "EventOutputs" -> eventOutputs,
-        "EventGenerations" -> eventGenerations,
-        "ExpressionCreatorEvents" -> expressionCreatorEvents,
-        "ExpressionDestroyerEventCounts" -> expressionDestroyerEventCounts,
-        "DestroyerChoices" -> destroyerChoices,
-        "InstantiationCounts" -> instantiationCounts,
-        "Instantiations" -> instantiations|>]
+        "TokenEventMultihistory" -> tokenEventMultihistory[<|
+          "TerminationReason" -> terminationReason,
+          "Tokens" -> Normal @ expressions,
+          "EventRuleIndices" -> Normal @ eventRuleIndices,
+          "EventInputs" -> Normal @ eventInputs,
+          "EventOutputs" -> Normal @ eventOutputs,
+          "EventGenerations" -> Normal @ eventGenerations|>]|>]
 ]];
 
 (* Evaluation *)
@@ -234,3 +230,10 @@ parseRules[rawRules : {$singleRulePattern...}] := rawRules;
 declareMessage[General::invalidMultisetRules, "Rules `rules` must be a Rule, a RuleDelayed or a List of them."];
 parseRules[rawRules_] := throw[Failure["invalidMultisetRules", <|"rules" -> rawRules|>]];
 parseRules[rawRules___] /; !CheckArguments[MultisetSubstitutionSystem[rawRules], 1] := throw[Failure[None, <||>]];
+
+(* Conversion to Token Event Multihistory *)
+
+declareTypeTranslation[
+  toTokenEventMultihistory, SetReplaceType[MultisetSubstitutionSystem, 0], SetReplaceType[TokenEventSystem, 0]];
+
+toTokenEventMultihistory[Multihistory[_, data_]] := data["TokenEventMultihistory"];
