@@ -238,4 +238,9 @@ declareTypeTranslation[
 
 toTokenEventMultihistory[Multihistory[_, KeyValuePattern["TokenEventMultihistory" -> multihistory_Multihistory]]] :=
   multihistory;
+
+declareMessage[
+  General::corruptMultisetMultihistory,
+  "MultisetSubstitutionSystem Multihistory is corrupt in `expr`. Use MultisetSubstitutionSystem and a generator " <>
+  "function such as GenerateMultihistory to generate MultisetSubstitutionSystem Multihistory objects."];
 toTokenEventMultihistory[_] := throw[Failure["corruptMultisetMultihistory", <||>]];

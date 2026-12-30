@@ -277,18 +277,13 @@
          {{a1}, {b1}, {a2}, {a3}, {m1}, {b2}, {m1}, {m2}, {m2}}}},
 
       (* non-overlapping systems produce the same behavior *)
-      (* "InstantiationCounts" stores the sequences of expressions that were tried but do not match.
-         "MaxDestroyerEvents" prevents some of these sequences to be tried in the first place, thus changing
-         "InstantiationCounts" *)
       VerificationTest[
-        With[{
-            serializeMultihistory = (Normal /@ # &) /@ Normal /@ KeyDrop[Last @ #, "InstantiationCounts"] &,
-            multihistories = GenerateMultihistory[
-              MultisetSubstitutionSystem[
-                {{v1_, v2_}, {v2_, v3_, v4_}} :>
-                    Module[{v5 = Hash[{{v1, v2}, {v2, v3, v4}}]}, {{v2, v3}, {v3, v4, v5}, {v1, v2, v3, v4}}]],
-                MaxEvents -> 30, MaxDestroyerEvents -> #] @ {{1, 2}, {2, 3, 4}} & /@ {1, Infinity}},
-          SameQ @@ serializeMultihistory /@ multihistories]
+        SameQ @@ (
+          GenerateMultihistory[
+            MultisetSubstitutionSystem[
+              {{v1_, v2_}, {v2_, v3_, v4_}} :>
+                Module[{v5 = Hash[{{v1, v2}, {v2, v3, v4}}]}, {{v2, v3}, {v3, v4, v5}, {v1, v2, v3, v4}}]],
+            MaxEvents -> 30, MaxDestroyerEvents -> #] @ {{1, 2}, {2, 3, 4}} & /@ {1, Infinity})
       ]
     }
   |>,
@@ -343,7 +338,8 @@
       maxEventGeneration[multihistory_Multihistory] := Max @ tokenEventData[multihistory]["EventGenerations"];
       terminationReason[multihistory_Multihistory] := tokenEventData[multihistory]["TerminationReason"];
       destroyerEventCounts[multihistory_Multihistory] := With[{data = tokenEventData[multihistory]},
-        Lookup[Counts @ Catenate @ data["EventInputs"], Range @ Length @ data["Tokens"], 0]];
+        Lookup[Counts @ Catenate @ data["EventInputs"], Range @ Length @ data["Tokens"], 0]
+      ];
     ),
     "tests" -> {
       Function[{

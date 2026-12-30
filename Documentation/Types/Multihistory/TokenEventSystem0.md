@@ -19,6 +19,5 @@ In[] := SetReplaceTypeConvert[TokenEventSystem] @
 
 The rules are not included, so it is not possible to convert it back.
 
-It is implemented as an [`Association`](https://reference.wolfram.com/language/guide/Associations.html) of lists with
-the contents of tokens, and the rule index, inputs, outputs, and the generation of each event. It also contains the
-termination reason.
+It is implemented as an [`Association`](https://reference.wolfram.com/language/guide/Associations.html) with the
+termination reason, and lists of contents of tokens, and of rule indices, inputs, outputs, and generations of events.

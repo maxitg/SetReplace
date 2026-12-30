@@ -9,7 +9,7 @@ PackageScope["tokenEventMultihistory"]
 SetUsage @ "
 TokenEventSystem is the type of Multihistory objects that only contain tokens and events, regardless of the system \
 that created them.
-* SetReplaceTypeConvert[TokenEventSystem] can be used to extract it from Multihistory objects of other systems.
+* SetReplaceTypeConvert[TokenEventSystem] converts Multihistory objects of other systems to this type.
 ";
 
 SyntaxInformation[TokenEventSystem] = {"ArgumentsPattern" -> {}};
@@ -25,11 +25,4 @@ SyntaxInformation[TokenEventSystem] = {"ArgumentsPattern" -> {}};
 
    These are ordinary lists, so that they can be shared between objects, compared and saved. *)
 
-tokenEventMultihistory[data : KeyValuePattern[{
-      "TerminationReason" -> "Complete" | "MaxEvents",
-      "Tokens" -> _List,
-      "EventRuleIndices" -> _List,
-      "EventInputs" -> _List,
-      "EventOutputs" -> _List,
-      "EventGenerations" -> _List}]] :=
-  Multihistory[SetReplaceType[TokenEventSystem, 0], data];
+tokenEventMultihistory[data_Association] := Multihistory[SetReplaceType[TokenEventSystem, 0], data];

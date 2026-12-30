@@ -16,7 +16,15 @@
         (#["EventsCount"] &) @
           SetReplaceTypeConvert[WolframModelEvolutionObject] @
             GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], MaxEvents -> 10] @ {1, 2, 3},
-        10]
+        10],
+
+      Function[{parameters, expectedTerminationReason},
+        VerificationTest[
+          SetReplaceTypeConvert[WolframModelEvolutionObject][
+            GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], parameters] @ {1, 2, 3}][
+            "TerminationReason"],
+          expectedTerminationReason]
+      ] @@@ {{{}, "FixedPoint"}, {MaxEvents -> 1, "MaxEvents"}}
     }
   |>
 |>
