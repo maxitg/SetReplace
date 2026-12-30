@@ -948,8 +948,7 @@ WolframModelEvolutionObject[data_] /;
 
 WolframModelEvolutionObject::future =
   "WolframModelEvolutionObject is produced by a later version of SetReplace. " <>
-  "Evaluate PacletInstall[\"SetReplace\"], or check " <>
-  "https://github.com/maxitg/SetReplace/blob/master/README.md#getting-started to install manually.";
+  "Check https://github.com/maxitg/SetReplace/blob/master/README.md#getting-started to install the latest version.";
 
 WolframModelEvolutionObject[data_] /; data[$version] > $currentVersion := 0 /;
   Message[WolframModelEvolutionObject::future];
