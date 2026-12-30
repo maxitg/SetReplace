@@ -107,13 +107,31 @@ $singleTestMemoryConstraint = 1*^9;
 constrainedTest[args___] :=
   test[args, ##] & @@ {TimeConstraint -> $singleTestTimeConstraint, MemoryConstraint -> $singleTestMemoryConstraint};
 
+(* Returns uncaught[...] if there is a Throw or an Abort. If a Throw reached the top level, wolframscript would stop
+   with exit code 0, as if the tests passed. *)
+Attributes[uncaught] = Attributes[catchAll] = {HoldAllComplete};
+catchAll[expr_] := CheckAbort[
+  Catch[
+    (* The inner Catch only catches a Throw without a tag, which the outer one misses. *)
+    Replace[Catch[Throw[expr, noThrow]], value_ :> uncaught[Throw[value]]],
+    _,
+    If[#2 === noThrow, #1, uncaught[Throw[##]]] &],
+  uncaught[Abort[]]
+];
+
+(* VerificationTest only catches a Throw in the input, not in the expected output. *)
+runTest[expr_] := expr /. {
+  test[input_, expected : Except[_Rule | _RuleDelayed], rest___] :> VerificationTest[input, catchAll[expected], rest],
+  test -> VerificationTest
+};
+
 removeHoldFormFromInputString[input_String] := StringReplace[
   input,
   StartOfString ~~ "HoldForm[" ~~ expr__ ~~ "]" ~~ EndOfString :> expr
 ];
 
 $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
-    testList, testResults, testReport, options, parallelQ, runInit, failedTests,
+    testList, testResults, abortedQ, testReport, options, parallelQ, runInit, failedTests,
     requiresFrontEnd, probablyRequiresFrontEnd, bodyWrapper},
   (* Notify the user which test group we are running *)
   testGroupNameAndPadding = testGroupName <> StringJoin[ConstantArray[" ", Max[40 - StringLength[testGroupName], 1]]];
@@ -133,7 +151,7 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
 
   (* if a frontend is required, better to start it once than again and again in each test *)
   bodyWrapper = If[requiresFrontEnd, UsingFrontEnd, Identity];
-  bodyWrapper[
+  testResults = catchAll @ bodyWrapper[
     (* Run init, changing VerificationTest to test in all definitions *)
     runInit[] := ReleaseHold[testGroup["init"] /. VerificationTest -> constrainedTest];
     runCleanup[] := ReleaseHold[testGroup["cleanup"] /. VerificationTest -> constrainedTest];
@@ -160,7 +178,7 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
 
     If[parallelQ, SetSharedFunction[printProgress]];
     testResults = If[parallelQ, ParallelMap, Map][(
-      testResult = (# /. test -> VerificationTest);
+      testResult = runTest[#];
       localTestCounter++;
       If[AbsoluteTime[] - lastProgressUpdate > 1,
         CriticalSection[{testsCompletedLock}, testsCompleted += localTestCounter];
@@ -172,15 +190,23 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
     ) &, testList];
 
     runCleanup[];
+    testResults
   ];
 
-  testReport = TestReport[testResults];
+  abortedQ = !ListQ[testResults];
+  testReport = If[abortedQ, testResults, TestReport[testResults]];
 
   (* Print the summery (green if ok, red if failed) *)
   writeTestStatus[
-    If[testReport["AllTestsSucceeded"],
+    Which[
+      abortedQ,
+      $successQ = False;
+      $redColor <> "[aborted]" <> $endColor <> "\n> " <> ToString[testResults]
+    ,
+      testReport["AllTestsSucceeded"],
       $greenColor <> "[ok]" <> $endColor
     ,
+      True,
       $successQ = False;
       StringJoin[
         $redColor <> "[",
@@ -192,7 +218,7 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
     "\n"];
 
   (* If tests failed, print why *)
-  failedTests = Join @@ testReport["TestsFailed"];
+  failedTests = If[abortedQ, {}, Join @@ testReport["TestsFailed"]];
   Switch[#["Outcome"],
     "Failure",
       WriteString["stdout",
