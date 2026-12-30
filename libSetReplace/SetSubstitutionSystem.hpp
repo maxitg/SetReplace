@@ -21,9 +21,9 @@ namespace SetReplace {
  */
 class SetSubstitutionSystem {
  public:
-  /** @brief Type of the error occurred during evaluation. Nothing changes if any of them is thrown.
+  /** @brief Type of the error occurred during evaluation.
    */
-  enum class Error { InvalidMatch, InvalidToken };
+  enum class Error { InvalidMatch };
 
   static constexpr int64_t unlimited = std::numeric_limits<int64_t>::max();
 
@@ -43,6 +43,8 @@ class SetSubstitutionSystem {
   using PatternMatchesPtr = std::shared_ptr<const TokenPatternMatches>;
 
   /** @brief Creates a new system.
+   * @details TokenMatcher::Error is thrown if rules or initialTokens don't fit the patterns, and
+   * HypergraphMatcher::Error if orderingSpec is invalid.
    * @param patternVariableCounts number of variables in each of the patterns.
    * @param rules inputs of the rules, the IDs of which are their indices here.
    * @param initialTokens how each of the initial tokens matches the patterns.
@@ -66,7 +68,8 @@ class SetSubstitutionSystem {
   bool canOutputsBeInputs(const Match& match) const;
 
   /** @brief Adds an event for a match returned by nextMatch. It does not delete the match.
-   * @details Error::InvalidMatch is thrown if one of the inputs already has the maximum number of destroyer events.
+   * @details Error::InvalidMatch is thrown if one of the inputs already has the maximum number of destroyer events, and
+   * TokenMatcher::Error::InvalidToken if outputs don't fit the patterns. Nothing changes in these cases.
    * @param outputs how each of the tokens created by the event matches the patterns. These are only used, and can only
    * be null, depending on canOutputsBeInputs.
    */

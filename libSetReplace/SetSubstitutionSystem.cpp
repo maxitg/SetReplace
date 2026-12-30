@@ -51,7 +51,7 @@ class SetSubstitutionSystem::Implementation {
     }
     if (canOutputsBeInputs(match) &&
         !std::ranges::all_of(outputs, [this](const auto& output) { return matcher_.isValid(output); })) {
-      throw Error::InvalidToken;
+      throw TokenMatcher::Error::InvalidToken;
     }
 
     const auto outputTokens = graph_.addEvent(match.rule, match.inputTokens, static_cast<int>(outputs.size()));

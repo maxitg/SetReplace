@@ -56,7 +56,8 @@ TEST(SetSubstitutionSystem, invalidOutputsDoNotChangeAnything) {
   const Match match{0, {0}};
   const auto wrongPatternsCount = std::make_shared<TokenPatternMatches>();
   for (const SetSubstitutionSystem::PatternMatchesPtr& invalid : {{}, wrongPatternsCount}) {
-    EXPECT_THROW(system.addEvent(match, {matching, invalid}), SetSubstitutionSystem::Error);
+    EXPECT_THROW(createSystem({matching, invalid}, {}), TokenMatcher::Error);
+    EXPECT_THROW(system.addEvent(match, {matching, invalid}), TokenMatcher::Error);
     EXPECT_EQ(system.tokenEventGraph().eventsCount(), 0);
     EXPECT_EQ(system.nextMatch(doNotAbort), match);
   }
