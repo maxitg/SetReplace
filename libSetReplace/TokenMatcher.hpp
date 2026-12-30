@@ -87,6 +87,10 @@ class TokenMatcher {
    */
   void addToken(TokenID token, std::shared_ptr<const TokenPatternMatches> patternMatches);
 
+  /** @brief Whether addToken accepts these matches. Otherwise, it throws Error::InvalidToken.
+   */
+  bool isValid(const std::shared_ptr<const TokenPatternMatches>& patternMatches) const;
+
   /** @brief Removes a token, and all matches that involve it.
    */
   void removeToken(TokenID token);

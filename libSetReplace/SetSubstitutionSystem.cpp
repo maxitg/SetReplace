@@ -1,5 +1,6 @@
 #include "SetSubstitutionSystem.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -35,14 +36,32 @@ class SetSubstitutionSystem::Implementation {
     return matcher_.nextMatch(abortRequested);
   }
 
+  bool canOutputsBeInputs(const Match& match) const {
+    return eventSelection_.maxDestroyerEvents > 0 &&
+           (match.inputTokens.empty() ? 0 < eventSelection_.maxGeneration
+                                      : std::ranges::all_of(match.inputTokens, [this](const TokenID token) {
+                                          return graph_.tokenGeneration(token) + 1 < eventSelection_.maxGeneration;
+                                        }));
+  }
+
   void addEvent(const Match& match, const std::vector<PatternMatchesPtr>& outputs) {
+    if (!std::ranges::all_of(match.inputTokens,
+                             [this](const TokenID token) { return canHaveMoreDestroyerEvents(token); })) {
+      throw Error::InvalidMatch;
+    }
+    if (canOutputsBeInputs(match) &&
+        !std::ranges::all_of(outputs, [this](const auto& output) { return matcher_.isValid(output); })) {
+      throw Error::InvalidToken;
+    }
+
     const auto outputTokens = graph_.addEvent(match.rule, match.inputTokens, static_cast<int>(outputs.size()));
-    matcher_.deleteMatch(match);
     for (const auto token : match.inputTokens) {
       if (!canHaveMoreDestroyerEvents(token)) matcher_.removeToken(token);
     }
     addTokensToMatcher(outputTokens, outputs);
   }
+
+  void deleteMatch(const Match& match) { matcher_.deleteMatch(match); }
 
   const TokenEventGraph& tokenEventGraph() const { return graph_; }
 
@@ -87,9 +106,15 @@ std::optional<Match> SetSubstitutionSystem::nextMatch(const std::function<bool()
   return implementation_->nextMatch(abortRequested);
 }
 
+bool SetSubstitutionSystem::canOutputsBeInputs(const Match& match) const {
+  return implementation_->canOutputsBeInputs(match);
+}
+
 void SetSubstitutionSystem::addEvent(const Match& match, const std::vector<PatternMatchesPtr>& outputs) {
   implementation_->addEvent(match, outputs);
 }
+
+void SetSubstitutionSystem::deleteMatch(const Match& match) { implementation_->deleteMatch(match); }
 
 const TokenEventGraph& SetSubstitutionSystem::tokenEventGraph() const { return implementation_->tokenEventGraph(); }
 }  // namespace SetReplace

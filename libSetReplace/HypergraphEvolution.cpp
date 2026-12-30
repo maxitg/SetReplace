@@ -23,7 +23,9 @@ class HyperedgePatterns {
   std::vector<size_t> variableCounts_;
 
  public:
-  TokenMatcher::RuleInput ruleInput(const AtomsVector& hyperedge) {
+  /** @param ruleVariables indices of variables in the rule, to which the new ones are added.
+   */
+  TokenMatcher::RuleInput ruleInput(const AtomsVector& hyperedge, std::map<Atom, int>* ruleVariables) {
     AtomsVector pattern;
     std::vector<int> variables;
     for (const auto atom : hyperedge) {
@@ -31,7 +33,7 @@ class HyperedgePatterns {
         pattern.push_back(atom);
         continue;
       }
-      const auto variable = static_cast<int>(-atom - 1);
+      const auto variable = ruleVariables->emplace(atom, static_cast<int>(ruleVariables->size())).first->second;
       const auto position = std::ranges::find(variables, variable) - variables.begin();
       if (position == static_cast<ptrdiff_t>(variables.size())) variables.push_back(variable);
       pattern.push_back(-position - 1);
@@ -97,7 +99,11 @@ class HypergraphEvolution::Implementation {
       const auto match = system_.nextMatch(abortRequested);
       if (!match) break;
       const auto outputs = instantiateOutputs(*match);
-      system_.addEvent(*match, patternMatches(outputs));
+      system_.addEvent(*match,
+                       system_.canOutputsBeInputs(*match)
+                           ? patternMatches(outputs)
+                           : std::vector<SetSubstitutionSystem::PatternMatchesPtr>(outputs.size()));
+      system_.deleteMatch(*match);
       tokens_.insert(tokens_.end(), outputs.begin(), outputs.end());
       ++eventsCount;
     }
@@ -133,7 +139,8 @@ class HypergraphEvolution::Implementation {
     std::vector<std::vector<TokenMatcher::RuleInput>> ruleInputs;
     for (const auto& rule : rules_) {
       auto& inputs = ruleInputs.emplace_back();
-      for (const auto& input : rule.inputs) inputs.push_back(patterns_.ruleInput(input));
+      std::map<Atom, int> variables;
+      for (const auto& input : rule.inputs) inputs.push_back(patterns_.ruleInput(input, &variables));
     }
     return SetSubstitutionSystem(
         patterns_.variableCounts(), ruleInputs, patternMatches(tokens_), eventSelection, orderingSpec);

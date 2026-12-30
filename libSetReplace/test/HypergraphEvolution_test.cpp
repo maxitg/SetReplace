@@ -96,7 +96,7 @@ TEST(HypergraphEvolution, sameAsHypergraphSubstitutionSystem) {
     const auto initialTokens = random.hypergraph(10, 1, 3);
     const SetSubstitutionSystem::EventSelection eventSelection = {
         random.number(0, 1) == 0 ? unlimited : random.number(0, 4),
-        std::vector<int64_t>{1, 1, 2, unlimited}[random.number(0, 3)],
+        std::vector<int64_t>{0, 1, 1, 1, 2, 2, unlimited, unlimited}[random.number(0, 7)],
         random.number(0, 3) > 0};
     auto orderingSpec = defaultOrderingSpec;
     if (random.number(0, 1) == 0) orderingSpec[0].first = OrderingFunction::SortedInputTokenIndices;
@@ -142,6 +142,32 @@ TEST(HypergraphEvolution, disconnectedInputs) {
   EXPECT_EQ(evolution.tokens(), expectedTokens);
 }
 
+TEST(HypergraphEvolution, noInputs) {
+  // Nothing has a single match in any state. Limits only apply to tokens, and there are none in it.
+  const std::vector<HypergraphEvolution::Rule> rules = {{{}, {{-1}}}, {{{-1}}, {}}};
+  for (const SetSubstitutionSystem::EventSelection& eventSelection :
+       std::vector<SetSubstitutionSystem::EventSelection>{{0, unlimited}, {unlimited, 0}}) {
+    EXPECT_EQ(HypergraphEvolution(rules, {}, eventSelection, {}).evolve(unlimited, doNotAbort), 1);
+  }
+  HypergraphEvolution evolution(rules, {{1}}, {}, defaultOrderingSpec);
+  EXPECT_EQ(evolution.evolve(unlimited, doNotAbort), 3);
+  EXPECT_EQ(evolution.tokens(), (std::vector<AtomsVector>{{1}, {2}}));
+}
+
+TEST(HypergraphEvolution, noRulesOrTokens) {
+  EXPECT_EQ(HypergraphEvolution({}, {{1}}, {}, {}).evolve(unlimited, doNotAbort), 0);
+  EXPECT_EQ(HypergraphEvolution({{{{-1}}, {}}}, {}, {}, {}).evolve(unlimited, doNotAbort), 0);
+}
+
+TEST(HypergraphEvolution, largeVariableNames) {
+  constexpr auto smallestAtom = std::numeric_limits<Atom>::min();
+  constexpr Atom sameLowerBitsAsMinusOne = -1 - (Atom{1} << 32);
+  HypergraphEvolution evolution(
+      {{{{-1, sameLowerBitsAsMinusOne}, {smallestAtom, -1}}, {{smallestAtom}}}}, {{1, 2}, {3, 1}}, {}, {});
+  EXPECT_EQ(evolution.evolve(unlimited, doNotAbort), 1);
+  EXPECT_EQ(evolution.tokens(), (std::vector<AtomsVector>{{1, 2}, {3, 1}, {3}}));
+}
+
 TEST(HypergraphEvolution, abort) {
   HypergraphEvolution evolution({{{{-1, -2}}, {{-1, -3}, {-3, -2}}}}, {{1, 1}}, {unlimited, 1}, defaultOrderingSpec);
   int eventsCount = 0;
@@ -149,6 +175,26 @@ TEST(HypergraphEvolution, abort) {
   EXPECT_THROW(evolution.evolve(unlimited, abortAfter10Events), TokenMatcher::Error);
   EXPECT_EQ(evolution.events().size(), 11);  // with the initial event
   EXPECT_EQ(evolution.evolve(5, doNotAbort), 5);
+}
+
+TEST(HypergraphEvolution, abortWhileMatching) {
+  const auto createEvolution = []() {
+    // All 600 pairs match, so finding the first one in this order takes many steps.
+    return HypergraphEvolution({{{{-1}, {-2}}, {}}},
+                               std::vector<AtomsVector>(25, {1}),
+                               {},
+                               {{OrderingFunction::InputTokenIndices, OrderingDirection::Reverse}});
+  };
+  auto evolution = createEvolution();
+  int abortChecksCount = 0;
+  EXPECT_THROW(evolution.evolve(unlimited, [&abortChecksCount]() { return ++abortChecksCount > 2; }),
+               TokenMatcher::Error);
+  EXPECT_EQ(evolution.events().size(), 1);
+  EXPECT_EQ(evolution.evolve(unlimited, doNotAbort), 600);
+
+  auto expected = createEvolution();
+  expected.evolve(unlimited, doNotAbort);
+  expectSameEvents(evolution.events(), expected.events());
 }
 
 TEST(HypergraphEvolution, invalidAtoms) {

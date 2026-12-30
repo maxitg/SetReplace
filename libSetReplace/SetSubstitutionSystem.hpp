@@ -16,13 +16,18 @@
 namespace SetReplace {
 /** @brief SetSubstitutionSystem decides which events happen in a system that replaces sets of tokens.
  * @details It does not know what the tokens are. The caller gets the next match, determines the outputs of the rule for
- * it, and adds the event.
+ * it, adds the event, and deletes the match. There can also be several events for the same match, or none at all.
  */
 class SetSubstitutionSystem {
  public:
+  /** @brief Type of the error occurred during evaluation. Nothing changes if any of them is thrown.
+   */
+  enum class Error { InvalidMatch, InvalidToken };
+
   static constexpr int64_t unlimited = std::numeric_limits<int64_t>::max();
 
   /** @brief Which of the possible events are allowed.
+   * @details Rules without inputs have a single match, which is always allowed.
    * @var maxGeneration Tokens of this generation cannot be inputs of events.
    * @var maxDestroyerEvents Number of events that can have the same token as an input.
    * @var onlySpacelike Whether all inputs of an event should be able to exist at the same time. This is always the case
@@ -48,13 +53,25 @@ class SetSubstitutionSystem {
                         const HypergraphMatcher::OrderingSpec& orderingSpec);
 
   /** @brief Yields the match for the next event, or nothing if no more events are possible.
+   * @details The same match is returned until it is deleted, one of its tokens cannot be an input anymore, or there is
+   * a new match that goes before it.
    */
   std::optional<Match> nextMatch(const std::function<bool()>& abortRequested);
 
-  /** @brief Adds the event for a match returned by nextMatch, after which it is not returned again.
-   * @param outputs how each of the tokens created by the event matches the patterns.
+  /** @brief Whether tokens created by an event for the match can be inputs of other events.
+   */
+  bool canOutputsBeInputs(const Match& match) const;
+
+  /** @brief Adds an event for a match returned by nextMatch. It does not delete the match.
+   * @details Error::InvalidMatch is thrown if one of the inputs already has the maximum number of destroyer events.
+   * @param outputs how each of the tokens created by the event matches the patterns. These are only used, and can only
+   * be null, depending on canOutputsBeInputs.
    */
   void addEvent(const Match& match, const std::vector<PatternMatchesPtr>& outputs);
+
+  /** @brief Deletes a match returned by nextMatch, so that it is never returned again.
+   */
+  void deleteMatch(const Match& match);
 
   /** @brief Yields all tokens and events so far.
    */
