@@ -168,7 +168,6 @@ class TokenMatcher::Implementation {
 
   static constexpr TokenID noToken = -1;
   static constexpr int abortCheckPeriod = 256;
-  static constexpr size_t minMatchesToCleanUp = 16;
 
   const MatchOrdering ordering_;
   const bool newestTokensFirst_;
@@ -181,9 +180,10 @@ class TokenMatcher::Implementation {
   std::vector<std::shared_ptr<const TokenPatternMatches>> tokens_;
   TokenID oldestToken_ = 0;
 
-  // Can have matches of removed tokens.
+  // Matches of removed tokens are only deleted once there can be more of them than of the other ones.
   std::map<OrderingKey, Match> matches_;
-  size_t matchesCountAfterCleanup_ = 0;
+  std::vector<size_t> matchCounts_;         // numbers of matches with each of the tokens that are not removed
+  size_t removedTokensInMatchesCount_ = 0;  // removed tokens are counted separately in each match
 
   int stepsUntilAbortCheck_ = abortCheckPeriod;
 
@@ -213,8 +213,7 @@ class TokenMatcher::Implementation {
     }
     auto& rule = rules_.emplace_back(Rule{ruleID, inputs, variablesCount, {}});
     if (inputs.empty()) {
-      const Match match{ruleID, {}};
-      matches_.emplace(ordering_.key(match), match);
+      insertMatch({ruleID, {}});
       return;
     }
     for (TokenID token = oldestToken_; token < static_cast<TokenID>(tokens_.size()); ++token) {
@@ -223,11 +222,14 @@ class TokenMatcher::Implementation {
   }
 
   void addToken(const TokenID token, std::shared_ptr<const TokenPatternMatches> patternMatches) {
-    if (token < static_cast<TokenID>(tokens_.size()) || !patternMatches || !isValid(*patternMatches)) {
+    if (token < static_cast<TokenID>(tokens_.size()) || token >= static_cast<TokenID>(tokens_.max_size()) ||
+        !patternMatches || !isValid(*patternMatches)) {
       throw Error::InvalidToken;
     }
-    if (oldestToken_ == static_cast<TokenID>(tokens_.size())) oldestToken_ = token;  // there are no other tokens
+    const bool hasNoTokens = oldestToken_ == static_cast<TokenID>(tokens_.size());
+    matchCounts_.resize(token + 1);
     tokens_.resize(token + 1);
+    if (hasNoTokens) oldestToken_ = token;
     tokens_[token] = std::move(patternMatches);
     forEachCandidates(token, *tokens_[token], [](Candidates* candidates, const Candidate& candidate) {
       candidates->insert(candidates->end(), candidate);
@@ -242,27 +244,31 @@ class TokenMatcher::Implementation {
       candidates->erase(candidate);
     });
     for (auto& rule : rules_) rule.unsearchedTokens.erase(token);
+    removedTokensInMatchesCount_ += std::exchange(matchCounts_[token], 0);
     while (oldestToken_ < static_cast<TokenID>(tokens_.size()) && !isPresent(oldestToken_)) ++oldestToken_;
   }
 
   std::optional<Match> nextMatch(const std::function<bool()>& abortRequested) {
     // If any of this is aborted, it continues next time.
     while (true) {
+      if (removedTokensInMatchesCount_ * 2 > matches_.size()) deleteMatchesOfRemovedTokens(abortRequested);
       while (!matches_.empty() && !areTokensPresent(matches_.begin()->second)) {
         checkAbort(abortRequested);
-        matches_.erase(matches_.begin());
+        eraseMatch(matches_.begin());
       }
       const auto search = nextSearch();
       if (!search || (!matches_.empty() && matches_.begin()->first < search->lowerBound)) break;
       findMatches(*search, abortRequested);
       search->rule->unsearchedTokens.erase(search->newestToken);
-      cleanUpMatches(abortRequested);
     }
     if (matches_.empty()) return std::nullopt;
     return matches_.begin()->second;
   }
 
-  void deleteMatch(const Match& match) { matches_.erase(ordering_.key(match)); }
+  void deleteMatch(const Match& match) {
+    const auto iterator = matches_.find(ordering_.key(match));
+    if (iterator != matches_.end()) eraseMatch(iterator);
+  }
 
  private:
   bool isPresent(const TokenID token) const {
@@ -328,16 +334,23 @@ class TokenMatcher::Implementation {
     return result;
   }
 
-  /** @brief Deletes matches of removed tokens if there can be more of them than of the other ones.
-   * @details Otherwise, they would stay for as long as there is a match before them.
-   */
-  void cleanUpMatches(const std::function<bool()>& abortRequested) {
-    if (matches_.size() < 2 * matchesCountAfterCleanup_ + minMatchesToCleanUp) return;
+  void insertMatch(const Match& match) {
+    if (!matches_.emplace(ordering_.key(match), match).second) return;
+    for (const auto token : match.inputTokens) ++matchCounts_[token];
+  }
+
+  std::map<OrderingKey, Match>::iterator eraseMatch(const std::map<OrderingKey, Match>::iterator iterator) {
+    for (const auto token : iterator->second.inputTokens) {
+      --(isPresent(token) ? matchCounts_[token] : removedTokensInMatchesCount_);
+    }
+    return matches_.erase(iterator);
+  }
+
+  void deleteMatchesOfRemovedTokens(const std::function<bool()>& abortRequested) {
     for (auto iterator = matches_.begin(); iterator != matches_.end();) {
       checkAbort(abortRequested);
-      iterator = areTokensPresent(iterator->second) ? std::next(iterator) : matches_.erase(iterator);
+      iterator = areTokensPresent(iterator->second) ? std::next(iterator) : eraseMatch(iterator);
     }
-    matchesCountAfterCleanup_ = matches_.size();
   }
 
   void findMatches(const Search& search, const std::function<bool()>& abortRequested) {
@@ -386,8 +399,7 @@ class TokenMatcher::Implementation {
       match->tokens[input] = token;
       --match->unmatchedInputsCount;
       if (match->unmatchedInputsCount == 0) {
-        const Match completeMatch{match->rule.id, match->tokens};
-        matches_.emplace(ordering_.key(completeMatch), completeMatch);
+        insertMatch({match->rule.id, match->tokens});
       } else {
         matchRemainingInputs(match, abortRequested);
       }

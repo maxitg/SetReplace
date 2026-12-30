@@ -33,8 +33,11 @@ using TokenPatternMatches = std::vector<std::vector<std::vector<ValueID>>>;
  * for any tokens, not only for hyperedges.
  *
  * Every match has the newest token. So, it is found by searching for matches of each token with the older ones, and
- * these searches never find the same match twice. A search is only done once its matches can be the next ones according
- * to the ordering spec. Many tokens are removed before that, in which case their matches are never searched for.
+ * there is no need to remember which matches these searches have already found. A search is only done once its matches
+ * can be the next ones according to the ordering spec. Many tokens are removed before that, in which case their matches
+ * are never searched for.
+ *
+ * To choose the next search, all rules are checked. So, this is not optimized for thousands of rules.
  */
 class TokenMatcher {
  public:
@@ -69,7 +72,7 @@ class TokenMatcher {
 
   /** @brief Adds a rule, which is matched to both existing and future tokens.
    * @details Several rules can have the same ID, for example, to match different numbers of tokens. If they have the
-   * same match, it is only returned once, unless one of them is added after it is deleted.
+   * same match, it is only returned once, provided that all of them are added before that.
    */
   void addRule(RuleID ruleID, const std::vector<RuleInput>& inputs);
 

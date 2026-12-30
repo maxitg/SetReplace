@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <compare>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -228,15 +229,42 @@ TEST(TokenMatcher, abort) {
   EXPECT_EQ(matcher.nextMatch(doNotAbort), std::nullopt);
 }
 
-TEST(TokenMatcher, abortWhileSkippingRemovedTokens) {
+TEST(TokenMatcher, matchesOfRemovedTokens) {
+  // Counts how many times an abort can be requested while getting the next match, i.e., how long it takes.
+  const auto abortChecksCount = [](TokenMatcher* matcher, const Match& expectedMatch) {
+    int result = 0;
+    EXPECT_EQ(matcher->nextMatch([&result]() {
+      ++result;
+      return false;
+    }),
+              expectedMatch);
+    return result;
+  };
+  const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
+
   TokenMatcher matcher({0}, {});
   matcher.addRule(0, {{0, {}}, {0, {}}});
-  const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
-  for (TokenID token = 0; token < 100; ++token) matcher.addToken(token, patternMatches);
-  ASSERT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {0, 1}}));
-  for (TokenID token = 0; token < 98; ++token) matcher.removeToken(token);
+  for (TokenID token = 0; token < 300; ++token) matcher.addToken(token, patternMatches);
+  EXPECT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {0, 1}}));
+
+  // The first match stays, and all other ones are deleted, which can be aborted.
+  for (TokenID token = 2; token < 300; ++token) matcher.removeToken(token);
   EXPECT_THROW(matcher.nextMatch([]() { return true; }), TokenMatcher::Error);
-  EXPECT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {98, 99}}));
+  EXPECT_GT(abortChecksCount(&matcher, {0, {0, 1}}), 100);
+  EXPECT_LT(abortChecksCount(&matcher, {0, {0, 1}}), 2);
+
+  for (TokenID token = 300; token < 600; ++token) matcher.addToken(token, patternMatches);
+  EXPECT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {0, 1}}));
+  EXPECT_LT(abortChecksCount(&matcher, {0, {0, 1}}), 2);
+
+  // Matches from aborted searches are deleted as well.
+  for (TokenID token = 600; token < 1600; ++token) {
+    matcher.addToken(token, patternMatches);
+    EXPECT_THROW(matcher.nextMatch([]() { return true; }), TokenMatcher::Error);
+    matcher.removeToken(token);
+  }
+  for (TokenID token = 2; token < 600; ++token) matcher.removeToken(token);
+  EXPECT_LT(abortChecksCount(&matcher, {0, {0, 1}}), 1000);
 }
 
 TEST(TokenMatcher, manyTokensInOrder) {
@@ -293,6 +321,7 @@ TEST(TokenMatcher, invalidRulesAndTokens) {
   EXPECT_THROW(matcher.addToken(0, create({{{1, 2}}})), TokenMatcher::Error);  // wrong number of values
   matcher.addToken(5, create({{{1}}}));
   EXPECT_THROW(matcher.addToken(5, create({{{1}}})), TokenMatcher::Error);  // not larger than the previous ID
+  EXPECT_THROW(matcher.addToken(std::numeric_limits<TokenID>::max(), create({{{1}}})), TokenMatcher::Error);
 }
 
 TEST(TokenMatcher, invalidOrderingSpec) {
