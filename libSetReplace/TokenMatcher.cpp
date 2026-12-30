@@ -463,30 +463,42 @@ class TokenMatcher::Implementation {
   /** @brief Selects the unmatched input that needs the least branching, and yields the sets with all its candidates.
    */
   std::pair<size_t, std::array<const Candidates*, 2>> inputWithFewestCandidates(const PartialMatch& match) const {
-    std::pair<size_t, std::array<const Candidates*, 2>> result;
-    size_t fewestCandidates = std::numeric_limits<size_t>::max();
-    const auto updateResult = [&](const size_t input, const Candidates* first, const Candidates* second) {
-      const auto count = (first ? first->size() : 0) + (second ? second->size() : 0);
-      if (count < fewestCandidates) {
+    // Sizes of the sets include tokens that are too new, so we have to count the candidates. We only count as many of
+    // them as needed to compare the inputs, which takes about as much time as matching the ones of the selected input.
+    for (size_t maxCount = 16;; maxCount *= 2) {
+      std::pair<size_t, std::array<const Candidates*, 2>> result;
+      size_t fewestCandidates = maxCount;
+      const auto updateResult = [&](const size_t input, const Candidates* first, const Candidates* second) {
+        size_t count = 0;
+        for (const auto* candidates : {first, second}) {
+          if (candidates == nullptr) continue;
+          for (const auto& candidate : *candidates) {
+            if (candidate.token >= match.newestToken) break;
+            if (++count == fewestCandidates) return;
+          }
+        }
         fewestCandidates = count;
         result = {input, {first, second}};
-      }
-    };
+      };
 
-    for (size_t input = 0; input < match.rule.inputs.size(); ++input) {
-      if (match.tokens[input] != noToken) continue;
-      const auto& [pattern, variables] = match.rule.inputs[input];
-      const auto& index = patterns_[pattern];
-      updateResult(input, &index.allCandidates, nullptr);
-      for (size_t i = 0; i < variables.size(); ++i) {
-        const auto value = match.values[variables[i]];
-        if (value == anyValue) continue;
-        const auto& [candidatesByValue, anyValueCandidates] = index.variables[i];
-        const auto iterator = candidatesByValue.find(value);
-        updateResult(input, iterator == candidatesByValue.end() ? nullptr : &iterator->second, &anyValueCandidates);
+      for (const bool hasKnownVariables :
+           {true, false}) {  // the ones with known variables usually have fewer candidates
+        for (size_t input = 0; fewestCandidates > 0 && input < match.rule.inputs.size(); ++input) {
+          if (match.tokens[input] != noToken) continue;
+          const auto& [pattern, variables] = match.rule.inputs[input];
+          const auto& index = patterns_[pattern];
+          if (!hasKnownVariables) updateResult(input, &index.allCandidates, nullptr);
+          for (size_t i = 0; hasKnownVariables && i < variables.size(); ++i) {
+            const auto value = match.values[variables[i]];
+            if (value == anyValue) continue;
+            const auto& [candidatesByValue, anyValueCandidates] = index.variables[i];
+            const auto iterator = candidatesByValue.find(value);
+            updateResult(input, iterator == candidatesByValue.end() ? nullptr : &iterator->second, &anyValueCandidates);
+          }
+        }
       }
+      if (fewestCandidates < maxCount) return result;
     }
-    return result;
   }
 };
 

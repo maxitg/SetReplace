@@ -39,8 +39,8 @@ using TokenPatternMatches = std::vector<std::vector<std::vector<ValueID>>>;
  * are never searched for.
  *
  * If an old token stays without matches, the matches of newer tokens might have to be searched for before they are
- * needed if the ordering spec starts with the oldest tokens. That is never slower than searching for all matches of
- * each token right away.
+ * needed if the ordering spec starts with the oldest tokens. Still, each rule only searches for matches of each token
+ * once.
  *
  * To choose the next search, all rules are checked. So, this is not optimized for thousands of rules.
  */

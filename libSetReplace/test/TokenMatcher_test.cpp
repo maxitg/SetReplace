@@ -338,6 +338,32 @@ TEST(TokenMatcher, onlySearchesWhenNeededForDifferentInputs) {
   EXPECT_LT(pairsCount, 100);
 }
 
+TEST(TokenMatcher, newerTokensDontAffectSearches) {
+  // {{x}, {x, y}, {y, x, x}}. There are many {x, y}, and almost all {y, x, x} are newer than all {x}, so {y, x, x}
+  // should be matched before {x, y}.
+  constexpr TokenID tokensCount = 1000;
+  int pairsCount = 0;
+  TokenMatcher matcher({1, 2, 2},
+                       {{OrderingFunction::ReverseSortedInputTokenIndices, OrderingDirection::Normal}},
+                       [&pairsCount](const TokenID, const TokenID) {
+                         ++pairsCount;
+                         return true;
+                       });
+  matcher.addRule(0, {{0, {0}}, {1, {0, 1}}, {2, {1, 0}}});
+  TokenID token = 0;
+  const auto addToken = [&](const PatternID pattern, const std::vector<ValueID>& values) {
+    TokenPatternMatches patternMatches(3);
+    patternMatches[pattern] = {values};
+    matcher.addToken(token++, std::make_shared<TokenPatternMatches>(patternMatches));
+  };
+  for (ValueID y = 0; y < tokensCount; ++y) addToken(1, {0, y});
+  addToken(2, {tokensCount, 0});
+  for (ValueID y = 0; y < tokensCount; ++y) addToken(0, {0});
+  for (ValueID y = tokensCount + 1; y < 2 * tokensCount; ++y) addToken(2, {y, 0});
+  EXPECT_EQ(matcher.nextMatch(doNotAbort), std::nullopt);
+  EXPECT_LT(pairsCount, 10 * tokensCount);
+}
+
 TEST(TokenMatcher, invalidRulesAndTokens) {
   TokenMatcher matcher({1}, {});
   EXPECT_THROW(matcher.addRule(0, {{1, {0}}}), TokenMatcher::Error);     // unknown pattern
