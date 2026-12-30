@@ -6,25 +6,19 @@ declareTypeTranslation[toWolframModelEvolutionObject,
                        SetReplaceType[MultisetSubstitutionSystem, 0],
                        SetReplaceType[WolframModelEvolutionObject, 2]];
 
-toWolframModelEvolutionObject[Multihistory[_, data_]] := WolframModelEvolutionObject[<|
+toWolframModelEvolutionObject[Multihistory[_, KeyValuePattern[{
+    "Rules" -> rules_,
+    "TokenEventMultihistory" -> Multihistory[_, data_] ? tokenEventMultihistoryQ
+  }]]] := WolframModelEvolutionObject[<|
   "Version" -> 2,
-  "Rules" -> Normal @ checkNotMissing[data["Rules"]],
+  "Rules" -> rules,
   "MaxCompleteGeneration" -> Missing[],
-  "TerminationReason" -> Switch[data["TerminationReason"],
-    "Complete", "FixedPoint",
-    "MaxEvents", "MaxEvents",
-    _, throw[Failure["corruptMultisetMultihistory", <||>]]],
-  "AtomLists" -> Normal @ checkNotMissing[data["Expressions"]],
-  "EventRuleIDs" -> Normal @ checkNotMissing[data["EventRuleIndices"]],
-  "EventInputs" -> Normal @ checkNotMissing[data["EventInputs"]],
-  "EventOutputs" -> Normal @ checkNotMissing[data["EventOutputs"]],
-  "EventGenerations" -> Normal @ checkNotMissing[data["EventGenerations"]]
+  "TerminationReason" -> Replace[data["TerminationReason"], "Complete" -> "FixedPoint"],
+  "AtomLists" -> data["Tokens"],
+  "EventRuleIDs" -> data["EventRuleIndices"],
+  "EventInputs" -> data["EventInputs"],
+  "EventOutputs" -> data["EventOutputs"],
+  "EventGenerations" -> data["EventGenerations"]
 |>];
 
-declareMessage[
-  General::corruptMultisetMultihistory,
-  "MultisetSubstitutionSystem Multihistory is corrupt in `expr`. Use MultisetSubstitutionSystem and a generator " <>
-  "function such as GenerateMultihistory to generate MultisetSubstitutionSystem Multihistory objects."];
-
-checkNotMissing[_ ? MissingQ] := throw[Failure["corruptMultisetMultihistory", <||>]];
-checkNotMissing[arg_] := arg;
+toWolframModelEvolutionObject[_] := throw[Failure["corruptMultisetMultihistory", <||>]];

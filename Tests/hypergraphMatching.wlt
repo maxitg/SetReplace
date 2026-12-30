@@ -20,17 +20,19 @@
 
       matchingFunction[method_String] := SetReplace[#Init, ToPatternRules[#HypergraphRule], Method -> method] === {} &;
 
+      (* This will not be necessary once we have properties. *)
+      multisetTokenEventData[rule_, parameters___][init_] := Last @ SetReplaceTypeConvert[TokenEventSystem] @
+        GenerateMultihistory[MultisetSubstitutionSystem[ToPatternRules[rule]], parameters] @ init;
+
       matchingFunction[MultisetSubstitutionSystem] =
-        (#["EventRuleIndices"]["Length"] > 1 &) @
-          Last @ GenerateMultihistory[MultisetSubstitutionSystem[ToPatternRules[#HypergraphRule]]][#Init] &;
+        Length[multisetTokenEventData[#HypergraphRule][#Init]["EventRuleIndices"]] > 1 &;
 
       (* Stricter than Not @* matchingFunction, which is also True if the evaluation fails. *)
       noMatchFunction[method_String] :=
         SetReplace[#Init, ToPatternRules[#HypergraphRule], Method -> method] === #Init &;
 
       noMatchFunction[MultisetSubstitutionSystem] =
-        (#["EventRuleIndices"]["Length"] === 1 &) @
-          Last @ GenerateMultihistory[MultisetSubstitutionSystem[ToPatternRules[#HypergraphRule]]][#Init] &;
+        Length[multisetTokenEventData[#HypergraphRule][#Init]["EventRuleIndices"]] === 1 &;
 
       graphFromHyperedges[edges_] := Graph[UndirectedEdge @@@ Flatten[Partition[#, 2, 1] & /@ edges, 1]];
 
@@ -139,8 +141,7 @@
       ] & /@ {"LowLevel", "Symbolic"},
 
       VerificationTest[
-        Normal @ (#["Expressions"] &) @ Last @ GenerateMultihistory[
-          MultisetSubstitutionSystem[ToPatternRules[{{1, 2}, {2, 3}} -> {{1, 3}}]], MaxEvents -> 1] @ {{1, 2}, {2, 1}},
+        multisetTokenEventData[{{1, 2}, {2, 3}} -> {{1, 3}}, MaxEvents -> 1][{{1, 2}, {2, 1}}]["Tokens"],
         {{1, 2}, {2, 1}, {1, 1}}
       ],
 

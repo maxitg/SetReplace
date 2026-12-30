@@ -6,7 +6,8 @@
       Global`testSymbolLeak[args___] := SetReplace`PackageScope`testSymbolLeak[VerificationTest, args];
 
       (* This will not be necessary once we have properties. *)
-      allExpressions[Multihistory[_, data_]] := Normal @ data["MultisetMultihistory"][[2]]["Expressions"];
+      allExpressions[multihistory_Multihistory] :=
+        Last[SetReplaceTypeConvert[TokenEventSystem] @ multihistory]["Tokens"];
     ),
     "tests" -> {
       (* Symbol Leak *)

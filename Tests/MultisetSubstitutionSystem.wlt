@@ -33,9 +33,10 @@
       Global`testSymbolLeak[args___] := SetReplace`PackageScope`testSymbolLeak[VerificationTest, args];
 
       (* These will not be necessary once we have properties. *)
-      allExpressions[Multihistory[_, data_]] := Normal @ data["Expressions"];
-      eventCount[Multihistory[_, data_]] := data["EventRuleIndices"]["Length"] - 1;
-      lastEventGeneration[Multihistory[_, data_]] := data["EventGenerations"]["Part", -1];
+      tokenEventData[multihistory_Multihistory] := Last @ SetReplaceTypeConvert[TokenEventSystem] @ multihistory;
+      allExpressions[multihistory_Multihistory] := tokenEventData[multihistory]["Tokens"];
+      eventCount[multihistory_Multihistory] := Length[tokenEventData[multihistory]["EventRuleIndices"]] - 1;
+      lastEventGeneration[multihistory_Multihistory] := Last @ tokenEventData[multihistory]["EventGenerations"];
     ),
     "tests" -> {
       Function[{rules, parameters, init, expectedCreatedExpressions},
@@ -213,7 +214,8 @@
       Global`testSymbolLeak[args___] := SetReplace`PackageScope`testSymbolLeak[VerificationTest, args];
 
       (* This will not be necessary once we have properties. *)
-      allExpressions[Multihistory[_, data_]] := Normal @ data["Expressions"];
+      tokenEventData[multihistory_Multihistory] := Last @ SetReplaceTypeConvert[TokenEventSystem] @ multihistory;
+      allExpressions[multihistory_Multihistory] := tokenEventData[multihistory]["Tokens"];
     ),
     "tests" -> {
       (* A rule is only tried on subsets within its own bounds, so a rule that never fires doesn't change the matches of
@@ -275,18 +277,13 @@
          {{a1}, {b1}, {a2}, {a3}, {m1}, {b2}, {m1}, {m2}, {m2}}}},
 
       (* non-overlapping systems produce the same behavior *)
-      (* "InstantiationCounts" stores the sequences of expressions that were tried but do not match.
-         "MaxDestroyerEvents" prevents some of these sequences to be tried in the first place, thus changing
-         "InstantiationCounts" *)
       VerificationTest[
-        With[{
-            serializeMultihistory = (Normal /@ # &) /@ Normal /@ KeyDrop[Last @ #, "InstantiationCounts"] &,
-            multihistories = GenerateMultihistory[
-              MultisetSubstitutionSystem[
-                {{v1_, v2_}, {v2_, v3_, v4_}} :>
-                    Module[{v5 = Hash[{{v1, v2}, {v2, v3, v4}}]}, {{v2, v3}, {v3, v4, v5}, {v1, v2, v3, v4}}]],
-                MaxEvents -> 30, MaxDestroyerEvents -> #] @ {{1, 2}, {2, 3, 4}} & /@ {1, Infinity}},
-          SameQ @@ serializeMultihistory /@ multihistories]
+        SameQ @@ (
+          GenerateMultihistory[
+            MultisetSubstitutionSystem[
+              {{v1_, v2_}, {v2_, v3_, v4_}} :>
+                Module[{v5 = Hash[{{v1, v2}, {v2, v3, v4}}]}, {{v2, v3}, {v3, v4, v5}, {v1, v2, v3, v4}}]],
+            MaxEvents -> 30, MaxDestroyerEvents -> #] @ {{1, 2}, {2, 3, 4}} & /@ {1, Infinity})
       ]
     }
   |>,
@@ -297,8 +294,9 @@
       Global`testSymbolLeak[args___] := SetReplace`PackageScope`testSymbolLeak[VerificationTest, args];
 
       (* These will not be necessary once we have properties. *)
-      lastEventInputs[Multihistory[_, data_]] := data["EventInputs"]["Part", -1];
-      lastExpression[Multihistory[_, data_]] := data["Expressions"]["Part", -1];
+      tokenEventData[multihistory_Multihistory] := Last @ SetReplaceTypeConvert[TokenEventSystem] @ multihistory;
+      lastEventInputs[multihistory_Multihistory] := Last @ tokenEventData[multihistory]["EventInputs"];
+      lastExpression[multihistory_Multihistory] := Last @ tokenEventData[multihistory]["Tokens"];
     ),
     "tests" -> {
       Function[{rule, init, lastEventInputsOutput},
@@ -334,11 +332,14 @@
       Global`testSymbolLeak[args___] := SetReplace`PackageScope`testSymbolLeak[VerificationTest, args];
 
       (* These will not be necessary once we have properties. *)
-      allExpressions[Multihistory[_, data_]] := Normal @ data["Expressions"];
-      eventCount[Multihistory[_, data_]] := data["EventRuleIndices"]["Length"] - 1;
-      maxEventGeneration[Multihistory[_, data_]] := Max @ Normal @ data["EventGenerations"];
-      terminationReason[Multihistory[_, data_]] := data["TerminationReason"];
-      destroyerEventCounts[Multihistory[_, data_]] := Normal @ data["ExpressionDestroyerEventCounts"];
+      tokenEventData[multihistory_Multihistory] := Last @ SetReplaceTypeConvert[TokenEventSystem] @ multihistory;
+      allExpressions[multihistory_Multihistory] := tokenEventData[multihistory]["Tokens"];
+      eventCount[multihistory_Multihistory] := Length[tokenEventData[multihistory]["EventRuleIndices"]] - 1;
+      maxEventGeneration[multihistory_Multihistory] := Max @ tokenEventData[multihistory]["EventGenerations"];
+      terminationReason[multihistory_Multihistory] := tokenEventData[multihistory]["TerminationReason"];
+      destroyerEventCounts[multihistory_Multihistory] := With[{data = tokenEventData[multihistory]},
+        Lookup[Counts @ Catenate @ data["EventInputs"], Range @ Length @ data["Tokens"], 0]
+      ];
     ),
     "tests" -> {
       Function[{
@@ -403,9 +404,10 @@
         {rule, Length[rules]}];
 
       (* {rule, inputs, outputs} of all events. This will not be necessary once we have properties. *)
-      events[Multihistory[_, data_]] := MapThread[
-        {#1, #2, Normal[data["Expressions"]][[#3]]} &,
-        Rest /@ Normal /@ Lookup[data, {"EventRuleIndices", "EventInputs", "EventOutputs"}]];
+      events[multihistory_Multihistory] := With[{data = Last @ SetReplaceTypeConvert[TokenEventSystem] @ multihistory},
+        MapThread[
+          {#1, #2, data["Tokens"][[#3]]} &, Rest /@ Lookup[data, {"EventRuleIndices", "EventInputs", "EventOutputs"}]]
+      ];
 
       expectedSingleHistory[rules_, init_, maxInputs_, maxEvents_] := Module[{
           contents = init, tokens = Range[Length[init]], events = {}, matches},
