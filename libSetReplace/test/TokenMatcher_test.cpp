@@ -321,6 +321,23 @@ TEST(TokenMatcher, onlySearchesWhenNeeded) {
   }
 }
 
+TEST(TokenMatcher, onlySearchesWhenNeededForDifferentInputs) {
+  // {{x}, {x, y}, {x, z}}, where the oldest tokens only match the first input.
+  int pairsCount = 0;
+  TokenMatcher matcher({1, 2},
+                       {{OrderingFunction::SortedInputTokenIndices, OrderingDirection::Normal}},
+                       [&pairsCount](const TokenID, const TokenID) {
+                         ++pairsCount;
+                         return true;
+                       });
+  matcher.addRule(0, {{0, {0}}, {1, {0, 1}}, {1, {0, 2}}});
+  const auto create = [](const TokenPatternMatches& value) { return std::make_shared<TokenPatternMatches>(value); };
+  for (TokenID token = 0; token < 2; ++token) matcher.addToken(token, create({{{token}}, {}}));
+  for (TokenID token = 2; token < 200; ++token) matcher.addToken(token, create({{}, {{token % 2, token}}}));
+  ASSERT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {0, 2, 4}}));
+  EXPECT_LT(pairsCount, 100);
+}
+
 TEST(TokenMatcher, invalidRulesAndTokens) {
   TokenMatcher matcher({1}, {});
   EXPECT_THROW(matcher.addRule(0, {{1, {0}}}), TokenMatcher::Error);     // unknown pattern
