@@ -231,6 +231,38 @@
             {__Automatic}],
           True
         ]
+      ],
+
+      (* options that are only valid for the whole graph *)
+      VerificationTest[
+        With[{
+            graph = HypergraphToGraph[{{1, 2}, {3}}, "DirectedDistancePreserving", VertexLabels -> {1 -> "a"}]},
+          {getVertexEdgeList @ graph, AnnotationValue[{graph, 1}, VertexLabels]}],
+        {{{1, 2, 3}, {DirectedEdge[1, 2]}}, "a"}
+      ],
+
+      VerificationTest[
+        With[{
+            graph = HypergraphToGraph[
+              {{1, 2}, {2, 3}}, "UndirectedDistancePreserving", VertexCoordinates -> {{0, 0}, {1, 0}, {2, 0}}]},
+          {getVertexEdgeList @ graph, AnnotationValue[{graph, 3}, VertexCoordinates]}],
+        {{{1, 2, 3}, {UndirectedEdge[1, 2], UndirectedEdge[2, 3]}}, {2, 0}}
+      ],
+
+      (* Weights follow the sorted edges, not the hyperedges *)
+      VerificationTest[
+        AnnotationValue[
+          {HypergraphToGraph[{{2, 3}, {1, 2}}, "UndirectedDistancePreserving", EdgeWeight -> {5, 7}],
+            UndirectedEdge[1, 2]},
+          EdgeWeight],
+        5
+      ],
+
+      VerificationTest[
+        With[{
+            graph = HypergraphToGraph[{{1, 2}, {}, {3}}, "StructurePreserving", VertexStyle -> {{"Vertex", 1} -> Red}]},
+          {VertexCount @ graph, AnnotationValue[{graph, {"Vertex", 1}}, VertexStyle]}],
+        {7, Red}
       ]
     }
   |>
