@@ -170,6 +170,9 @@
          {{x_} | HoldPattern[{x_, y_}] :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {1, 2, 3, 3, 3, 4, 4, 5, 5}},
          {{a_, b_} /; OddQ[a] && EvenQ[b] :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
          {x : {_, _} :> {Total[x]}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7}},
+         (* A left-hand side that is not written as a list, and is still matched to lists of tokens *)
+         {x_List /; Total[x] == 5 :> {x}, {MaxGeneration -> 1, MaxEventInputs -> 2}, {1, 2, 3, 4, 5},
+          {{5}, {1, 4}, {4, 1}, {2, 3}, {3, 2}}},
          {Except[{1, 2}, {a_, b_}] /; a < b :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {4, 5, 5, 6, 7}},
          {Verbatim[{_, __}] :> {0}, MaxGeneration -> 1, {_, __, 1}, {0}}},
 
@@ -489,12 +492,13 @@
          Hold[OrderlessPatternSequence[x_, f[y_]]], Hold[Except[x_]], Hold[Except[n]], Hold[Except[x_, y_]],
          Hold[Except[n, y_]], Hold[Verbatim[x_]], Hold[HoldPattern[x_]], Hold[HoldPattern[s__]],
          Hold[s__ /; Length[{s}] < 3], Hold[s__ ? (# =!= 1 &)]}};
-      toRule[Hold[patterns___], Hold[condition_], Hold[output_]] := RandomChoice[{4, 4, 1, 1, 1, 1} -> {
+      toRule[Hold[patterns___], Hold[condition_], Hold[output_]] := RandomChoice[{4, 4, 1, 1, 1, 1, 1} -> {
         {patterns} :> output,
         {patterns} /; condition :> output,
         HoldPattern[{patterns}] /; condition :> output,
         ({patterns} | {_, 1}) :> output,
         whole : {patterns} :> output,
+        {patterns} ? (FreeQ[#, 3] &) :> output,
         Except[{1}, {patterns}] :> output}];
       randomRules[] := Table[
         toRule[
