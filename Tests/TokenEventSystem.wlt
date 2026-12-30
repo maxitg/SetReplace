@@ -28,6 +28,17 @@
           "EventOutputs" -> {{1, 2, 3}, {}, {4}, {}, {5}},
           "EventGenerations" -> {0, 1, 1, 2, 1}|>],
 
+      (* Saving and loading *)
+      With[{multihistory = GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}]] @ {1, 2, 3}},
+        VerificationTest[BinaryDeserialize @ BinarySerialize @ multihistory, multihistory]
+      ],
+
+      (* Multihistories created before TokenEventSystem existed don't contain it *)
+      testUnevaluated[
+          SetReplaceTypeConvert[#] @ Multihistory[SetReplaceType[MultisetSubstitutionSystem, 0], <|"Rules" -> {}|>],
+          SetReplaceTypeConvert::corruptMultisetMultihistory] & /@
+        {TokenEventSystem, WolframModelEvolutionObject},
+
       (* The same evolution of different systems is the same object, unlike the objects of these systems. *)
       With[{
           atomic = GenerateMultihistory[AtomicStateSystem[{a_ :> a + 1, 1 -> 5}], MaxGeneration -> 2] @ 0,

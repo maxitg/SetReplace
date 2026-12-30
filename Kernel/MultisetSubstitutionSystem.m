@@ -236,4 +236,6 @@ parseRules[rawRules___] /; !CheckArguments[MultisetSubstitutionSystem[rawRules],
 declareTypeTranslation[
   toTokenEventMultihistory, SetReplaceType[MultisetSubstitutionSystem, 0], SetReplaceType[TokenEventSystem, 0]];
 
-toTokenEventMultihistory[Multihistory[_, data_]] := data["TokenEventMultihistory"];
+toTokenEventMultihistory[Multihistory[_, KeyValuePattern["TokenEventMultihistory" -> multihistory_Multihistory]]] :=
+  multihistory;
+toTokenEventMultihistory[_] := throw[Failure["corruptMultisetMultihistory", <||>]];

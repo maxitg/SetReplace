@@ -20,7 +20,8 @@ SyntaxInformation[TokenEventSystem] = {"ArgumentsPattern" -> {}};
    "Tokens" are the contents of tokens. Everything else refers to tokens by their indices in this list. There is one
    element for each event in "EventRuleIndices", "EventInputs", "EventOutputs" and "EventGenerations". The first event
    is the initial one, which creates the initial state. Its rule index and generation are 0, and it has no inputs.
-   "TerminationReason" is "Complete" if no more events are possible, and "MaxEvents" if the evaluation was stopped.
+   "TerminationReason" is "Complete" if no more events are possible with the parameters that were used, such as
+   MaxGeneration, and "MaxEvents" if there might be more of them.
 
    These are ordinary lists, so that they can be shared between objects, compared and saved. *)
 
