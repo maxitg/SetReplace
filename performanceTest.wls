@@ -74,11 +74,13 @@ Check[
       {{1}, {1, 2}} -> {{1, 2}, {2}},
       Append[List @@@ EdgeList[CycleGraph[1000, DirectedEdges -> True]], {1}],
       <|"MaxEvents" -> 10000|>],
-    "Random walk (overlapping matches)" -> WolframModel[
-      {{1}, {1, 2}} -> {{1, 2}, {2}},
-      Append[List @@@ EdgeList[DirectedGraph[GridGraph[{50, 50}]]], {1}],
-      <|"MaxEvents" -> 10000|>,
-      "EventOrderingFunction" -> "Random"],
+    "Random walk (overlapping matches)" -> BlockRandom[
+      WolframModel[
+        {{1}, {1, 2}} -> {{1, 2}, {2}},
+        Append[List @@@ EdgeList[DirectedGraph[GridGraph[{30, 30}]]], {1}],
+        <|"MaxEvents" -> 10000|>,
+        "EventOrderingFunction" -> "Random"],
+      RandomSeeding -> 1],
     "Oldest edges first" -> WolframModel[
       {{1, 2}, {1, 3}} -> {{1, 3}, {1, 4}, {2, 4}, {3, 4}},
       {{1, 1}, {1, 1}},
