@@ -87,7 +87,7 @@ Check[
       <|"MaxEvents" -> 3000|>,
       "EventOrderingFunction" -> {"OldestEdge", "RuleOrdering", "RuleIndex"}],
     "Newest edges first" -> WolframModel[
-      {{1, 2}, {1, 3}} -> {{1, 3}, {1, 4}, {2, 4}, {3, 4}},
+      {{1, 2}, {1, 3}} -> {{2, 4}, {3, 4}, {4, 1}, {1, 2}},
       {{1, 1}, {1, 1}},
       <|"MaxEvents" -> 5000|>,
       "EventOrderingFunction" -> {"NewestEdge", "RuleOrdering", "RuleIndex"}],
