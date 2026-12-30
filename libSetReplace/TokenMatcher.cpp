@@ -160,8 +160,9 @@ class TokenMatcher::Implementation {
   struct PartialMatch {
     const Rule& rule;
     TokenID newestToken;
-    std::vector<TokenID> tokens;  // noToken for the inputs that are not matched yet
-    std::vector<ValueID> values;  // anyValue for the variables that are not known yet
+    std::vector<TokenID> tokens;      // noToken for the inputs that are not matched yet
+    std::vector<ValueID> values;      // anyValue for the variables that are not known yet
+    std::vector<int> knownVariables;  // in the order in which their values became known
     size_t unmatchedInputsCount;
   };
 
@@ -214,6 +215,7 @@ class TokenMatcher::Implementation {
     if (inputs.empty()) {
       const Match match{ruleID, {}};
       matches_.emplace(ordering_.key(match), match);
+      return;
     }
     for (TokenID token = oldestToken_; token < static_cast<TokenID>(tokens_.size()); ++token) {
       if (isPresent(token)) addUnsearchedToken(&rule, token);
@@ -224,6 +226,7 @@ class TokenMatcher::Implementation {
     if (token < static_cast<TokenID>(tokens_.size()) || !patternMatches || !isValid(*patternMatches)) {
       throw Error::InvalidToken;
     }
+    if (oldestToken_ == static_cast<TokenID>(tokens_.size())) oldestToken_ = token;  // there are no other tokens
     tokens_.resize(token + 1);
     tokens_[token] = std::move(patternMatches);
     forEachCandidates(token, *tokens_[token], [](Candidates* candidates, const Candidate& candidate) {
@@ -263,7 +266,7 @@ class TokenMatcher::Implementation {
 
  private:
   bool isPresent(const TokenID token) const {
-    return token < static_cast<TokenID>(tokens_.size()) && tokens_[token] != nullptr;
+    return token >= 0 && token < static_cast<TokenID>(tokens_.size()) && tokens_[token] != nullptr;
   }
 
   bool areTokensPresent(const Match& match) const {
@@ -343,6 +346,7 @@ class TokenMatcher::Implementation {
                        search.newestToken,
                        std::vector<TokenID>(rule.inputs.size(), noToken),
                        std::vector<ValueID>(rule.variablesCount, anyValue),
+                       {},
                        rule.inputs.size()};
     for (size_t input = 0; input < rule.inputs.size(); ++input) {
       const auto waysCount = (*tokens_[search.newestToken])[rule.inputs[input].pattern].size();
@@ -365,14 +369,14 @@ class TokenMatcher::Implementation {
 
     const auto& [pattern, variables] = match->rule.inputs[input];
     const auto& candidateValues = (*tokens_[token])[pattern][way];
-    std::vector<int> newVariables;
+    const auto previousKnownVariablesCount = match->knownVariables.size();
     bool isMatching = true;
     for (size_t i = 0; isMatching && i < variables.size(); ++i) {
       if (candidateValues[i] == anyValue) continue;
       auto& value = match->values[variables[i]];
       if (value == anyValue) {
         value = candidateValues[i];
-        newVariables.push_back(variables[i]);
+        match->knownVariables.push_back(variables[i]);
       } else {
         isMatching = value == candidateValues[i];
       }
@@ -391,7 +395,10 @@ class TokenMatcher::Implementation {
       match->tokens[input] = noToken;
     }
 
-    for (const auto variable : newVariables) match->values[variable] = anyValue;
+    while (match->knownVariables.size() > previousKnownVariablesCount) {
+      match->values[match->knownVariables.back()] = anyValue;
+      match->knownVariables.pop_back();
+    }
   }
 
   bool isCompatible(const PartialMatch& match, const TokenID token) const {

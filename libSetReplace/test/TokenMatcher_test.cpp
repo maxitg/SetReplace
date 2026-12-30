@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <compare>
 #include <functional>
 #include <map>
 #include <memory>
@@ -125,6 +126,7 @@ TEST(TokenMatcher, randomRulesAndTokens) {
       {{OrderingFunction::ReverseSortedInputTokenIndices, Normal}},
       {{OrderingFunction::ReverseSortedInputTokenIndices, Reverse}},
       {{OrderingFunction::InputTokenIndices, Reverse}},
+      {{OrderingFunction::RuleIndex, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Normal}},
       {{OrderingFunction::RuleIndex, Reverse}, {OrderingFunction::SortedInputTokenIndices, Normal}},
       {{OrderingFunction::Any, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Normal}}};
 
@@ -142,17 +144,22 @@ TEST(TokenMatcher, randomRulesAndTokens) {
 
     std::vector<TokenID> tokens;
     TokenID nextToken = 0;
+    const auto addRandomRule = [&](const RuleID rule) {
+      std::vector<TokenMatcher::RuleInput> inputs(random.number(0, 3));
+      for (auto& input : inputs) {
+        input.pattern = random.number(0, 2);
+        for (int i = 0; i < patternVariableCounts[input.pattern]; ++i) input.variables.push_back(random.number(0, 3));
+      }
+      matcher.addRule(rule, inputs);
+      bruteForceMatcher.addRule(rule, inputs);
+    };
+    // Some of these have the same ID.
+    for (int i = random.number(1, 3); i > 0; --i) addRandomRule(random.number(0, 1));
+
     for (int step = 0; step < 40; ++step) {
-      const auto action = step == 0 ? 0 : random.number(0, 19);
+      const auto action = random.number(0, 19);
       if (action == 0) {
-        std::vector<TokenMatcher::RuleInput> inputs(random.number(0, 3));
-        for (auto& input : inputs) {
-          input.pattern = random.number(0, 2);
-          for (int i = 0; i < patternVariableCounts[input.pattern]; ++i) input.variables.push_back(random.number(0, 3));
-        }
-        const RuleID rule = step;
-        matcher.addRule(rule, inputs);
-        bruteForceMatcher.addRule(rule, inputs);
+        addRandomRule(step + 2);
       } else if (action <= 7) {
         TokenPatternMatches patternMatches;
         for (const auto variablesCount : patternVariableCounts) {
@@ -251,19 +258,26 @@ TEST(TokenMatcher, manyTokensInOrder) {
 }
 
 TEST(TokenMatcher, onlySearchesWhenNeeded) {
-  // The oldest pair of tokens is the next match, so there is no need to look at the other tokens.
+  // The pair of the oldest or the newest tokens is the next match, so there is no need to look at the other tokens.
+  constexpr TokenID firstToken = 100;
+  constexpr TokenID lastToken = 1099;
   for (const auto& function :
        {OrderingFunction::SortedInputTokenIndices, OrderingFunction::ReverseSortedInputTokenIndices}) {
-    int pairsCount = 0;
-    TokenMatcher matcher({0}, {{function, OrderingDirection::Normal}}, [&pairsCount](const TokenID, const TokenID) {
-      ++pairsCount;
-      return true;
-    });
-    matcher.addRule(0, {{0, {}}, {0, {}}});
-    const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
-    for (TokenID token = 0; token < 1000; ++token) matcher.addToken(token, patternMatches);
-    ASSERT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {0, 1}}));
-    EXPECT_LT(pairsCount, 10);
+    for (const auto& direction : {OrderingDirection::Normal, OrderingDirection::Reverse}) {
+      int pairsCount = 0;
+      TokenMatcher matcher({0}, {{function, direction}}, [&pairsCount](const TokenID, const TokenID) {
+        ++pairsCount;
+        return true;
+      });
+      matcher.addRule(0, {{0, {}}, {0, {}}});
+      const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
+      for (TokenID token = firstToken; token <= lastToken; ++token) matcher.addToken(token, patternMatches);
+      const auto expectedMatch = direction == OrderingDirection::Normal ? Match{0, {firstToken, firstToken + 1}}
+                                                                        : Match{0, {lastToken - 1, lastToken}};
+      ASSERT_EQ(matcher.nextMatch(doNotAbort), expectedMatch);
+      // The newest token is matched with all the other ones.
+      EXPECT_LT(pairsCount, direction == OrderingDirection::Normal ? 10 : 3000);
+    }
   }
 }
 

@@ -60,7 +60,7 @@ class TokenMatcher {
   /** @brief Creates a new matcher without rules and tokens.
    * @param patternVariableCounts number of variables in each of the patterns.
    * @param orderingSpec in which order to return the matches. The matches that are the same in this order are sorted by
-   * input tokens, and then by rules.
+   * input tokens, and then by rules. HypergraphMatcher::Error is thrown if it is invalid.
    * @param tokensCompatible if not specified, any tokens can be matched together.
    */
   TokenMatcher(const std::vector<int>& patternVariableCounts,
