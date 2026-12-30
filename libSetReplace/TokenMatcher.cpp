@@ -178,7 +178,6 @@ class TokenMatcher::Implementation {
 
   // Addressed by token IDs. Null for the tokens that were removed or never added.
   std::vector<std::shared_ptr<const TokenPatternMatches>> tokens_;
-  TokenID oldestToken_ = 0;
 
   // Matches of removed tokens are only deleted once there can be more of them than of the other ones.
   std::map<OrderingKey, Match> matches_;
@@ -188,7 +187,7 @@ class TokenMatcher::Implementation {
   int stepsUntilAbortCheck_ = abortCheckPeriod;
 
  public:
-  Implementation(const std::vector<int>& patternVariableCounts,
+  Implementation(const std::vector<size_t>& patternVariableCounts,
                  const HypergraphMatcher::OrderingSpec& orderingSpec,
                  TokensCompatibleFunc tokensCompatible)
       : ordering_(orderingSpec),
@@ -216,8 +215,10 @@ class TokenMatcher::Implementation {
       insertMatch({ruleID, {}});
       return;
     }
-    for (TokenID token = oldestToken_; token < static_cast<TokenID>(tokens_.size()); ++token) {
-      if (isPresent(token)) addUnsearchedToken(&rule, token);
+    for (const auto& input : inputs) {
+      for (const auto& candidate : patterns_[input.pattern].allCandidates) {
+        rule.unsearchedTokens.insert(candidate.token);
+      }
     }
   }
 
@@ -226,15 +227,17 @@ class TokenMatcher::Implementation {
         !patternMatches || !isValid(*patternMatches)) {
       throw Error::InvalidToken;
     }
-    const bool hasNoTokens = oldestToken_ == static_cast<TokenID>(tokens_.size());
     matchCounts_.resize(token + 1);
     tokens_.resize(token + 1);
-    if (hasNoTokens) oldestToken_ = token;
     tokens_[token] = std::move(patternMatches);
     forEachCandidates(token, *tokens_[token], [](Candidates* candidates, const Candidate& candidate) {
       candidates->insert(candidates->end(), candidate);
     });
-    for (auto& rule : rules_) addUnsearchedToken(&rule, token);
+    for (auto& rule : rules_) {
+      const bool matchesAnyInput = std::ranges::any_of(
+          rule.inputs, [&](const RuleInput& input) { return !(*tokens_[token])[input.pattern].empty(); });
+      if (matchesAnyInput) rule.unsearchedTokens.insert(token);
+    }
   }
 
   void removeToken(const TokenID token) {
@@ -245,7 +248,6 @@ class TokenMatcher::Implementation {
     });
     for (auto& rule : rules_) rule.unsearchedTokens.erase(token);
     removedTokensInMatchesCount_ += std::exchange(matchCounts_[token], 0);
-    while (oldestToken_ < static_cast<TokenID>(tokens_.size()) && !isPresent(oldestToken_)) ++oldestToken_;
   }
 
   std::optional<Match> nextMatch(const std::function<bool()>& abortRequested) {
@@ -314,22 +316,27 @@ class TokenMatcher::Implementation {
     }
   }
 
-  void addUnsearchedToken(Rule* rule, const TokenID token) {
-    const bool matchesAnyInput = std::ranges::any_of(
-        rule->inputs, [&](const RuleInput& input) { return !(*tokens_[token])[input.pattern].empty(); });
-    if (matchesAnyInput) rule->unsearchedTokens.insert(token);
-  }
-
   /** @brief Selects the search that can have the first match out of the ones not found yet.
-   * @details Bounds change if the oldest token is removed, so they are only computed for the first search of each rule.
+   * @details Bounds change if old tokens are removed, so they are only computed for the first search of each rule.
    */
   std::optional<Search> nextSearch() {
     std::optional<Search> result;
     for (auto& rule : rules_) {
       if (rule.unsearchedTokens.empty()) continue;
       const auto token = newestTokensFirst_ ? *rule.unsearchedTokens.rbegin() : *rule.unsearchedTokens.begin();
-      auto lowerBound = ordering_.lowerBound(rule.id, rule.inputs.size(), oldestToken_, token);
+      auto lowerBound = ordering_.lowerBound(rule.id, rule.inputs.size(), oldestCandidate(rule), token);
       if (!result || lowerBound < result->lowerBound) result = {std::move(lowerBound), token, &rule};
+    }
+    return result;
+  }
+
+  /** @brief The oldest token that matches any of the inputs. There should be at least one.
+   */
+  TokenID oldestCandidate(const Rule& rule) const {
+    auto result = std::numeric_limits<TokenID>::max();
+    for (const auto& input : rule.inputs) {
+      const auto& candidates = patterns_[input.pattern].allCandidates;
+      if (!candidates.empty()) result = std::min(result, candidates.begin()->token);
     }
     return result;
   }
@@ -460,7 +467,7 @@ class TokenMatcher::Implementation {
   }
 };
 
-TokenMatcher::TokenMatcher(const std::vector<int>& patternVariableCounts,
+TokenMatcher::TokenMatcher(const std::vector<size_t>& patternVariableCounts,
                            const HypergraphMatcher::OrderingSpec& orderingSpec,
                            TokensCompatibleFunc tokensCompatible)
     : implementation_(

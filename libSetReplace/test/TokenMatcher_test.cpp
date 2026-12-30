@@ -128,8 +128,8 @@ TEST(TokenMatcher, randomRulesAndTokens) {
       {{OrderingFunction::ReverseSortedInputTokenIndices, Reverse}},
       {{OrderingFunction::InputTokenIndices, Reverse}},
       {{OrderingFunction::RuleIndex, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Normal}},
-      {{OrderingFunction::RuleIndex, Reverse}, {OrderingFunction::SortedInputTokenIndices, Normal}},
-      {{OrderingFunction::Any, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Normal}}};
+      {{OrderingFunction::RuleIndex, Reverse}, {OrderingFunction::SortedInputTokenIndices, Reverse}},
+      {{OrderingFunction::Any, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Reverse}}};
 
   int matchesCount = 0;
   for (unsigned int seed = 0; seed < 2000; ++seed) {
@@ -139,7 +139,7 @@ TEST(TokenMatcher, randomRulesAndTokens) {
       return (std::min(a, b) * 7 + std::max(a, b) * 3 + seed) % 5 != 0;
     };
 
-    const std::vector<int> patternVariableCounts = {0, 1, 2};
+    const std::vector<size_t> patternVariableCounts = {0, 1, 2};
     TokenMatcher matcher(patternVariableCounts, orderingSpec, tokensCompatible);
     BruteForceMatcher bruteForceMatcher(orderingSpec, tokensCompatible);
 
@@ -149,7 +149,8 @@ TEST(TokenMatcher, randomRulesAndTokens) {
       std::vector<TokenMatcher::RuleInput> inputs(random.number(0, 3));
       for (auto& input : inputs) {
         input.pattern = random.number(0, 2);
-        for (int i = 0; i < patternVariableCounts[input.pattern]; ++i) input.variables.push_back(random.number(0, 3));
+        for (size_t i = 0; i < patternVariableCounts[input.pattern]; ++i)
+          input.variables.push_back(random.number(0, 3));
       }
       matcher.addRule(rule, inputs);
       bruteForceMatcher.addRule(rule, inputs);
@@ -166,7 +167,7 @@ TEST(TokenMatcher, randomRulesAndTokens) {
         for (const auto variablesCount : patternVariableCounts) {
           auto& ways = patternMatches.emplace_back(random.number(0, 2));
           for (auto& way : ways) {
-            for (int i = 0; i < variablesCount; ++i) way.push_back(random.number(anyValue, 3));
+            for (size_t i = 0; i < variablesCount; ++i) way.push_back(random.number(anyValue, 3));
           }
         }
         matcher.addToken(nextToken, std::make_shared<TokenPatternMatches>(patternMatches));
@@ -298,6 +299,7 @@ TEST(TokenMatcher, onlySearchesWhenNeeded) {
         return true;
       });
       matcher.addRule(0, {{0, {}}, {0, {}}});
+      matcher.addToken(0, std::make_shared<TokenPatternMatches>(TokenPatternMatches{{}}));  // matches nothing
       const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
       for (TokenID token = firstToken; token <= lastToken; ++token) matcher.addToken(token, patternMatches);
       const auto expectedMatch = direction == OrderingDirection::Normal ? Match{0, {firstToken, firstToken + 1}}

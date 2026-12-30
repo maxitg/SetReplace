@@ -1,6 +1,7 @@
 #ifndef LIBSETREPLACE_TOKENMATCHER_HPP_
 #define LIBSETREPLACE_TOKENMATCHER_HPP_
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -66,7 +67,7 @@ class TokenMatcher {
    * input tokens, and then by rules. HypergraphMatcher::Error is thrown if it is invalid.
    * @param tokensCompatible if not specified, any tokens can be matched together.
    */
-  TokenMatcher(const std::vector<int>& patternVariableCounts,
+  TokenMatcher(const std::vector<size_t>& patternVariableCounts,
                const HypergraphMatcher::OrderingSpec& orderingSpec,
                TokensCompatibleFunc tokensCompatible = nullptr);
 
