@@ -58,16 +58,39 @@ $successQ = True;
 
 (* Get test files *)
 
+(* An argument such as WolframModel:1-3/12 selects a part of the tests, so that CI can share a slow file between
+   containers. An invalid part stays in the file name, so the run stops because there is no such file. *)
+$testParts = <||>;
+testFileFromArgument[arg_String] := Module[{name, part, path},
+  {name, part} = Replace[
+    StringCases[
+      arg,
+      StartOfString ~~ file__ ~~ ":" ~~ first : DigitCharacter .. ~~ "-" ~~ last : DigitCharacter .. ~~ "/" ~~
+          total : DigitCharacter .. ~~ EndOfString :>
+        {file, FromDigits /@ {first, last, total}}],
+    {{parsed : {_, {first_, last_, total_}}} /; 1 <= first <= last <= total :> parsed, _ -> {arg, All}}];
+  path = FileNameJoin[{AbsoluteFileName["."], "Tests", name <> ".wlt"}];
+  $testParts[path] = part;
+  path
+];
+
 $testFiles = If[Length @ $commandLineArgs >= 1,
   Replace[$commandLineArgs, {
     args : {"-e", ___} :> Select[
       FileNames[FileNameJoin[{AbsoluteFileName["."], "Tests", "*.wlt"}]],
       !MatchQ[FileBaseName @ #, Alternatives @@ Rest[args]] &
     ],
-    args_List :> (FileNameJoin[{AbsoluteFileName["."], "Tests", # <> ".wlt"}] & /@ args)}
+    args_List :> testFileFromArgument /@ args}
   ]
 ,
   FileNames[FileNameJoin[{AbsoluteFileName["."], "Tests", "*.wlt"}]]
+];
+
+(* Only the last part of a repeated file would run. *)
+If[!DuplicateFreeQ[$testFiles],
+  Print["Each test file can only be specified once. Repeated: ",
+    StringRiffle[FileBaseName /@ Keys[Select[Counts[$testFiles], # > 1 &]], ", "], "."];
+  Exit[1];
 ];
 
 If[!FileExistsQ[#],
@@ -95,9 +118,15 @@ importAsHeldExpression[file_] := Module[{exprs},
   exprs
 ];
 
-$testGroups = Join @@ (
-  KeyMap[ReleaseHold, #] & /@
-    ReleaseHold @ Map[Hold, importAsHeldExpression[#], {5}] & /@ $testFiles);
+readTestGroups[file_] := Append[KeyMap[ReleaseHold, #], "file" -> file] & /@
+  ReleaseHold @ Map[Hold, importAsHeldExpression[file], {5}];
+$testGroups = Join @@ readTestGroups /@ $testFiles;
+
+$selectedTestCounts = <||>;
+
+(* Interleaved, because tests of similar difficulty are usually next to each other. *)
+takePart[tests_, All] := tests;
+takePart[tests_, {first_, last_, total_}] := Pick[tests, first <= Mod[#, total, 1] <= last & /@ Range[Length[tests]]];
 
 Attributes[test] = Attributes[constrainedTest] = {HoldAll};
 
@@ -113,7 +142,7 @@ removeHoldFormFromInputString[input_String] := StringReplace[
 ];
 
 $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
-    testList, testResults, testReport, options, parallelQ, runInit, failedTests,
+    testList, testResults, testReport, options, parallelQ, part, runInit, failedTests,
     requiresFrontEnd, probablyRequiresFrontEnd, bodyWrapper},
   (* Notify the user which test group we are running *)
   testGroupNameAndPadding = testGroupName <> StringJoin[ConstantArray[" ", Max[40 - StringLength[testGroupName], 1]]];
@@ -126,6 +155,7 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
   options = Association[ReleaseHold[Lookup[testGroup, "options", <||>]]];
   parallelQ = $allowParallelization && Lookup[options, "Parallel", True];
   requiresFrontEnd = Lookup[options, "RequiresFrontEnd", probablyRequiresFrontEnd];
+  part = Lookup[$testParts, testGroup["file"], All];
 
   resetTestStatus = "\r\033[" <> ToString[StringLength[testGroupNameAndPadding]] <> "C\033[K";
   writeTestStatus[status___] := WriteString["stdout", resetTestStatus, status];
@@ -137,12 +167,16 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
     (* Run init, changing VerificationTest to test in all definitions *)
     runInit[] := ReleaseHold[testGroup["init"] /. VerificationTest -> constrainedTest];
     runCleanup[] := ReleaseHold[testGroup["cleanup"] /. VerificationTest -> constrainedTest];
+    (* Runs of different parts need the same list of tests, even if it is made with unseeded random functions. *)
+    If[part =!= All, SeedRandom[testGroupName]];
     runInit[];
     If[parallelQ, ParallelEvaluate[runInit[]]];
 
     (* Make a list of tests, but don't run them yet *)
     writeTestStatus[$cyanColor, "[0/...]", $endColor];
-    testList = Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]];
+    testList = takePart[
+      Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]], part];
+    $selectedTestCounts[testGroup["file"]] = Lookup[$selectedTestCounts, testGroup["file"], 0] + Count[testList, _test];
     testCount = Length[testList];
     writeTestStatus[$cyanColor, "[0/", testCount, "]", $endColor];
 
@@ -228,6 +262,12 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
   (* Return the report, we'll need it later *)
   testGroupName -> testReport
 ]], $testGroups]];
+
+(* A part can become empty if tests are removed from a file. A single group can be empty, as groups can be small. *)
+If[$testParts[#] =!= All && Lookup[$selectedTestCounts, #, 0] === 0,
+  Print[$redColor, "The selected part of ", FileBaseName[#], " has no tests.", $endColor];
+  $successQ = False;
+] & /@ Keys[$testParts];
 
 (* Create a notebook with results *)
 

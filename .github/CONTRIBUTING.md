@@ -239,12 +239,18 @@ ok, you will see `[ok]` next to each group of tests, and "Tests passed." message
 error messages telling you which test inputs failed and for what reason.
 
 The `test.wls` script accepts various arguments. Running `./test.wls testfile`, where `testfile` is the name (without
-trailing `.wlt`) of a test file under the `Tests` directory, will limit the test run to only that file. With
-the `--load-installed-paclet` (or `-lip`) flag, the script will load the _installed paclet_ instead of the local
-codebase. With the `--disable-parallelization` (or `-dp`) flag, you can disable the use of parallel sub-kernels to
-perform tests. Using parallel sub-kernels will accelerate running the entire test suite, so it is the default behavior,
-but if you are running only a single test file with a small number of tests, the startup time of the sub-kernels can
-outweigh any speedup they give, and so `--disable-parallelization` will improve performance.
+trailing `.wlt`) of a test file under the `Tests` directory, will limit the test run to only that file. With the
+`--load-installed-paclet` (or `-lip`) flag, the script will load the _installed paclet_ instead of the local codebase.
+With the `--disable-parallelization` (or `-dp`) flag, you can disable the use of parallel sub-kernels to perform tests.
+Using parallel sub-kernels will accelerate running the entire test suite, so it is the default behavior, but if you are
+running only a single test file with a small number of tests, the startup time of the sub-kernels can outweigh any
+speedup they give, and so `--disable-parallelization` will improve performance.
+
+To run only a part of the tests in a file, add a range of parts: `./test.wls testfile:1-3/12` splits the tests into 12
+interleaved parts, and runs the first three. The numbering restarts in every test group, so a group with a single test
+only runs in part 1. To run each test exactly once with several such commands, they need to generate the same list of
+tests, so its generation should be deterministic. Random functions evaluated in the main kernel are seeded automatically
+if a part is specified.
 
 We have a CI that automatically runs tests for all commits on all branches except master, which only gets commits that
 the [merge queue](#merging) has already tested (kudos to [Circle CI](https://circleci.com) for providing free resources
@@ -258,7 +264,8 @@ that builds a paclet (in wolfram-language-paclet-test) with libraries for Linux 
 (wolfram-language-paclet-test) tests. The Linux libraries are built on Ubuntu 24.04 with GCC 13, and need glibc 2.34 or
 newer.
 wolfram-language-paclet-test packs the libraries of the build jobs with `./install.wls --skip-library-build` instead of
-building its own.
+building its own. It runs in four parallel containers, and [test.sh](/.circleci/test.sh) selects the tests for each of
+them. The slowest test file, hypergraphMatching, is shared between all four.
 
 Your code must successfully complete all builds and pass all tests to be mergeable to master.
 
