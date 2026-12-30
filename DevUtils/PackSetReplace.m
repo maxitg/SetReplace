@@ -18,6 +18,7 @@ PackSetReplace::nolibraries = "There were no library files in ``.";
 PackSetReplace::packfailed = "Could not pack paclet from `` into ``.";
 PackSetReplace::nopacletinfo = "Paclet info file was not present at ``.";
 PackSetReplace::nobuildinfo = "Build info file was not present at ``.";
+PackSetReplace::nolicense = "License file was not present at ``.";
 PackSetReplace::nogit = "The paclet is built without the minor version.";
 
 SyntaxInformation[PackSetReplace] =
@@ -65,12 +66,15 @@ PackSetReplace[OptionsPattern[]] := ModuleScope[
 
   kernelDir = FileNameJoin[{sourceDirectory, "Kernel"}];
   libraryDir = FileNameJoin[{libraryDirectory, "LibraryResources"}];
+  (* the MIT license requires every copy to include it *)
+  licenseFile = FileNameJoin[{sourceDirectory, "LICENSE"}];
   If[Length[FileNames["*.m", kernelDir]] == 0, ReturnFailed["nosources", kernelDir]];
   If[Length[FileNames[All, libraryDir, 2]] == 0, ReturnFailed["nolibraries", libraryDir]];
   If[!FileExistsQ[pacletInfoFile], ReturnFailed["nopacletinfo", pacletInfoFile]];
   If[!FileExistsQ[tempBuildInfoFile], ReturnFailed["nobuildinfo", tempBuildInfoFile]];
+  If[!FileExistsQ[licenseFile], ReturnFailed["nolicense", licenseFile]];
 
-  fileInputs = {kernelDir, libraryDir, pacletInfoFile, tempBuildInfoFile};
+  fileInputs = {kernelDir, libraryDir, pacletInfoFile, tempBuildInfoFile, licenseFile};
 
   pacletFileName = CreatePacletArchive[fileInputs, outputDirectory];
 

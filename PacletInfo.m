@@ -10,6 +10,7 @@ Paclet[
   Description -> "SetReplace implements WolframModel and other functions used in the Wolfram Physics Project.",
   Creator -> "Wolfram Research",
   URL -> "https://github.com/maxitg/SetReplace",
+  License -> "MIT",
   SystemID -> {"MacOSX-x86-64", "MacOSX-ARM64", "Linux-x86-64", "Linux-ARM64", "Windows-x86-64"},
   Extensions -> {
     {"Kernel", Context -> "SetReplace`"},
