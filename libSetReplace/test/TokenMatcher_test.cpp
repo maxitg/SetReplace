@@ -1,0 +1,244 @@
+#include "TokenMatcher.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <random>
+#include <utility>
+#include <vector>
+
+namespace SetReplace {
+namespace {
+using OrderingFunction = HypergraphMatcher::OrderingFunction;
+using OrderingDirection = HypergraphMatcher::OrderingDirection;
+
+constexpr auto doNotAbort = []() { return false; };
+
+/** @brief Tries all sequences of tokens every time a match is requested.
+ */
+class BruteForceMatcher {
+ private:
+  HypergraphMatcher::OrderingSpec orderingSpec_;
+  TokenMatcher::TokensCompatibleFunc tokensCompatible_;
+  std::vector<std::pair<RuleID, std::vector<TokenMatcher::RuleInput>>> rules_;
+  std::map<TokenID, TokenPatternMatches> tokens_;
+  std::vector<Match> deletedMatches_;
+
+ public:
+  BruteForceMatcher(HypergraphMatcher::OrderingSpec orderingSpec, TokenMatcher::TokensCompatibleFunc tokensCompatible)
+      : orderingSpec_(std::move(orderingSpec)), tokensCompatible_(std::move(tokensCompatible)) {
+    orderingSpec_.emplace_back(OrderingFunction::InputTokenIndices, OrderingDirection::Normal);
+    orderingSpec_.emplace_back(OrderingFunction::RuleIndex, OrderingDirection::Normal);
+  }
+
+  void addRule(const RuleID ruleID, const std::vector<TokenMatcher::RuleInput>& inputs) {
+    rules_.emplace_back(ruleID, inputs);
+  }
+  void addToken(const TokenID token, const TokenPatternMatches& patternMatches) { tokens_[token] = patternMatches; }
+  void removeToken(const TokenID token) { tokens_.erase(token); }
+  void deleteMatch(const Match& match) { deletedMatches_.push_back(match); }
+
+  std::optional<Match> nextMatch() const {
+    std::optional<Match> result;
+    for (const auto& [id, inputs] : rules_) {
+      forEachMatch(inputs, {}, {}, [&, id = id](const std::vector<TokenID>& tokens) {
+        const Match match{id, tokens};
+        if (std::ranges::find(deletedMatches_, match) == deletedMatches_.end() &&
+            (!result || isBefore(match, *result))) {
+          result = match;
+        }
+      });
+    }
+    return result;
+  }
+
+ private:
+  void forEachMatch(const std::vector<TokenMatcher::RuleInput>& inputs,
+                    const std::vector<TokenID>& tokens,
+                    const std::map<int, ValueID>& values,
+                    const std::function<void(const std::vector<TokenID>&)>& function) const {
+    if (tokens.size() == inputs.size()) return function(tokens);
+    const auto& [pattern, variables] = inputs[tokens.size()];
+    for (const auto& [token, patternMatches] : tokens_) {
+      if (!std::ranges::all_of(tokens, [&, token = token](const TokenID otherToken) {
+            return otherToken != token && tokensCompatible_(otherToken, token);
+          })) {
+        continue;
+      }
+      for (const auto& tokenValues : patternMatches[pattern]) {
+        auto newValues = values;
+        bool isMatching = true;
+        for (size_t i = 0; i < variables.size(); ++i) {
+          if (tokenValues[i] == anyValue) continue;
+          isMatching = isMatching && newValues.emplace(variables[i], tokenValues[i]).first->second == tokenValues[i];
+        }
+        if (!isMatching) continue;
+        auto newTokens = tokens;
+        newTokens.push_back(token);
+        forEachMatch(inputs, newTokens, newValues, function);
+      }
+    }
+  }
+
+  bool isBefore(const Match& a, const Match& b) const {
+    for (const auto& [function, direction] : orderingSpec_) {
+      const auto comparison = compare(a, b, function);
+      if (comparison != 0) return direction == OrderingDirection::Normal ? comparison < 0 : comparison > 0;
+    }
+    return false;
+  }
+
+  static std::strong_ordering compare(Match a, Match b, const OrderingFunction function) {
+    if (function == OrderingFunction::RuleIndex) return a.rule <=> b.rule;
+    if (function == OrderingFunction::Any) return std::strong_ordering::equal;
+    for (auto* tokens : {&a.inputTokens, &b.inputTokens}) {
+      if (function != OrderingFunction::InputTokenIndices) std::ranges::sort(*tokens);
+      if (function == OrderingFunction::ReverseSortedInputTokenIndices) std::ranges::reverse(*tokens);
+    }
+    return a.inputTokens <=> b.inputTokens;
+  }
+};
+
+class RandomGenerator {
+ private:
+  std::mt19937 generator_;
+
+ public:
+  explicit RandomGenerator(const unsigned int seed) : generator_(seed) {}
+
+  // std::uniform_int_distribution gives different numbers with different compilers.
+  int number(const int min, const int max) { return min + static_cast<int>(generator_() % (max - min + 1)); }
+};
+}  // namespace
+
+TEST(TokenMatcher, randomRulesAndTokens) {
+  constexpr auto Normal = OrderingDirection::Normal;
+  constexpr auto Reverse = OrderingDirection::Reverse;
+  const std::vector<HypergraphMatcher::OrderingSpec> orderingSpecs = {
+      {},
+      {{OrderingFunction::SortedInputTokenIndices, Normal}},
+      {{OrderingFunction::SortedInputTokenIndices, Reverse}},
+      {{OrderingFunction::ReverseSortedInputTokenIndices, Normal}},
+      {{OrderingFunction::ReverseSortedInputTokenIndices, Reverse}},
+      {{OrderingFunction::InputTokenIndices, Reverse}},
+      {{OrderingFunction::RuleIndex, Reverse}, {OrderingFunction::SortedInputTokenIndices, Normal}},
+      {{OrderingFunction::Any, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Normal}}};
+
+  int matchesCount = 0;
+  for (unsigned int seed = 0; seed < 2000; ++seed) {
+    RandomGenerator random(seed);
+    const auto& orderingSpec = orderingSpecs[seed % orderingSpecs.size()];
+    const auto tokensCompatible = [seed](const TokenID a, const TokenID b) {
+      return (std::min(a, b) * 7 + std::max(a, b) * 3 + seed) % 5 != 0;
+    };
+
+    const std::vector<int> patternVariableCounts = {0, 1, 2};
+    TokenMatcher matcher(patternVariableCounts, orderingSpec, tokensCompatible);
+    BruteForceMatcher bruteForceMatcher(orderingSpec, tokensCompatible);
+
+    std::vector<TokenID> tokens;
+    TokenID nextToken = 0;
+    for (int step = 0; step < 40; ++step) {
+      const auto action = step == 0 ? 0 : random.number(0, 19);
+      if (action == 0) {
+        std::vector<TokenMatcher::RuleInput> inputs(random.number(0, 3));
+        for (auto& input : inputs) {
+          input.pattern = random.number(0, 2);
+          for (int i = 0; i < patternVariableCounts[input.pattern]; ++i) input.variables.push_back(random.number(0, 3));
+        }
+        const RuleID rule = step;
+        matcher.addRule(rule, inputs);
+        bruteForceMatcher.addRule(rule, inputs);
+      } else if (action <= 7) {
+        TokenPatternMatches patternMatches;
+        for (const auto variablesCount : patternVariableCounts) {
+          auto& ways = patternMatches.emplace_back(random.number(0, 2));
+          for (auto& way : ways) {
+            for (int i = 0; i < variablesCount; ++i) way.push_back(random.number(anyValue, 3));
+          }
+        }
+        matcher.addToken(nextToken, std::make_shared<TokenPatternMatches>(patternMatches));
+        bruteForceMatcher.addToken(nextToken, patternMatches);
+        tokens.push_back(nextToken);
+        nextToken += random.number(1, 2);  // IDs don't have to be consecutive
+      } else if (action <= 10 && !tokens.empty()) {
+        const auto tokenIterator = tokens.begin() + random.number(0, static_cast<int>(tokens.size()) - 1);
+        matcher.removeToken(*tokenIterator);
+        bruteForceMatcher.removeToken(*tokenIterator);
+        tokens.erase(tokenIterator);
+      } else {
+        const auto match = matcher.nextMatch(doNotAbort);
+        ASSERT_EQ(match, bruteForceMatcher.nextMatch()) << "seed " << seed << ", step " << step;
+        if (!match) continue;
+        ++matchesCount;
+        matcher.deleteMatch(*match);
+        bruteForceMatcher.deleteMatch(*match);
+      }
+    }
+  }
+  EXPECT_GT(matchesCount, 10000);
+}
+
+TEST(TokenMatcher, sameRuleIDs) {
+  // Both rules match each token.
+  TokenMatcher matcher({0, 0}, {});
+  matcher.addRule(0, {{0, {}}});
+  matcher.addRule(0, {{1, {}}});
+  const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}, {{}}});
+  for (TokenID token = 0; token < 3; ++token) matcher.addToken(token, patternMatches);
+  for (TokenID token = 0; token < 3; ++token) {
+    const auto match = matcher.nextMatch(doNotAbort);
+    ASSERT_EQ(match, (Match{0, {token}}));
+    matcher.deleteMatch(*match);
+  }
+  EXPECT_EQ(matcher.nextMatch(doNotAbort), std::nullopt);
+}
+
+TEST(TokenMatcher, abort) {
+  // 100 tokens have 100 * 99 matches to this rule, and all of them are needed to find the first one in this order.
+  TokenMatcher matcher({0}, {});
+  matcher.addRule(0, {{0, {}}, {0, {}}});
+  const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
+  for (TokenID token = 0; token < 100; ++token) matcher.addToken(token, patternMatches);
+
+  int abortChecksCount = 0;
+  EXPECT_THROW(matcher.nextMatch([&abortChecksCount]() { return ++abortChecksCount == 10; }), TokenMatcher::Error);
+
+  // The matches found before the abort are not lost or repeated.
+  for (TokenID first = 0; first < 100; ++first) {
+    for (TokenID second = 0; second < 100; ++second) {
+      if (first == second) continue;
+      const auto match = matcher.nextMatch(doNotAbort);
+      ASSERT_EQ(match, (Match{0, {first, second}}));
+      matcher.deleteMatch(*match);
+    }
+  }
+  EXPECT_EQ(matcher.nextMatch(doNotAbort), std::nullopt);
+}
+
+TEST(TokenMatcher, onlySearchesWhenNeeded) {
+  // The oldest pair of tokens is the next match, so there is no need to look at the other tokens.
+  for (const auto& function :
+       {OrderingFunction::SortedInputTokenIndices, OrderingFunction::ReverseSortedInputTokenIndices}) {
+    int pairsCount = 0;
+    TokenMatcher matcher({0}, {{function, OrderingDirection::Normal}}, [&pairsCount](const TokenID, const TokenID) {
+      ++pairsCount;
+      return true;
+    });
+    matcher.addRule(0, {{0, {}}, {0, {}}});
+    const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
+    for (TokenID token = 0; token < 1000; ++token) matcher.addToken(token, patternMatches);
+    ASSERT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {0, 1}}));
+    EXPECT_LT(pairsCount, 10);
+  }
+}
+
+TEST(TokenMatcher, invalidOrderingSpec) {
+  EXPECT_THROW(TokenMatcher({}, {{OrderingFunction::Last, OrderingDirection::Normal}}), HypergraphMatcher::Error);
+  EXPECT_THROW(TokenMatcher({}, {{OrderingFunction::First, OrderingDirection::Last}}), HypergraphMatcher::Error);
+}
+}  // namespace SetReplace

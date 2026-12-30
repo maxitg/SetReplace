@@ -1,0 +1,98 @@
+#ifndef LIBSETREPLACE_TOKENMATCHER_HPP_
+#define LIBSETREPLACE_TOKENMATCHER_HPP_
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "HypergraphMatcher.hpp"
+#include "IDTypes.hpp"
+#include "TokenEventGraph.hpp"
+
+namespace SetReplace {
+/** @brief Identifiers for patterns that are matched to single tokens.
+ */
+using PatternID = int;
+
+/** @brief Identifiers for values of pattern variables, which are the same if and only if the values are.
+ */
+using ValueID = int64_t;
+
+/** @brief Used instead of a value if a token does not restrict the variable.
+ */
+constexpr ValueID anyValue = -1;
+
+/** @brief All ways to match a token to each of the patterns, addressed as [patternID][way][variable of the pattern].
+ */
+using TokenPatternMatches = std::vector<std::vector<std::vector<ValueID>>>;
+
+/** @brief TokenMatcher finds sequences of tokens that match the inputs of rules.
+ * @details It does not know what the tokens and the patterns are. Instead, it is told how each token matches each
+ * pattern on its own, and joins tokens that give the same values to the variables they share. This way, it can be used
+ * for any tokens, not only for hyperedges.
+ *
+ * Every match has the newest token. So, it is found by searching for matches of each token with the older ones, and
+ * these searches never find the same match twice. A search is only done once its matches can be the next ones according
+ * to the ordering spec. Many tokens are removed before that, in which case their matches are never searched for.
+ */
+class TokenMatcher {
+ public:
+  /** @brief Type of the error occurred during evaluation.
+   */
+  enum class Error { Aborted };
+
+  /** @brief One of the inputs of a rule.
+   * @var variables Names of the variables of the pattern. Variables with the same name have the same value in all
+   * inputs of the rule.
+   */
+  struct RuleInput {
+    PatternID pattern;
+    std::vector<int> variables;
+  };
+
+  /** @brief Whether two tokens can be matched together. The result should never change.
+   */
+  using TokensCompatibleFunc = std::function<bool(TokenID, TokenID)>;
+
+  /** @brief Creates a new matcher without rules and tokens.
+   * @param patternVariableCounts number of variables in each of the patterns.
+   * @param orderingSpec in which order to return the matches. The matches that are the same in this order are sorted by
+   * input tokens, and then by rules.
+   * @param tokensCompatible if not specified, any tokens can be matched together.
+   */
+  TokenMatcher(const std::vector<int>& patternVariableCounts,
+               const HypergraphMatcher::OrderingSpec& orderingSpec,
+               TokensCompatibleFunc tokensCompatible = nullptr);
+
+  /** @brief Adds a rule, which is matched to both existing and future tokens.
+   * @details Several rules can have the same ID, for example, to match different numbers of tokens. If they have the
+   * same match, it is only returned once, provided that they are added before that.
+   */
+  void addRule(RuleID ruleID, const std::vector<RuleInput>& inputs);
+
+  /** @brief Adds a token, the ID of which should be larger than the IDs of all previous ones.
+   */
+  void addToken(TokenID token, std::shared_ptr<const TokenPatternMatches> patternMatches);
+
+  /** @brief Removes a token, and all matches that involve it.
+   */
+  void removeToken(TokenID token);
+
+  /** @brief Yields the first match, or nothing if there are no matches. It is returned again until it is deleted.
+   * @param abortRequested function that should return true if abort is requested, in which case Error::Aborted is
+   * thrown. The matcher can still be used after that.
+   */
+  std::optional<Match> nextMatch(const std::function<bool()>& abortRequested);
+
+  /** @brief Deletes a match returned by nextMatch, so that it is never returned again.
+   */
+  void deleteMatch(const Match& match);
+
+ private:
+  class Implementation;
+  std::shared_ptr<Implementation> implementation_;
+};
+}  // namespace SetReplace
+
+#endif  // LIBSETREPLACE_TOKENMATCHER_HPP_

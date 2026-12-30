@@ -72,6 +72,7 @@ set(libSetReplace_headers
     TokenEventGraph.hpp
     AtomsIndex.hpp
     HypergraphMatcher.hpp
+    TokenMatcher.hpp
     HypergraphSubstitutionSystem.hpp
     WolframLanguageAPI.hpp
     )
@@ -80,6 +81,7 @@ set(libSetReplace_sources
     TokenEventGraph.cpp
     AtomsIndex.cpp
     HypergraphMatcher.cpp
+    TokenMatcher.cpp
     HypergraphSubstitutionSystem.cpp
     WolframLanguageAPI.cpp
     )
