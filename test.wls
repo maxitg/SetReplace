@@ -107,13 +107,34 @@ $singleTestMemoryConstraint = 1*^9;
 constrainedTest[args___] :=
   test[args, ##] & @@ {TimeConstraint -> $singleTestTimeConstraint, MemoryConstraint -> $singleTestMemoryConstraint};
 
+(* Returns uncaught[...] if there is a Throw or an Abort. If a Throw reached the top level, wolframscript would stop
+   with exit code 0, as if the tests passed. *)
+Attributes[uncaught] = Attributes[catchAll] = {HoldAllComplete};
+catchAll[expr_] := Module[{completed},
+  CheckAbort[
+    Catch[
+      (* Without completed, the value of a Throw without a tag would look like a result. *)
+      Replace[Catch[completed[expr]], {completed[result___] :> result, value_ :> uncaught[Throw[value]]}],
+      _,
+      uncaught[Throw[##]] &],
+    uncaught[Abort[]]
+  ]
+];
+
+(* VerificationTest only catches a Throw or an Abort in the input. If there is one elsewhere, e.g., in the expected
+   output, runTest returns a failed test instead, without evaluating the input again. *)
+runTest[expr_] := Replace[
+  catchAll[expr /. test -> VerificationTest],
+  reason_uncaught :> Replace[expr, {test[input_, ___] :> VerificationTest[HoldForm[input], reason], _ :> reason}]
+];
+
 removeHoldFormFromInputString[input_String] := StringReplace[
   input,
   StartOfString ~~ "HoldForm[" ~~ expr__ ~~ "]" ~~ EndOfString :> expr
 ];
 
-$results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
-    testList, testResults, testReport, options, parallelQ, runInit, failedTests,
+$results = catchAll @ Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
+    testList, testResults, invalidResults, abortedQ, testReport, options, parallelQ, runInit, failedTests,
     requiresFrontEnd, probablyRequiresFrontEnd, bodyWrapper},
   (* Notify the user which test group we are running *)
   testGroupNameAndPadding = testGroupName <> StringJoin[ConstantArray[" ", Max[40 - StringLength[testGroupName], 1]]];
@@ -133,54 +154,68 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
 
   (* if a frontend is required, better to start it once than again and again in each test *)
   bodyWrapper = If[requiresFrontEnd, UsingFrontEnd, Identity];
-  bodyWrapper[
+  testResults = catchAll @ bodyWrapper[
     (* Run init, changing VerificationTest to test in all definitions *)
     runInit[] := ReleaseHold[testGroup["init"] /. VerificationTest -> constrainedTest];
     runCleanup[] := ReleaseHold[testGroup["cleanup"] /. VerificationTest -> constrainedTest];
     runInit[];
-    If[parallelQ, ParallelEvaluate[runInit[]]];
+    (* If something below is aborted, still run the cleanup, so that it doesn't affect the next groups. *)
+    testResults = catchAll[
+      (* ParallelEvaluate ignores a Throw or an Abort, so repeat it in the main kernel. *)
+      If[parallelQ, Cases[ParallelEvaluate[catchAll[runInit[];]], uncaught[reason_] :> reason]];
 
-    (* Make a list of tests, but don't run them yet *)
-    writeTestStatus[$cyanColor, "[0/...]", $endColor];
-    testList = Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]];
-    testCount = Length[testList];
-    writeTestStatus[$cyanColor, "[0/", testCount, "]", $endColor];
+      (* Make a list of tests, but don't run them yet *)
+      writeTestStatus[$cyanColor, "[0/...]", $endColor];
+      testList = Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]];
+      testCount = Length[testList];
+      writeTestStatus[$cyanColor, "[0/", testCount, "]", $endColor];
 
-    (* Run tests in parallel *)
-    testsCompleted = 0;
-    If[parallelQ, SetSharedVariable[testsCompleted]];
-    testsCompletedLock;
+      (* Run tests in parallel *)
+      testsCompleted = 0;
+      If[parallelQ, SetSharedVariable[testsCompleted]];
+      testsCompletedLock;
 
-    localTestCounter = 0;
-    lastProgressUpdate = 0.0;
-    If[parallelQ, ParallelEvaluate, Evaluate][
       localTestCounter = 0;
       lastProgressUpdate = 0.0;
+      If[parallelQ, ParallelEvaluate, Evaluate][
+        localTestCounter = 0;
+        lastProgressUpdate = 0.0;
+      ];
+
+      If[parallelQ, SetSharedFunction[printProgress]];
+      If[parallelQ, ParallelMap, Map][(
+        testResult = runTest[#];
+        localTestCounter++;
+        If[AbsoluteTime[] - lastProgressUpdate > 1,
+          CriticalSection[{testsCompletedLock}, testsCompleted += localTestCounter];
+          localTestCounter = 0;
+          lastProgressUpdate = AbsoluteTime[];
+          writeTestStatus[$cyanColor, "[", testsCompleted, "/", testCount, "]", $endColor];
+        ];
+        testResult
+      ) &, testList]
     ];
 
-    If[parallelQ, SetSharedFunction[printProgress]];
-    testResults = If[parallelQ, ParallelMap, Map][(
-      testResult = (# /. test -> VerificationTest);
-      localTestCounter++;
-      If[AbsoluteTime[] - lastProgressUpdate > 1,
-        CriticalSection[{testsCompletedLock}, testsCompleted += localTestCounter];
-        localTestCounter = 0;
-        lastProgressUpdate = AbsoluteTime[];
-        writeTestStatus[$cyanColor, "[", testsCompleted, "/", testCount, "]", $endColor];
-      ];
-      testResult
-    ) &, testList];
-
     runCleanup[];
+    testResults
   ];
 
-  testReport = TestReport[testResults];
+  (* TestReport ignores anything other than test results, so the group would look successful. *)
+  invalidResults = DeleteCases[Flatten[{testResults}], _TestResultObject];
+  abortedQ = invalidResults =!= {};
+  testReport = If[abortedQ, First[invalidResults], TestReport[testResults]];
 
   (* Print the summery (green if ok, red if failed) *)
   writeTestStatus[
-    If[testReport["AllTestsSucceeded"],
+    Which[
+      abortedQ,
+      $successQ = False;
+      $redColor <> "[aborted]" <> $endColor <> "\n> " <> ToString[testReport]
+    ,
+      testReport["AllTestsSucceeded"],
       $greenColor <> "[ok]" <> $endColor
     ,
+      True,
       $successQ = False;
       StringJoin[
         $redColor <> "[",
@@ -192,8 +227,14 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
     "\n"];
 
   (* If tests failed, print why *)
-  failedTests = Join @@ testReport["TestsFailed"];
-  Switch[#["Outcome"],
+  failedTests = If[abortedQ, {}, Join @@ testReport["TestsFailed"]];
+  Switch[If[MatchQ[#["ExpectedOutput"], HoldForm[_uncaught]], "Uncaught", #["Outcome"]],
+    "Uncaught",
+      WriteString["stdout",
+        $yellowColor <> "Error while evaluating the test with input" <> $endColor <> "\n",
+        "> ", removeHoldFormFromInputString[ToString[First[#["Input"]], InputForm]], "\n\n",
+        $yellowColor <> "caused by" <> $endColor <> "\n",
+        "> ", ToString[Extract[#["ExpectedOutput"], {1, 1}, HoldForm], OutputForm], "\n\n\n"],
     "Failure",
       WriteString["stdout",
         $redColor <> "Input" <> $endColor <> "\n",
@@ -228,6 +269,11 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
   (* Return the report, we'll need it later *)
   testGroupName -> testReport
 ]], $testGroups]];
+
+If[!AssociationQ[$results],
+  Print["\n", $redColor, "Tests aborted: ", $endColor, $results];
+  Exit[1];
+];
 
 (* Create a notebook with results *)
 
