@@ -109,18 +109,18 @@ fi
 
 echo "Found compiled library at ${setReplaceRoot}/${compiledLibrary}"
 
-# Check that the library exports the LibraryLink functions. The macOS linker leaves out an object file of the wrong
-# architecture with only a warning, and then the library loads, but has no functions. Windows is not checked, as its
-# shell has no nm.
+# Check that the library exports the LibraryLink functions, for the right architecture on macOS. The macOS linker leaves
+# out an object file of the wrong architecture with only a warning, and then the library loads, but has no functions.
+# Windows is not checked, as its shell has no nm.
 
 if [[ ${libraryExtension} != "dll" ]]; then
   if [[ ${libraryExtension} == "dylib" ]]; then
-    nmOptions=(-gU)
+    nmOptions=(-gU -arch "${arch}")
   else
     nmOptions=(-D --defined-only)
   fi
   exportedSymbols=$(nm "${nmOptions[@]}" "${compiledLibrary}")
-  if [[ ${exportedSymbols} != *WolframLibrary_initialize* ]]; then
+  if ! grep -Eq " _?WolframLibrary_initialize$" <<<"${exportedSymbols}"; then
     echo "The compiled library does not export WolframLibrary_initialize"
     exit 1
   fi
