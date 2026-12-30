@@ -364,6 +364,29 @@ TEST(TokenMatcher, newerTokensDontAffectSearches) {
   EXPECT_LT(pairsCount, 10 * tokensCount);
 }
 
+TEST(TokenMatcher, longPath) {
+  // {{x, y}, {y, z}} needs to find edges both by the first and by the second vertex. Edges are only compared with their
+  // neighbors, so finding all matches does not take long enough to check for aborts many times.
+  constexpr TokenID tokensCount = 2000;
+  TokenMatcher matcher({2}, {});
+  matcher.addRule(0, {{0, {0, 1}}, {0, {1, 2}}});
+  for (TokenID token = 0; token < tokensCount; ++token) {
+    matcher.addToken(token, std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{token, token + 1}}}));
+  }
+  int abortChecksCount = 0;
+  const auto countAbortChecks = [&abortChecksCount]() {
+    ++abortChecksCount;
+    return false;
+  };
+  for (TokenID token = 0; token < tokensCount - 1; ++token) {
+    const Match expectedMatch{0, {token, token + 1}};
+    ASSERT_EQ(matcher.nextMatch(countAbortChecks), expectedMatch);
+    matcher.deleteMatch(expectedMatch);
+  }
+  EXPECT_EQ(matcher.nextMatch(countAbortChecks), std::nullopt);
+  EXPECT_LT(abortChecksCount, 100);
+}
+
 TEST(TokenMatcher, invalidRulesAndTokens) {
   TokenMatcher matcher({1}, {});
   EXPECT_THROW(matcher.addRule(0, {{1, {0}}}), TokenMatcher::Error);     // unknown pattern

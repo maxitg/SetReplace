@@ -141,7 +141,12 @@ class TokenMatcher::Implementation {
    */
   using Candidates = std::set<Candidate>;
 
+  /** @brief Candidates by the value of a variable.
+   * @details Variables that no rule shares between its inputs are never known before their input is matched. They are
+   * not indexed, because the index takes a lot of memory.
+   */
   struct VariableIndex {
+    bool isIndexed = false;
     std::unordered_map<ValueID, Candidates> candidatesByValue;
     Candidates anyValueCandidates;
   };
@@ -150,6 +155,8 @@ class TokenMatcher::Implementation {
     Candidates allCandidates;
     std::vector<VariableIndex> variables;
   };
+
+  enum class IndexChange { Insert, Erase };
 
   /** @brief A search for all matches of a rule to a token and tokens older than it.
    */
@@ -214,6 +221,7 @@ class TokenMatcher::Implementation {
         variablesCount = std::max(variablesCount, static_cast<size_t>(variable) + 1);
       }
     }
+    indexSharedVariables(inputs, variablesCount);
     auto& rule = rules_.emplace_back(Rule{ruleID, inputs, patterns, variablesCount, {}});
     if (inputs.empty()) {
       insertMatch({ruleID, {}});
@@ -232,9 +240,7 @@ class TokenMatcher::Implementation {
     matchCounts_.resize(token + 1);
     tokens_.resize(token + 1);
     tokens_[token] = std::move(patternMatches);
-    forEachCandidates(token, *tokens_[token], [](Candidates* candidates, const Candidate& candidate) {
-      candidates->insert(candidates->end(), candidate);
-    });
+    changeIndices(IndexChange::Insert, token, *tokens_[token]);
     for (auto& rule : rules_) {
       const bool matchesAnyInput = std::ranges::any_of(
           rule.patterns, [&](const PatternID pattern) { return !(*tokens_[token])[pattern].empty(); });
@@ -245,9 +251,7 @@ class TokenMatcher::Implementation {
   void removeToken(const TokenID token) {
     if (!isPresent(token)) return;
     const auto patternMatches = std::exchange(tokens_[token], nullptr);
-    forEachCandidates(token, *patternMatches, [](Candidates* candidates, const Candidate& candidate) {
-      candidates->erase(candidate);
-    });
+    changeIndices(IndexChange::Erase, token, *patternMatches);
     for (auto& rule : rules_) rule.unsearchedTokens.erase(token);
     removedTokensInMatchesCount_ += std::exchange(matchCounts_[token], 0);
   }
@@ -295,24 +299,53 @@ class TokenMatcher::Implementation {
     if (abortRequested()) throw Error::Aborted;
   }
 
-  /** @brief Calls the function for all sets of candidates that should have the token.
+  /** @brief Indexes the variables that are in more than one of the inputs, including the tokens that already exist.
    */
-  void forEachCandidates(const TokenID token, const TokenPatternMatches& patternMatches, const auto& function) {
+  void indexSharedVariables(const std::vector<RuleInput>& inputs, const size_t variablesCount) {
+    std::vector<std::set<size_t>> inputsByVariable(variablesCount);
+    for (size_t input = 0; input < inputs.size(); ++input) {
+      for (const auto variable : inputs[input].variables) inputsByVariable[variable].insert(input);
+    }
+    for (const auto& [pattern, variables] : inputs) {
+      auto& index = patterns_[pattern];
+      for (size_t i = 0; i < variables.size(); ++i) {
+        if (index.variables[i].isIndexed || inputsByVariable[variables[i]].size() < 2) continue;
+        index.variables[i].isIndexed = true;
+        for (const auto& candidate : index.allCandidates) {
+          const auto value = (*tokens_[candidate.token])[pattern][candidate.way][i];
+          changeIndex(IndexChange::Insert, candidate, value, &index.variables[i]);
+        }
+      }
+    }
+  }
+
+  static void changeCandidates(const IndexChange change, const Candidate& candidate, Candidates* candidates) {
+    if (change == IndexChange::Insert) {
+      candidates->insert(candidates->end(), candidate);
+    } else {
+      candidates->erase(candidate);
+    }
+  }
+
+  static void changeIndex(const IndexChange change,
+                          const Candidate& candidate,
+                          const ValueID value,
+                          VariableIndex* index) {
+    if (!index->isIndexed) return;
+    if (value == anyValue) return changeCandidates(change, candidate, &index->anyValueCandidates);
+    const auto iterator = index->candidatesByValue.try_emplace(value).first;
+    changeCandidates(change, candidate, &iterator->second);
+    if (iterator->second.empty()) index->candidatesByValue.erase(iterator);
+  }
+
+  void changeIndices(const IndexChange change, const TokenID token, const TokenPatternMatches& patternMatches) {
     for (size_t pattern = 0; pattern < patterns_.size(); ++pattern) {
       auto& index = patterns_[pattern];
       for (size_t way = 0; way < patternMatches[pattern].size(); ++way) {
         const Candidate candidate{token, way};
-        function(&index.allCandidates, candidate);
+        changeCandidates(change, candidate, &index.allCandidates);
         for (size_t variable = 0; variable < index.variables.size(); ++variable) {
-          auto& [candidatesByValue, anyValueCandidates] = index.variables[variable];
-          const auto value = patternMatches[pattern][way][variable];
-          if (value == anyValue) {
-            function(&anyValueCandidates, candidate);
-          } else {
-            const auto iterator = candidatesByValue.try_emplace(value).first;
-            function(&iterator->second, candidate);
-            if (iterator->second.empty()) candidatesByValue.erase(iterator);
-          }
+          changeIndex(change, candidate, patternMatches[pattern][way][variable], &index.variables[variable]);
         }
       }
     }
@@ -491,7 +524,8 @@ class TokenMatcher::Implementation {
           for (size_t i = 0; hasKnownVariables && i < variables.size(); ++i) {
             const auto value = match.values[variables[i]];
             if (value == anyValue) continue;
-            const auto& [candidatesByValue, anyValueCandidates] = index.variables[i];
+            const auto& [isIndexed, candidatesByValue, anyValueCandidates] = index.variables[i];
+            if (!isIndexed) continue;
             const auto iterator = candidatesByValue.find(value);
             updateResult(input, iterator == candidatesByValue.end() ? nullptr : &iterator->second, &anyValueCandidates);
           }
