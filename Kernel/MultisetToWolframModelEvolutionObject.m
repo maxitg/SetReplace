@@ -7,7 +7,9 @@ declareTypeTranslation[toWolframModelEvolutionObject,
                        SetReplaceType[WolframModelEvolutionObject, 2]];
 
 toWolframModelEvolutionObject[Multihistory[_, KeyValuePattern[{
-    "Rules" -> rules_, "TokenEventMultihistory" -> Multihistory[_, data_]}]]] := WolframModelEvolutionObject[<|
+    "Rules" -> rules_,
+    "TokenEventMultihistory" -> Multihistory[SetReplaceType[TokenEventSystem, 0], data_]
+  }]]] := WolframModelEvolutionObject[<|
   "Version" -> 2,
   "Rules" -> rules,
   "MaxCompleteGeneration" -> Missing[],

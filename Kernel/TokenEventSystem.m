@@ -23,6 +23,6 @@ SyntaxInformation[TokenEventSystem] = {"ArgumentsPattern" -> {}};
    "TerminationReason" is "Complete" if no more events are possible with the parameters that were used, such as
    MaxGeneration, and "MaxEvents" if there might be more of them.
 
-   These are ordinary lists, so that they can be shared between objects, compared and saved. *)
+   Tokens and events are in ordinary lists, so that they can be shared between objects, compared and saved. *)
 
 tokenEventMultihistory[data_Association] := Multihistory[SetReplaceType[TokenEventSystem, 0], data];

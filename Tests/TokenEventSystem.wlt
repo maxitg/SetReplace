@@ -33,11 +33,15 @@
         VerificationTest[BinaryDeserialize @ BinarySerialize @ multihistory, multihistory]
       ],
 
-      (* Multihistories created before TokenEventSystem existed don't contain it *)
-      testUnevaluated[
-          SetReplaceTypeConvert[#] @ Multihistory[SetReplaceType[MultisetSubstitutionSystem, 0], <|"Rules" -> {}|>],
-          SetReplaceTypeConvert::corruptMultisetMultihistory] & /@
+      (* Multihistories created before TokenEventSystem existed, and ones that contain something else instead of it *)
+      Function[{type, data},
+        testUnevaluated[SetReplaceTypeConvert[type] @ Multihistory[SetReplaceType[MultisetSubstitutionSystem, 0], data],
+                        SetReplaceTypeConvert::corruptMultisetMultihistory]
+      ] @@@ Tuples[{
         {TokenEventSystem, WolframModelEvolutionObject},
+        {<|"Rules" -> {}|>,
+         <|"Rules" -> {},
+           "TokenEventMultihistory" -> Multihistory[SetReplaceType[AtomicStateSystem, 0], <||>]|>}}],
 
       (* The same evolution of different systems is the same object, unlike the objects of these systems. *)
       With[{
