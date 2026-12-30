@@ -112,26 +112,28 @@ constrainedTest[args___] :=
 Attributes[uncaught] = Attributes[catchAll] = {HoldAllComplete};
 catchAll[expr_] := CheckAbort[
   Catch[
-    (* The inner Catch only catches a Throw without a tag, which the outer one misses. *)
-    Replace[Catch[Throw[expr, noThrow]], value_ :> uncaught[Throw[value]]],
+    (* Without completed, the value of a Throw without a tag would look like a result. *)
+    Replace[Catch[completed[expr]], {completed[result___] :> result, value_ :> uncaught[Throw[value]]}],
     _,
-    If[#2 === noThrow, #1, uncaught[Throw[##]]] &],
+    uncaught[Throw[##]] &],
   uncaught[Abort[]]
 ];
 
-(* VerificationTest only catches a Throw in the input, not in the expected output. *)
-runTest[expr_] := expr /. {
-  test[input_, expected : Except[_Rule | _RuleDelayed], rest___] :> VerificationTest[input, catchAll[expected], rest],
-  test -> VerificationTest
-};
+(* VerificationTest only catches a Throw or an Abort in the input. If there is one elsewhere, e.g., in the expected
+   output, runTest returns a test that always fails instead. *)
+runTest[expr_] := Replace[
+  catchAll[expr /. test -> VerificationTest],
+  reason_uncaught :>
+    (expr /. test[input_, ___] :> constrainedTest[input, reason, SameTest -> (False &)] /. test -> VerificationTest)
+];
 
 removeHoldFormFromInputString[input_String] := StringReplace[
   input,
   StartOfString ~~ "HoldForm[" ~~ expr__ ~~ "]" ~~ EndOfString :> expr
 ];
 
-$results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
-    testList, testResults, abortedQ, testReport, options, parallelQ, runInit, failedTests,
+$results = catchAll @ Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
+    testList, testResults, invalidResults, abortedQ, testReport, options, parallelQ, runInit, failedTests,
     requiresFrontEnd, probablyRequiresFrontEnd, bodyWrapper},
   (* Notify the user which test group we are running *)
   testGroupNameAndPadding = testGroupName <> StringJoin[ConstantArray[" ", Max[40 - StringLength[testGroupName], 1]]];
@@ -156,7 +158,8 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
     runInit[] := ReleaseHold[testGroup["init"] /. VerificationTest -> constrainedTest];
     runCleanup[] := ReleaseHold[testGroup["cleanup"] /. VerificationTest -> constrainedTest];
     runInit[];
-    If[parallelQ, ParallelEvaluate[runInit[]]];
+    (* ParallelEvaluate ignores a Throw or an Abort, so repeat it in the main kernel. *)
+    If[parallelQ, Cases[ParallelEvaluate[catchAll[runInit[];]], uncaught[reason_] :> reason]];
 
     (* Make a list of tests, but don't run them yet *)
     writeTestStatus[$cyanColor, "[0/...]", $endColor];
@@ -193,15 +196,17 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
     testResults
   ];
 
-  abortedQ = !ListQ[testResults];
-  testReport = If[abortedQ, testResults, TestReport[testResults]];
+  (* TestReport ignores anything other than test results, so the group would look successful. *)
+  invalidResults = DeleteCases[Flatten[{testResults}], _TestResultObject];
+  abortedQ = invalidResults =!= {};
+  testReport = If[abortedQ, First[invalidResults], TestReport[testResults]];
 
   (* Print the summery (green if ok, red if failed) *)
   writeTestStatus[
     Which[
       abortedQ,
       $successQ = False;
-      $redColor <> "[aborted]" <> $endColor <> "\n> " <> ToString[testResults]
+      $redColor <> "[aborted]" <> $endColor <> "\n> " <> ToString[testReport]
     ,
       testReport["AllTestsSucceeded"],
       $greenColor <> "[ok]" <> $endColor
@@ -254,6 +259,11 @@ $results = Association[KeyValueMap[Function[{testGroupName, testGroup}, Module[{
   (* Return the report, we'll need it later *)
   testGroupName -> testReport
 ]], $testGroups]];
+
+If[!AssociationQ[$results],
+  Print["\n", $redColor, "Tests aborted: ", $endColor, $results];
+  Exit[1];
+];
 
 (* Create a notebook with results *)
 
