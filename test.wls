@@ -110,21 +110,22 @@ constrainedTest[args___] :=
 (* Returns uncaught[...] if there is a Throw or an Abort. If a Throw reached the top level, wolframscript would stop
    with exit code 0, as if the tests passed. *)
 Attributes[uncaught] = Attributes[catchAll] = {HoldAllComplete};
-catchAll[expr_] := CheckAbort[
-  Catch[
-    (* Without completed, the value of a Throw without a tag would look like a result. *)
-    Replace[Catch[completed[expr]], {completed[result___] :> result, value_ :> uncaught[Throw[value]]}],
-    _,
-    uncaught[Throw[##]] &],
-  uncaught[Abort[]]
+catchAll[expr_] := Module[{completed},
+  CheckAbort[
+    Catch[
+      (* Without completed, the value of a Throw without a tag would look like a result. *)
+      Replace[Catch[completed[expr]], {completed[result___] :> result, value_ :> uncaught[Throw[value]]}],
+      _,
+      uncaught[Throw[##]] &],
+    uncaught[Abort[]]
+  ]
 ];
 
 (* VerificationTest only catches a Throw or an Abort in the input. If there is one elsewhere, e.g., in the expected
-   output, runTest returns a test that always fails instead. *)
+   output, runTest returns a failed test instead, without evaluating the input again. *)
 runTest[expr_] := Replace[
   catchAll[expr /. test -> VerificationTest],
-  reason_uncaught :>
-    (expr /. test[input_, ___] :> constrainedTest[input, reason, SameTest -> (False &)] /. test -> VerificationTest)
+  reason_uncaught :> Replace[expr, {test[input_, ___] :> VerificationTest[HoldForm[input], reason], _ :> reason}]
 ];
 
 removeHoldFormFromInputString[input_String] := StringReplace[
@@ -224,7 +225,13 @@ $results = catchAll @ Association[KeyValueMap[Function[{testGroupName, testGroup
 
   (* If tests failed, print why *)
   failedTests = If[abortedQ, {}, Join @@ testReport["TestsFailed"]];
-  Switch[#["Outcome"],
+  Switch[If[MatchQ[#["ExpectedOutput"], HoldForm[_uncaught]], "Uncaught", #["Outcome"]],
+    "Uncaught",
+      WriteString["stdout",
+        $yellowColor <> "Error while evaluating the test with input" <> $endColor <> "\n",
+        "> ", removeHoldFormFromInputString[ToString[First[#["Input"]], InputForm]], "\n\n",
+        $yellowColor <> "caused by" <> $endColor <> "\n",
+        "> ", ToString[Extract[#["ExpectedOutput"], {1, 1}, HoldForm], OutputForm], "\n\n\n"],
     "Failure",
       WriteString["stdout",
         $redColor <> "Input" <> $endColor <> "\n",
