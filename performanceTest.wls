@@ -64,9 +64,35 @@ Check[
       {{3, 3, 3, 6}, {3, 3, 7, 3}, {3, 5, 5}, {3, 3, 1}, {3, 2, 3}, {3, 3, 3, 3, 3, 3}, {4, 6, 6}, {4, 4, 4, 4, 4, 4},
         {8, 7, 7}, {8, 8, 8, 8, 8, 8}, {1, 4, 1}, {1, 1, 1, 1, 1}, {2, 2, 8}, {2, 2}},
       64],
+    "Growing mesh (few matches)" -> WolframModel[
+      {{1, 2, 2}, {3, 1, 4}} -> {{2, 5, 2}, {2, 3, 5}, {4, 5, 5}}, Automatic, <|"MaxEvents" -> 10000|>],
+    "Mesh with many matches" -> WolframModel[
+      {{1, 2}, {2, 3}} -> {{2, 1}, {3, 2}}, List @@@ EdgeList[GridGraph[{50, 50}]], <|"MaxEvents" -> 5000|>],
+    "Growing head (single match)" -> WolframModel[
+      {{1}, {1, 2}} -> {{1, 3}, {3, 2}, {2}}, {{1}, {1, 1}}, <|"MaxEvents" -> 10000|>],
+    "Head on a cycle (single match)" -> WolframModel[
+      {{1}, {1, 2}} -> {{1, 2}, {2}},
+      Append[List @@@ EdgeList[CycleGraph[1000, DirectedEdges -> True]], {1}],
+      <|"MaxEvents" -> 10000|>],
+    "Random walk (overlapping matches)" -> WolframModel[
+      {{1}, {1, 2}} -> {{1, 2}, {2}},
+      Append[List @@@ EdgeList[DirectedGraph[GridGraph[{50, 50}]]], {1}],
+      <|"MaxEvents" -> 10000|>,
+      "EventOrderingFunction" -> "Random"],
+    "Oldest edges first" -> WolframModel[
+      {{1, 2}, {1, 3}} -> {{1, 3}, {1, 4}, {2, 4}, {3, 4}},
+      {{1, 1}, {1, 1}},
+      <|"MaxEvents" -> 3000|>,
+      "EventOrderingFunction" -> {"OldestEdge", "RuleOrdering", "RuleIndex"}],
+    "Pattern rule with a condition" -> WolframModel[
+      <|"PatternRules" -> {f[x_, y_], g[y_, z_]} /; x =!= z :> {f[x, z], g[z, y], f[y, x]}|>,
+      Catenate @ Table[{f[i, i + 1], g[i + 1, i + 5]}, {i, 20}],
+      <|"MaxEvents" -> 1000|>],
     "Multiset addition" -> GenerateMultihistory[
       MultisetSubstitutionSystem[{a_, b_} :> {a + b}],
-      MaxGeneration -> 2, MinEventInputs -> 2, MaxEventInputs -> 2] @ {1, 2, 3, 4}
+      MaxGeneration -> 2, MinEventInputs -> 2, MaxEventInputs -> 2] @ {1, 2, 3, 4},
+    "Multiset addition, single history" -> GenerateSingleHistory[
+      MultisetSubstitutionSystem[{a_, b_} :> {a + b}]] @ Range[32]
   |>;
 
   $defaultMeasurementsCount = 5;
