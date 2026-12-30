@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		69015F4E257AA3FF00B01241 /* WolframLanguageAPI.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 69CAF8732257B23B006F9C60 /* WolframLanguageAPI.cpp */; };
 		6914D39B2532AEE000B2B197 /* TokenEventGraph.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 691C67D22486A44100BC0D82 /* TokenEventGraph.cpp */; };
+		69A1E0012EFF000000D35495 /* TokenMatcher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 69A1E0042EFF000000D35495 /* TokenMatcher.cpp */; };
 		6914D39E2532AEE200B2B197 /* AtomsIndex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6961A1D523184ABC009461C8 /* AtomsIndex.cpp */; };
 		6914D3A12532AEE400B2B197 /* HypergraphMatcher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6909EBA922258611001458D2 /* HypergraphMatcher.cpp */; };
 		6914D3A42532AEE700B2B197 /* HypergraphSubstitutionSystem.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 695F486E222443F20058E057 /* HypergraphSubstitutionSystem.cpp */; };
@@ -19,8 +20,11 @@
 		6919656E253789DE00D35495 /* Parallelism.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6919656B253789DE00D35495 /* Parallelism.cpp */; };
 		6919656F253789DE00D35495 /* Parallelism.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 6919656C253789DE00D35495 /* Parallelism.hpp */; };
 		69196575253789F100D35495 /* Parallelism_tests.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 69196574253789F100D35495 /* Parallelism_tests.cpp */; };
+		69A1E0062EFF000000D35495 /* TokenMatcher_test.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 69A1E0072EFF000000D35495 /* TokenMatcher_test.cpp */; };
 		691C67D42486A44100BC0D82 /* TokenEventGraph.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 691C67D22486A44100BC0D82 /* TokenEventGraph.cpp */; };
+		69A1E0022EFF000000D35495 /* TokenMatcher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 69A1E0042EFF000000D35495 /* TokenMatcher.cpp */; };
 		691C67D52486A44100BC0D82 /* TokenEventGraph.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 691C67D32486A44100BC0D82 /* TokenEventGraph.hpp */; settings = {ATTRIBUTES = (Private, ); }; };
+		69A1E0032EFF000000D35495 /* TokenMatcher.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 69A1E0052EFF000000D35495 /* TokenMatcher.hpp */; settings = {ATTRIBUTES = (Private, ); }; };
 		6961A1D623184ABC009461C8 /* AtomsIndex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6961A1D523184ABC009461C8 /* AtomsIndex.cpp */; };
 		69CAF86D2257B162006F9C60 /* HypergraphMatcher.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6909EBA922258611001458D2 /* HypergraphMatcher.cpp */; };
 		69CAF86E2257B162006F9C60 /* HypergraphSubstitutionSystem.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 695F486E222443F20058E057 /* HypergraphSubstitutionSystem.cpp */; };
@@ -52,8 +56,11 @@
 		6919656B253789DE00D35495 /* Parallelism.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Parallelism.cpp; sourceTree = "<group>"; };
 		6919656C253789DE00D35495 /* Parallelism.hpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.h; path = Parallelism.hpp; sourceTree = "<group>"; };
 		69196574253789F100D35495 /* Parallelism_tests.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = Parallelism_tests.cpp; sourceTree = "<group>"; };
+		69A1E0072EFF000000D35495 /* TokenMatcher_test.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = TokenMatcher_test.cpp; sourceTree = "<group>"; };
 		691C67D22486A44100BC0D82 /* TokenEventGraph.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = TokenEventGraph.cpp; sourceTree = "<group>"; };
+		69A1E0042EFF000000D35495 /* TokenMatcher.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = TokenMatcher.cpp; sourceTree = "<group>"; };
 		691C67D32486A44100BC0D82 /* TokenEventGraph.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = TokenEventGraph.hpp; sourceTree = "<group>"; };
+		69A1E0052EFF000000D35495 /* TokenMatcher.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = TokenMatcher.hpp; sourceTree = "<group>"; };
 		691E077A2471CED500D2BDD5 /* CMakeLists.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = CMakeLists.txt; sourceTree = "<group>"; };
 		691E077C2471D1DD00D2BDD5 /* HypergraphSubstitutionSystem_test.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HypergraphSubstitutionSystem_test.cpp; sourceTree = "<group>"; };
 		695F486E222443F20058E057 /* HypergraphSubstitutionSystem.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HypergraphSubstitutionSystem.cpp; sourceTree = "<group>"; };
@@ -90,6 +97,7 @@
 			children = (
 				691E077A2471CED500D2BDD5 /* CMakeLists.txt */,
 				69196574253789F100D35495 /* Parallelism_tests.cpp */,
+				69A1E0072EFF000000D35495 /* TokenMatcher_test.cpp */,
 				691E077C2471D1DD00D2BDD5 /* HypergraphSubstitutionSystem_test.cpp */,
 				6914D3792532A54B00B2B197 /* profile_tests.cpp */,
 			);
@@ -121,7 +129,9 @@
 				69ED0F4023170D5D0014A48E /* IDTypes.hpp */,
 				69B2D41422244D1F008778A3 /* Rule.hpp */,
 				691C67D32486A44100BC0D82 /* TokenEventGraph.hpp */,
+				69A1E0052EFF000000D35495 /* TokenMatcher.hpp */,
 				691C67D22486A44100BC0D82 /* TokenEventGraph.cpp */,
+				69A1E0042EFF000000D35495 /* TokenMatcher.cpp */,
 				69B2D41122244AFC008778A3 /* AtomsIndex.hpp */,
 				6961A1D523184ABC009461C8 /* AtomsIndex.cpp */,
 				6909EBAA22258611001458D2 /* HypergraphMatcher.hpp */,
@@ -149,6 +159,7 @@
 				69CAF8712257B1D0006F9C60 /* Rule.hpp in Headers */,
 				69CAF8722257B1D2006F9C60 /* HypergraphSubstitutionSystem.hpp in Headers */,
 				691C67D52486A44100BC0D82 /* TokenEventGraph.hpp in Headers */,
+				69A1E0032EFF000000D35495 /* TokenMatcher.hpp in Headers */,
 				69ED0F4123170D5D0014A48E /* IDTypes.hpp in Headers */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -235,9 +246,11 @@
 				6914D3AA2532AEF300B2B197 /* HypergraphSubstitutionSystem_test.cpp in Sources */,
 				6914D3A42532AEE700B2B197 /* HypergraphSubstitutionSystem.cpp in Sources */,
 				6914D39B2532AEE000B2B197 /* TokenEventGraph.cpp in Sources */,
+				69A1E0012EFF000000D35495 /* TokenMatcher.cpp in Sources */,
 				6914D39E2532AEE200B2B197 /* AtomsIndex.cpp in Sources */,
 				6919656E253789DE00D35495 /* Parallelism.cpp in Sources */,
 				69196575253789F100D35495 /* Parallelism_tests.cpp in Sources */,
+				69A1E0062EFF000000D35495 /* TokenMatcher_test.cpp in Sources */,
 				6914D3A12532AEE400B2B197 /* HypergraphMatcher.cpp in Sources */,
 				69015F4E257AA3FF00B01241 /* WolframLanguageAPI.cpp in Sources */,
 			);
@@ -251,6 +264,7 @@
 				69CAF86D2257B162006F9C60 /* HypergraphMatcher.cpp in Sources */,
 				69CAF86E2257B162006F9C60 /* HypergraphSubstitutionSystem.cpp in Sources */,
 				691C67D42486A44100BC0D82 /* TokenEventGraph.cpp in Sources */,
+				69A1E0022EFF000000D35495 /* TokenMatcher.cpp in Sources */,
 				6919656D253789DE00D35495 /* Parallelism.cpp in Sources */,
 				6914D3D42532B1B600B2B197 /* WolframLanguageAPI.cpp in Sources */,
 			);
