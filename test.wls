@@ -159,39 +159,42 @@ $results = catchAll @ Association[KeyValueMap[Function[{testGroupName, testGroup
     runInit[] := ReleaseHold[testGroup["init"] /. VerificationTest -> constrainedTest];
     runCleanup[] := ReleaseHold[testGroup["cleanup"] /. VerificationTest -> constrainedTest];
     runInit[];
-    (* ParallelEvaluate ignores a Throw or an Abort, so repeat it in the main kernel. *)
-    If[parallelQ, Cases[ParallelEvaluate[catchAll[runInit[];]], uncaught[reason_] :> reason]];
+    (* If something below is aborted, still run the cleanup, so that it doesn't affect the next groups. *)
+    testResults = catchAll[
+      (* ParallelEvaluate ignores a Throw or an Abort, so repeat it in the main kernel. *)
+      If[parallelQ, Cases[ParallelEvaluate[catchAll[runInit[];]], uncaught[reason_] :> reason]];
 
-    (* Make a list of tests, but don't run them yet *)
-    writeTestStatus[$cyanColor, "[0/...]", $endColor];
-    testList = Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]];
-    testCount = Length[testList];
-    writeTestStatus[$cyanColor, "[0/", testCount, "]", $endColor];
+      (* Make a list of tests, but don't run them yet *)
+      writeTestStatus[$cyanColor, "[0/...]", $endColor];
+      testList = Flatten[ReleaseHold[testGroup["tests"] /. VerificationTest -> constrainedTest]];
+      testCount = Length[testList];
+      writeTestStatus[$cyanColor, "[0/", testCount, "]", $endColor];
 
-    (* Run tests in parallel *)
-    testsCompleted = 0;
-    If[parallelQ, SetSharedVariable[testsCompleted]];
-    testsCompletedLock;
+      (* Run tests in parallel *)
+      testsCompleted = 0;
+      If[parallelQ, SetSharedVariable[testsCompleted]];
+      testsCompletedLock;
 
-    localTestCounter = 0;
-    lastProgressUpdate = 0.0;
-    If[parallelQ, ParallelEvaluate, Evaluate][
       localTestCounter = 0;
       lastProgressUpdate = 0.0;
-    ];
-
-    If[parallelQ, SetSharedFunction[printProgress]];
-    testResults = If[parallelQ, ParallelMap, Map][(
-      testResult = runTest[#];
-      localTestCounter++;
-      If[AbsoluteTime[] - lastProgressUpdate > 1,
-        CriticalSection[{testsCompletedLock}, testsCompleted += localTestCounter];
+      If[parallelQ, ParallelEvaluate, Evaluate][
         localTestCounter = 0;
-        lastProgressUpdate = AbsoluteTime[];
-        writeTestStatus[$cyanColor, "[", testsCompleted, "/", testCount, "]", $endColor];
+        lastProgressUpdate = 0.0;
       ];
-      testResult
-    ) &, testList];
+
+      If[parallelQ, SetSharedFunction[printProgress]];
+      If[parallelQ, ParallelMap, Map][(
+        testResult = runTest[#];
+        localTestCounter++;
+        If[AbsoluteTime[] - lastProgressUpdate > 1,
+          CriticalSection[{testsCompletedLock}, testsCompleted += localTestCounter];
+          localTestCounter = 0;
+          lastProgressUpdate = AbsoluteTime[];
+          writeTestStatus[$cyanColor, "[", testsCompleted, "/", testCount, "]", $endColor];
+        ];
+        testResult
+      ) &, testList]
+    ];
 
     runCleanup[];
     testResults
