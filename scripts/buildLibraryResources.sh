@@ -119,7 +119,8 @@ if [[ ${libraryExtension} != "dll" ]]; then
   else
     nmOptions=(-D --defined-only)
   fi
-  if [[ $(nm "${nmOptions[@]}" "${compiledLibrary}") != *WolframLibrary_initialize* ]]; then
+  exportedSymbols=$(nm "${nmOptions[@]}" "${compiledLibrary}")
+  if [[ ${exportedSymbols} != *WolframLibrary_initialize* ]]; then
     echo "The compiled library does not export WolframLibrary_initialize"
     exit 1
   fi
