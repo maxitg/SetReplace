@@ -173,7 +173,8 @@ TEST(TokenMatcher, randomRulesAndTokens) {
       } else {
         const auto match = matcher.nextMatch(doNotAbort);
         ASSERT_EQ(match, bruteForceMatcher.nextMatch()) << "seed " << seed << ", step " << step;
-        if (!match) continue;
+        // Matches stay the first ones until they are deleted.
+        if (!match || random.number(0, 3) == 0) continue;
         ++matchesCount;
         matcher.deleteMatch(*match);
         bruteForceMatcher.deleteMatch(*match);
@@ -220,6 +221,35 @@ TEST(TokenMatcher, abort) {
   EXPECT_EQ(matcher.nextMatch(doNotAbort), std::nullopt);
 }
 
+TEST(TokenMatcher, abortWhileSkippingRemovedTokens) {
+  TokenMatcher matcher({0}, {});
+  matcher.addRule(0, {{0, {}}, {0, {}}});
+  const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
+  for (TokenID token = 0; token < 100; ++token) matcher.addToken(token, patternMatches);
+  ASSERT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {0, 1}}));
+  for (TokenID token = 0; token < 98; ++token) matcher.removeToken(token);
+  EXPECT_THROW(matcher.nextMatch([]() { return true; }), TokenMatcher::Error);
+  EXPECT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {98, 99}}));
+}
+
+TEST(TokenMatcher, manyTokensInOrder) {
+  // This only finishes if the time does not depend on the number of tokens that are not matched yet.
+  constexpr TokenID tokensCount = 200000;
+  for (const auto& function :
+       {OrderingFunction::SortedInputTokenIndices, OrderingFunction::ReverseSortedInputTokenIndices}) {
+    TokenMatcher matcher({0}, {{function, OrderingDirection::Normal}});
+    matcher.addRule(0, {{0, {}}, {0, {}}});
+    const auto patternMatches = std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}});
+    for (TokenID token = 0; token < tokensCount; ++token) matcher.addToken(token, patternMatches);
+    for (TokenID token = 0; token < tokensCount; token += 2) {
+      ASSERT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {token, token + 1}}));
+      matcher.removeToken(token);
+      matcher.removeToken(token + 1);
+    }
+    ASSERT_EQ(matcher.nextMatch(doNotAbort), std::nullopt);
+  }
+}
+
 TEST(TokenMatcher, onlySearchesWhenNeeded) {
   // The oldest pair of tokens is the next match, so there is no need to look at the other tokens.
   for (const auto& function :
@@ -235,6 +265,20 @@ TEST(TokenMatcher, onlySearchesWhenNeeded) {
     ASSERT_EQ(matcher.nextMatch(doNotAbort), (Match{0, {0, 1}}));
     EXPECT_LT(pairsCount, 10);
   }
+}
+
+TEST(TokenMatcher, invalidRulesAndTokens) {
+  TokenMatcher matcher({1}, {});
+  EXPECT_THROW(matcher.addRule(0, {{1, {0}}}), TokenMatcher::Error);     // unknown pattern
+  EXPECT_THROW(matcher.addRule(0, {{0, {0, 1}}}), TokenMatcher::Error);  // wrong number of variables
+  EXPECT_THROW(matcher.addRule(0, {{0, {-1}}}), TokenMatcher::Error);    // negative index
+
+  const auto create = [](const TokenPatternMatches& value) { return std::make_shared<TokenPatternMatches>(value); };
+  EXPECT_THROW(matcher.addToken(0, nullptr), TokenMatcher::Error);
+  EXPECT_THROW(matcher.addToken(0, create({})), TokenMatcher::Error);          // wrong number of patterns
+  EXPECT_THROW(matcher.addToken(0, create({{{1, 2}}})), TokenMatcher::Error);  // wrong number of values
+  matcher.addToken(5, create({{{1}}}));
+  EXPECT_THROW(matcher.addToken(5, create({{{1}}})), TokenMatcher::Error);  // not larger than the previous ID
 }
 
 TEST(TokenMatcher, invalidOrderingSpec) {

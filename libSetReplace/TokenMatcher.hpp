@@ -40,18 +40,20 @@ class TokenMatcher {
  public:
   /** @brief Type of the error occurred during evaluation.
    */
-  enum class Error { Aborted };
+  enum class Error { Aborted, InvalidRule, InvalidToken };
 
   /** @brief One of the inputs of a rule.
-   * @var variables Names of the variables of the pattern. Variables with the same name have the same value in all
-   * inputs of the rule.
+   * @var variables For each variable of the pattern, the index of the variable of the rule. Variables with the same
+   * index have the same value in all inputs of the rule. The indices should be small, as they are used to address
+   * values.
    */
   struct RuleInput {
     PatternID pattern;
     std::vector<int> variables;
   };
 
-  /** @brief Whether two tokens can be matched together. The result should never change.
+  /** @brief Whether two tokens can be matched together. The result should never change, and should not depend on the
+   * order of the tokens.
    */
   using TokensCompatibleFunc = std::function<bool(TokenID, TokenID)>;
 
@@ -67,11 +69,12 @@ class TokenMatcher {
 
   /** @brief Adds a rule, which is matched to both existing and future tokens.
    * @details Several rules can have the same ID, for example, to match different numbers of tokens. If they have the
-   * same match, it is only returned once, provided that they are added before that.
+   * same match, it is only returned once, unless one of them is added after it is deleted.
    */
   void addRule(RuleID ruleID, const std::vector<RuleInput>& inputs);
 
   /** @brief Adds a token, the ID of which should be larger than the IDs of all previous ones.
+   * @details IDs should not have large gaps, as the memory use is proportional to the largest one.
    */
   void addToken(TokenID token, std::shared_ptr<const TokenPatternMatches> patternMatches);
 
@@ -80,6 +83,7 @@ class TokenMatcher {
   void removeToken(TokenID token);
 
   /** @brief Yields the first match, or nothing if there are no matches. It is returned again until it is deleted.
+   * @details If the same tokens match the inputs in several ways, it is still a single match.
    * @param abortRequested function that should return true if abort is requested, in which case Error::Aborted is
    * thrown. The matcher can still be used after that.
    */
