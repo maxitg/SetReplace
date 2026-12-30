@@ -154,6 +154,12 @@ TEST(HypergraphEvolution, noInputs) {
   EXPECT_EQ(evolution.tokens(), (std::vector<AtomsVector>{{1}, {2}}));
 }
 
+TEST(HypergraphEvolution, emptyHyperedges) {
+  HypergraphEvolution evolution({{{{}, {-1}}, {{}, {-2}}}}, {{1}, {}}, {unlimited, 1}, defaultOrderingSpec);
+  EXPECT_EQ(evolution.evolve(2, doNotAbort), 2);
+  EXPECT_EQ(evolution.tokens(), (std::vector<AtomsVector>{{1}, {}, {}, {2}, {}, {3}}));
+}
+
 TEST(HypergraphEvolution, noRulesOrTokens) {
   EXPECT_EQ(HypergraphEvolution({}, {{1}}, {}, {}).evolve(unlimited, doNotAbort), 0);
   EXPECT_EQ(HypergraphEvolution({{{{-1}}, {}}}, {}, {}, {}).evolve(unlimited, doNotAbort), 0);
@@ -199,6 +205,8 @@ TEST(HypergraphEvolution, abortWhileMatching) {
 
 TEST(HypergraphEvolution, invalidAtoms) {
   EXPECT_THROW(HypergraphEvolution({}, {{0}}, {}, {}), HypergraphEvolution::Error);
+  EXPECT_THROW(HypergraphEvolution({{{{0}}, {}}}, {{1}}, {}, {}), HypergraphEvolution::Error);
+  EXPECT_THROW(HypergraphEvolution({{{{-1}}, {{0}}}}, {{1}}, {}, {}), HypergraphEvolution::Error);
   constexpr auto largestAtom = std::numeric_limits<Atom>::max();
   HypergraphEvolution evolution({{{{-1}}, {{-2}}}}, {{largestAtom}}, {}, {});
   EXPECT_THROW(evolution.evolve(1, doNotAbort), HypergraphEvolution::Error);

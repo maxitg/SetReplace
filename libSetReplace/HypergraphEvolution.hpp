@@ -1,6 +1,7 @@
 #ifndef LIBSETREPLACE_HYPERGRAPHEVOLUTION_HPP_
 #define LIBSETREPLACE_HYPERGRAPHEVOLUTION_HPP_
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -18,7 +19,7 @@ class HypergraphEvolution {
  public:
   /** @brief Type of the error occurred during evaluation.
    */
-  enum class Error { NonPositiveAtoms, AtomCountOverflow };
+  enum class Error { NonPositiveAtoms, ZeroAtomsInRules, AtomCountOverflow };
 
   /** @brief Hyperedges to replace, and hyperedges to replace them with.
    * @details Positive atoms are the same as in the tokens. Negative atoms are variables, and the ones that are only in
@@ -30,6 +31,10 @@ class HypergraphEvolution {
     std::vector<AtomsVector> outputs;
   };
 
+  /** @brief Creates a new evolution, which only has the initial event.
+   * @details Error::NonPositiveAtoms is thrown if they are in initialTokens, Error::ZeroAtomsInRules if 0 is in rules,
+   * and HypergraphMatcher::Error if orderingSpec is invalid.
+   */
   HypergraphEvolution(const std::vector<Rule>& rules,
                       const std::vector<AtomsVector>& initialTokens,
                       const SetSubstitutionSystem::EventSelection& eventSelection,
@@ -38,7 +43,8 @@ class HypergraphEvolution {
   /** @brief Adds up to maxEvents events, and yields their number. It is only smaller than maxEvents if no more events
    * are possible.
    * @param abortRequested function that should return true if abort is requested, in which case
-   * TokenMatcher::Error::Aborted is thrown. The events added before that are kept.
+   * TokenMatcher::Error::Aborted is thrown. The events added before that are kept, and the evolution can be continued.
+   * Error::AtomCountOverflow is thrown if there are no more atoms.
    */
   int64_t evolve(int64_t maxEvents, const std::function<bool()>& abortRequested);
 

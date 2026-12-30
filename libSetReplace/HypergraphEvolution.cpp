@@ -21,6 +21,7 @@ class HyperedgePatterns {
   std::map<AtomsVector, PatternID> patternIDs_;  // variables are named -1, -2, ... in the order of appearance
   std::vector<AtomsVector> patterns_;
   std::vector<size_t> variableCounts_;
+  SetSubstitutionSystem::PatternMatchesPtr noMatches_;
 
  public:
   /** @param ruleVariables indices of variables in the rule, to which the new ones are added.
@@ -48,23 +49,33 @@ class HyperedgePatterns {
 
   const std::vector<size_t>& variableCounts() const { return variableCounts_; }
 
-  SetSubstitutionSystem::PatternMatchesPtr matches(const AtomsVector& hyperedge) const {
-    auto result = std::make_shared<TokenPatternMatches>(patterns_.size());
+  /** @brief How the hyperedge matches each of the patterns, all of which should already be added with ruleInput.
+   */
+  SetSubstitutionSystem::PatternMatchesPtr matches(const AtomsVector& hyperedge) {
+    std::shared_ptr<TokenPatternMatches> result;
     for (size_t i = 0; i < patterns_.size(); ++i) {
+      if (!hasSameSizeAndAtoms(patterns_[i], hyperedge)) continue;
       std::vector<ValueID> values(variableCounts_[i], anyValue);
-      if (matchHyperedge(patterns_[i], hyperedge, &values)) (*result)[i].push_back(std::move(values));
+      if (!matchVariables(patterns_[i], hyperedge, &values)) continue;
+      if (!result) result = std::make_shared<TokenPatternMatches>(patterns_.size());
+      (*result)[i].push_back(std::move(values));
     }
-    return result;
+    if (result) return result;
+    // There can be many hyperedges that don't match anything, so they share the same empty matches.
+    if (!noMatches_) noMatches_ = std::make_shared<TokenPatternMatches>(patterns_.size());
+    return noMatches_;
   }
 
  private:
-  static bool matchHyperedge(const AtomsVector& pattern, const AtomsVector& hyperedge, std::vector<ValueID>* values) {
-    if (pattern.size() != hyperedge.size()) return false;
+  static bool hasSameSizeAndAtoms(const AtomsVector& pattern, const AtomsVector& hyperedge) {
+    return std::ranges::equal(pattern, hyperedge, [](const Atom patternAtom, const Atom atom) {
+      return patternAtom < 0 || patternAtom == atom;
+    });
+  }
+
+  static bool matchVariables(const AtomsVector& pattern, const AtomsVector& hyperedge, std::vector<ValueID>* values) {
     for (size_t i = 0; i < pattern.size(); ++i) {
-      if (pattern[i] > 0) {
-        if (pattern[i] != hyperedge[i]) return false;
-        continue;
-      }
+      if (pattern[i] > 0) continue;
       auto& value = (*values)[-pattern[i] - 1];
       if (value != anyValue && value != hyperedge[i]) return false;
       value = hyperedge[i];
@@ -127,7 +138,10 @@ class HypergraphEvolution::Implementation {
     for (const auto& rule : rules) {
       for (const auto* hyperedges : {&rule.inputs, &rule.outputs}) {
         for (const auto& hyperedge : *hyperedges) {
-          for (const auto atom : hyperedge) result = std::max(result, atom);
+          for (const auto atom : hyperedge) {
+            if (atom == 0) throw Error::ZeroAtomsInRules;
+            result = std::max(result, atom);
+          }
         }
       }
     }
@@ -146,7 +160,7 @@ class HypergraphEvolution::Implementation {
         patterns_.variableCounts(), ruleInputs, patternMatches(tokens_), eventSelection, orderingSpec);
   }
 
-  std::vector<SetSubstitutionSystem::PatternMatchesPtr> patternMatches(const std::vector<AtomsVector>& tokens) const {
+  std::vector<SetSubstitutionSystem::PatternMatchesPtr> patternMatches(const std::vector<AtomsVector>& tokens) {
     std::vector<SetSubstitutionSystem::PatternMatchesPtr> result;
     result.reserve(tokens.size());
     for (const auto& token : tokens) result.push_back(patterns_.matches(token));

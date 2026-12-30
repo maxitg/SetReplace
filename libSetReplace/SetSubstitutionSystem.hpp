@@ -2,6 +2,7 @@
 #define LIBSETREPLACE_SETSUBSTITUTIONSYSTEM_HPP_
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -29,7 +30,7 @@ class SetSubstitutionSystem {
   /** @brief Which of the possible events are allowed.
    * @details Rules without inputs have a single match, which is always allowed.
    * @var maxGeneration Tokens of this generation cannot be inputs of events.
-   * @var maxDestroyerEvents Number of events that can have the same token as an input.
+   * @var maxDestroyerEvents Maximum number of events that can have the same token as an input.
    * @var onlySpacelike Whether all inputs of an event should be able to exist at the same time. This is always the case
    * if maxDestroyerEvents is 1.
    */
@@ -55,6 +56,8 @@ class SetSubstitutionSystem {
   /** @brief Yields the match for the next event, or nothing if no more events are possible.
    * @details The same match is returned until it is deleted, one of its tokens cannot be an input anymore, or there is
    * a new match that goes before it.
+   * @param abortRequested function that should return true if abort is requested, in which case
+   * TokenMatcher::Error::Aborted is thrown. The system can still be used after that.
    */
   std::optional<Match> nextMatch(const std::function<bool()>& abortRequested);
 
