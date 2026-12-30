@@ -43,6 +43,13 @@ class MatchOrdering {
         throw HypergraphMatcher::Error::InvalidOrderingDirection;
       }
     }
+    const auto any =
+        std::ranges::find(orderingSpec_, OrderingFunction::Any, [](const auto& ordering) { return ordering.first; });
+    if (any != orderingSpec_.end()) {
+      // This order needs the fewest searches, as matches of a token go before the ones of all newer tokens.
+      orderingSpec_.erase(any, orderingSpec_.end());
+      orderingSpec_.emplace_back(OrderingFunction::ReverseSortedInputTokenIndices, OrderingDirection::Normal);
+    }
     orderingSpec_.emplace_back(OrderingFunction::InputTokenIndices, OrderingDirection::Normal);
     orderingSpec_.emplace_back(OrderingFunction::RuleIndex, OrderingDirection::Normal);
   }
@@ -53,7 +60,7 @@ class MatchOrdering {
       std::vector<int64_t> numbers;
       if (function == OrderingFunction::RuleIndex) {
         numbers = {match.rule};
-      } else if (function != OrderingFunction::Any) {
+      } else {
         numbers = match.inputTokens;
         if (function == OrderingFunction::SortedInputTokenIndices) {
           std::ranges::sort(numbers);
@@ -93,9 +100,7 @@ class MatchOrdering {
     OrderingKey result;
     const auto olderTokensCount = inputsCount - 1;
     for (const auto& [function, direction] : orderingSpec_) {
-      if (function == OrderingFunction::Any) {
-        continue;
-      } else if (function == OrderingFunction::RuleIndex) {
+      if (function == OrderingFunction::RuleIndex) {
         append({rule}, direction, &result);
         continue;
       } else if (function == OrderingFunction::ReverseSortedInputTokenIndices) {

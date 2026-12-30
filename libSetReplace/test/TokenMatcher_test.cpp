@@ -20,7 +20,7 @@ using OrderingDirection = HypergraphMatcher::OrderingDirection;
 
 constexpr auto doNotAbort = []() { return false; };
 
-/** @brief Tries all sequences of tokens every time a match is requested.
+/** @brief Tries all sequences of tokens every time a match is checked.
  */
 class BruteForceMatcher {
  private:
@@ -44,18 +44,20 @@ class BruteForceMatcher {
   void removeToken(const TokenID token) { tokens_.erase(token); }
   void deleteMatch(const Match& match) { deletedMatches_.push_back(match); }
 
-  std::optional<Match> nextMatch() const {
-    std::optional<Match> result;
+  /** @brief Whether the match (or its absence) is what TokenMatcher::nextMatch can yield.
+   */
+  bool canBeNext(const std::optional<Match>& match) const {
+    bool isFound = !match;
+    bool isFirst = true;
     for (const auto& [id, inputs] : rules_) {
       forEachMatch(inputs, {}, {}, [&, id = id](const std::vector<TokenID>& tokens) {
-        const Match match{id, tokens};
-        if (std::ranges::find(deletedMatches_, match) == deletedMatches_.end() &&
-            (!result || isBefore(match, *result))) {
-          result = match;
-        }
+        const Match otherMatch{id, tokens};
+        if (std::ranges::find(deletedMatches_, otherMatch) != deletedMatches_.end()) return;
+        isFound = isFound || otherMatch == *match;
+        isFirst = isFirst && match && !isBefore(otherMatch, *match);
       });
     }
-    return result;
+    return isFound && isFirst;
   }
 
  private:
@@ -88,6 +90,7 @@ class BruteForceMatcher {
 
   bool isBefore(const Match& a, const Match& b) const {
     for (const auto& [function, direction] : orderingSpec_) {
+      if (function == OrderingFunction::Any) return false;
       const auto comparison = compare(a, b, function);
       if (comparison != 0) return direction == OrderingDirection::Normal ? comparison < 0 : comparison > 0;
     }
@@ -96,7 +99,6 @@ class BruteForceMatcher {
 
   static std::strong_ordering compare(Match a, Match b, const OrderingFunction function) {
     if (function == OrderingFunction::RuleIndex) return a.rule <=> b.rule;
-    if (function == OrderingFunction::Any) return std::strong_ordering::equal;
     for (auto* tokens : {&a.inputTokens, &b.inputTokens}) {
       if (function != OrderingFunction::InputTokenIndices) std::ranges::sort(*tokens);
       if (function == OrderingFunction::ReverseSortedInputTokenIndices) std::ranges::reverse(*tokens);
@@ -129,7 +131,8 @@ TEST(TokenMatcher, randomRulesAndTokens) {
       {{OrderingFunction::InputTokenIndices, Reverse}},
       {{OrderingFunction::RuleIndex, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Normal}},
       {{OrderingFunction::RuleIndex, Reverse}, {OrderingFunction::SortedInputTokenIndices, Reverse}},
-      {{OrderingFunction::Any, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Reverse}}};
+      {{OrderingFunction::Any, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Reverse}},
+      {{OrderingFunction::RuleIndex, Normal}, {OrderingFunction::Any, Normal}}};
 
   int matchesCount = 0;
   for (unsigned int seed = 0; seed < 2000; ++seed) {
@@ -181,7 +184,7 @@ TEST(TokenMatcher, randomRulesAndTokens) {
         tokens.erase(tokenIterator);
       } else {
         const auto match = matcher.nextMatch(doNotAbort);
-        ASSERT_EQ(match, bruteForceMatcher.nextMatch()) << "seed " << seed << ", step " << step;
+        ASSERT_TRUE(bruteForceMatcher.canBeNext(match)) << "seed " << seed << ", step " << step;
         // Matches stay the first ones until they are deleted.
         if (!match || random.number(0, 3) == 0) continue;
         ++matchesCount;
@@ -319,6 +322,30 @@ TEST(TokenMatcher, onlySearchesWhenNeeded) {
       }
     }
   }
+}
+
+TEST(TokenMatcher, onlySearchesUntilAnyMatchIsFound) {
+  int pairsCount = 0;
+  TokenMatcher matcher(
+      {0}, {{OrderingFunction::Any, OrderingDirection::Normal}}, [&pairsCount](const TokenID, const TokenID) {
+        ++pairsCount;
+        return true;
+      });
+  for (const RuleID rule : {0, 1}) matcher.addRule(rule, {{0, {}}, {0, {}}});
+  constexpr TokenID tokensCount = 200;
+  for (TokenID token = 0; token < tokensCount; ++token) {
+    matcher.addToken(token, std::make_shared<TokenPatternMatches>(TokenPatternMatches{{{}}}));
+  }
+  EXPECT_TRUE(matcher.nextMatch(doNotAbort));
+  EXPECT_LT(pairsCount, 100);
+
+  // Still, all matches of both rules are eventually found.
+  int matchesCount = 0;
+  while (const auto match = matcher.nextMatch(doNotAbort)) {
+    ++matchesCount;
+    matcher.deleteMatch(*match);
+  }
+  EXPECT_EQ(matchesCount, 2 * tokensCount * (tokensCount - 1));
 }
 
 TEST(TokenMatcher, onlySearchesWhenNeededForDifferentInputs) {
