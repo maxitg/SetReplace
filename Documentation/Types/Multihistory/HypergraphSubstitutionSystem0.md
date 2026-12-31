@@ -5,7 +5,8 @@ object is returned by [generators](/Documentation/Generators/README.md) of the
 [`HypergraphSubstitutionSystem`](/Documentation/Systems/HypergraphSubstitutionSystem.md):
 
 ```wl
-In[] := GenerateMultihistory[HypergraphSubstitutionSystem[{{1, 2}, {2, 3}} -> {{1, 3}}]] @ {{1, 2}, {2, 3}, {3, 4}}
+In[] := GenerateMultihistory[HypergraphSubstitutionSystem[{{1, 2}, {2, 3}} -> {{1, 3}}]] @
+  {{1, 2}, {2, 3}, {3, 4}}
 ```
 
 <img src="/Documentation/Images/HypergraphMultihistory.png"
