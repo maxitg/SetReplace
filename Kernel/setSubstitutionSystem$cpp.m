@@ -3,6 +3,7 @@ Package["SetReplace`"]
 PackageImport["GeneralUtilities`"]
 
 PackageScope["setSubstitutionSystem$cpp"]
+PackageScope["encodeNestedLists"]
 
 importLibSetReplaceFunction[
   "hypergraphSubstitutionSystemCreate" -> cpp$setInitialize,

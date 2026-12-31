@@ -52,7 +52,8 @@ In[] := #["ExpressionsEventsGraph", VertexLabels -> Placed[Automatic, After]] & 
 
 The same generators support multiple systems. In addition to
 [`MultisetSubstitutionSystem`](/Documentation/Systems/MultisetSubstitutionSystem.md), other examples include
-`HypergraphSubstitutionSystem`, `StringSubstitutionSystem`, etc. Many of these systems have shared parameters.
+[`HypergraphSubstitutionSystem`](/Documentation/Systems/HypergraphSubstitutionSystem.md), `StringSubstitutionSystem`,
+etc. Many of these systems have shared parameters.
 
 All generators take the form
 

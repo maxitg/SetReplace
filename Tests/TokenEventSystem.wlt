@@ -41,7 +41,7 @@
         Function[{type, damage},
           With[{damagedMultihistory = damage[multihistory]},
             testUnevaluated[SetReplaceTypeConvert[type] @ damagedMultihistory,
-                            SetReplaceTypeConvert::corruptMultisetMultihistory]
+                            SetReplaceTypeConvert::corruptMultihistory]
           ]
         ] @@@ Tuples[{
           {TokenEventSystem, WolframModelEvolutionObject},

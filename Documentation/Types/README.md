@@ -10,5 +10,6 @@ only exception is `SetReplaceType[TokenEventSystem, 0]`, which does not depend o
 
 - [`Multihistory`](Multihistory/README.md) &mdash; a generic kind of types for computational systems:
   - [`AtomicStateSystem`](Multihistory/AtomicStateSystem0.md)
+  - [`HypergraphSubstitutionSystem`](Multihistory/HypergraphSubstitutionSystem0.md)
   - [`MultisetSubstitutionSystem`](Multihistory/MultisetSubstitutionSystem0.md)
   - [`TokenEventSystem`](Multihistory/TokenEventSystem0.md)

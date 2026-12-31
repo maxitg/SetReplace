@@ -236,11 +236,4 @@ parseRules[rawRules___] /; !CheckArguments[MultisetSubstitutionSystem[rawRules],
 declareTypeTranslation[
   toTokenEventMultihistory, SetReplaceType[MultisetSubstitutionSystem, 0], SetReplaceType[TokenEventSystem, 0]];
 
-toTokenEventMultihistory[Multihistory[_, KeyValuePattern[
-    "TokenEventMultihistory" -> multihistory_ ? tokenEventMultihistoryQ]]] := multihistory;
-
-declareMessage[
-  General::corruptMultisetMultihistory,
-  "MultisetSubstitutionSystem Multihistory is corrupt in `expr`. Use MultisetSubstitutionSystem and a generator " <>
-  "function such as GenerateMultihistory to generate MultisetSubstitutionSystem Multihistory objects."];
-toTokenEventMultihistory[_] := throw[Failure["corruptMultisetMultihistory", <||>]];
+toTokenEventMultihistory[multihistory_] := containedTokenEventMultihistory[multihistory];
