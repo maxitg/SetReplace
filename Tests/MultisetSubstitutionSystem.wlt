@@ -168,6 +168,7 @@
          (* A rule that can't match doesn't stop the others. *)
          {{HoldPattern[{Sequence[a_, b_]}] :> {0}, {x_} :> {x + 1}}, MaxGeneration -> 1, {1}, {2}},
          {HoldPattern @ {_[x_ + x_]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[2 + 3], Hold[x + x]}, {0, 0, 0, 0}},
+         {HoldPattern @ {_[2 + 2]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[4], f[4]}, {0}},
          {{x_} | HoldPattern[{x_, y_}] :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {1, 2, 3, 3, 3, 4, 4, 5, 5}},
          {{a_, b_} /; OddQ[a] && EvenQ[b] :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
          {x : {_, _} :> {Total[x]}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7}},
@@ -180,6 +181,39 @@
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{{1}} :> {}], MaxGeneration -> 1] @ {{1}}, 1],
 
+      (* The number of inputs is not limited, but there are not enough tokens for more than 3. *)
+      VerificationTest[
+        eventCount @
+          GenerateMultihistory[MultisetSubstitutionSystem[{n__} :> {Total[{n}]}], MaxGeneration -> 1] @ {1, 2, 3},
+        15],
+
+      (* Large evolutions *)
+      VerificationTest[
+        lastEventGeneration @
+          GenerateMultihistory[MultisetSubstitutionSystem[{n_} :> {n + 1}], MaxGeneration -> 2000] @ {0},
+        2000],
+
+      VerificationTest[
+        Last @ allExpressions @ GenerateSingleHistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}]] @ Range[1000],
+        Total[Range[1000]]],
+
+      (* Right-hand sides are only evaluated for events that happen, and once for each of them. *)
+      VerificationTest[
+        evaluationCount = 0;
+        {eventCount @
+           GenerateSingleHistory[
+               MultisetSubstitutionSystem[{a_, b_} /; a < b :> (evaluationCount++; {a, b + 1})], MaxEvents -> 10] @
+             {1, 2, 3},
+         evaluationCount},
+        {10, 10}],
+
+      VerificationTest[
+        Block[{SetReplace`PackageScope`$libSetReplaceAvailable = False},
+          Hold[Evaluate[GenerateMultihistory[MultisetSubstitutionSystem[{1} -> {2}], MaxEvents -> 1] @ {1}]]
+        ],
+        Hold[GenerateMultihistory[MultisetSubstitutionSystem[{1} -> {2}], MaxEvents -> 1] @ {1}],
+        {GenerateMultihistory::noLibSetReplace}],
+
       Function[{rules, parameters, init, expectedMaxGeneration, expectedEventCount},
           VerificationTest[
             Through[{lastEventGeneration, eventCount} @
@@ -187,7 +221,8 @@
             {expectedMaxGeneration, expectedEventCount}]] @@@
         {{{{a_, b_}} :> Module[{c}, {{a, c}, {c, b}}], MaxGeneration -> 7, {{1, 2}}, 7, 2^7 - 1},
          {{{_}} :> {}, {}, {{1}, {2}, {3}, {4}, {5}}, 1, 5},
-         {{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
+{{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
+         {{{x_}} :> {{x}}, MaxGeneration -> 0.9, {{1}, {2}}, 0, 0},
          {{{{_}} :> {}, {{x_, _}} :> {{x}}}, MaxGeneration -> 2, {{1, 2}, {2}, {3}, {4}, {5}}, 2, 6}},
 
       (* Test invalid patterns *)

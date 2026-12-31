@@ -88,9 +88,9 @@ elementLengths[{{minLength_, maxLength_}, rest___}, length_] := Catenate @ Table
   Prepend[firstLength] /@ elementLengths[{rest}, length - firstLength],
   {firstLength, minLength, Min[maxLength, length - Total[{rest}[[All, 1]]]]}];
 
-(* Yields {number of variables, function}. The function gives values of variables for all ways to match a token as a list
-   of {HoldComplete[value], ...}. The value is HoldComplete[] if the match does not restrict the variable, which happens,
-   for example, if it is only in some of the Alternatives. *)
+(* Yields {number of variables, function}. The function gives values of variables for all ways to match a token as a
+   list of {HoldComplete[value], ...}. The value is HoldComplete[] if the match does not restrict the variable, which
+   happens, for example, if it is only in some of the Alternatives. *)
 
 tokenPatternMatches[{HoldComplete[pattern_], {}}] :=
   {0, tryMatching[{}, If[MatchQ[{#}, HoldPattern[{pattern}]], {{}}, {}] &]};
@@ -106,6 +106,6 @@ tokenPatternMatches[{HoldComplete[pattern_], variables_}] := With[{
 (* Variables without values are sometimes left as they are. It is not a problem if that actually is the value. *)
 removeUnusedVariables[variables_][values_] := MapThread[If[#1 === #2, HoldComplete[], #1] &, {values, variables}];
 
-(* If there are messages, for example, from a condition, we can't tell if the token matches, so it is always a candidate.
-   Then, the rule shows the same messages if it gets the same token. *)
+(* If there are messages, for example, from a condition, we can't tell if the token matches, so it is always a
+   candidate. Then, the rule shows the same messages if it gets the same token. *)
 tryMatching[noValues_, function_][token_] := Quiet @ Check[function[token], {noValues}];

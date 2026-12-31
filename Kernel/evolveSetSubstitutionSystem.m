@@ -9,7 +9,8 @@ PackageScope["toMachineLimit"]
 (* This is the implementation of systems that replace sets of tokens. libSetReplace finds candidates for events based on
    how each token matches patterns for single tokens. The outputs are determined here by evaluating the rules.
 
-   leftHandSides is a list of HoldComplete[pattern], where pattern should match everything that can be an input of a rule.
+   leftHandSides is a list of HoldComplete[pattern], where pattern should match everything that can be an input of a
+   rule.
    instantiate[ruleIndex, {token, ...}] should yield a list of outputs for all ways to instantiate the rule. It is only
    called once for each candidate, and only if it is the next event unless its result is empty. *)
 
@@ -55,14 +56,13 @@ declareMessage[General::setSubstitutionFailed, "libSetReplace failed to evaluate
 evolveSetSubstitutionSystem[leftHandSides_, instantiate_, init_, parameters_] := Block[{
     matchFunctions, variableCounts, encodedTokens = <||>, valueIndices = <||>},
   Module[{
-      patterns, compiledLeftHandSides, minInputCount, maxInputCount, system, systemID, tokens, remainingOutputs = <||>,
-      eventCount = 0, terminationReason, match, ruleIndex, inputs, outputs},
+      patterns, compiledLeftHandSides, nextInputCount, maxInputCount, system, systemID, tokens,
+      remainingOutputs = <||>, eventCount = 0, terminationReason, match, ruleIndex, inputs, outputs},
     If[!$libSetReplaceAvailable, throw[Failure["noLibSetReplace", <||>]]];
     {patterns, compiledLeftHandSides} = compileLeftHandSides[leftHandSides];
     {variableCounts, matchFunctions} = If[patterns === {}, {{}, {}}, Transpose[tokenPatternMatches /@ patterns]];
-    {minInputCount, maxInputCount} = {
-      Max[Lookup[parameters, MinEventInputs, 0], Min[compiledLeftHandSides[[All, 1, 1]]]],
-      Min[Lookup[parameters, MaxEventInputs, Infinity], Max[compiledLeftHandSides[[All, 1, 2]]]]};
+    nextInputCount = Ceiling @ Max[Lookup[parameters, MinEventInputs, 0], Min[compiledLeftHandSides[[All, 1, 1]]]];
+    maxInputCount = Min[Lookup[parameters, MaxEventInputs, Infinity], Max[compiledLeftHandSides[[All, 1, 2]]]];
 
     tokens = CreateDataStructure["DynamicArray", init];
     system = CreateManagedLibraryExpression["SetReplaceSetSubstitutionSystem", setSubstitutionSystem];
@@ -81,13 +81,9 @@ evolveSetSubstitutionSystem[leftHandSides_, instantiate_, init_, parameters_] :=
         (* Matches with fewer inputs go first, so rules for larger numbers of inputs are only added if there are no more
            matches with smaller ones. *)
         While[(match = checkLibraryResult @ cpp$nextMatch[systemID]) === {},
-          If[minInputCount > Min[maxInputCount, tokens["Length"]], Throw["Complete", $$terminationReason]];
-          MapIndexed[
-            Function[{leftHandSide, index},
-              checkLibraryResult[cpp$addRule[systemID, First[index] - 1, encodeNestedLists[#]]] & /@
-                ruleInputs[leftHandSide, Ceiling[minInputCount]]],
-            compiledLeftHandSides];
-          minInputCount = Ceiling[minInputCount] + 1;
+          If[nextInputCount > Min[maxInputCount, tokens["Length"]], Throw["Complete", $$terminationReason]];
+          MapIndexed[addRules[systemID, nextInputCount], compiledLeftHandSides];
+          nextInputCount++;
         ];
         ruleIndex = First[match];
         inputs = match[[3 ;;]] + 1;
@@ -116,6 +112,10 @@ evolveSetSubstitutionSystem[leftHandSides_, instantiate_, init_, parameters_] :=
   ]
 ];
 
+addRules[systemID_, inputCount_][leftHandSide_, {ruleIndex_}] := Scan[
+  checkLibraryResult[cpp$addRule[systemID, ruleIndex - 1, encodeNestedLists[#]]] &,
+  ruleInputs[leftHandSide, inputCount]];
+
 checkLibraryResult[result_List] := result;
 checkLibraryResult[Null] := Null;
 checkLibraryResult[_] := throw[Failure["setSubstitutionFailed", <||>]];
@@ -141,8 +141,8 @@ valueIndex[value_] := Lookup[valueIndices, value, valueIndices[value] = Length[v
    their integer parts. *)
 toMachineLimit[limit_] := If[limit >= Developer`$MaxMachineInteger, Developer`$MaxMachineInteger, Floor[limit]];
 
-(* The format is described in libSetReplace/WolframLanguageAPI.hpp. The result is {{token, ...}, events}, where tokens are
-   lists of integers. *)
+(* The format is described in libSetReplace/WolframLanguageAPI.hpp. The result is {{token, ...}, events}, where tokens
+   are lists of integers. *)
 decodeEvolution[evolution_] := ModuleScope[
   {tokenCount, eventCount} = evolution[[;; 2]];
   {tokenLengths, eventRules, eventGenerations, eventInputCounts, eventOutputCounts, contents} =
