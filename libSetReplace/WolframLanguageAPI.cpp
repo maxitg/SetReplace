@@ -5,6 +5,7 @@
 #include <chrono>  // <chrono> is banned in Chromium, so cpplint flags it https://stackoverflow.com/a/33653404/905496
 #include <limits>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <unordered_map>
@@ -13,6 +14,7 @@
 
 #include "HypergraphEvolution.hpp"
 #include "HypergraphSubstitutionSystem.hpp"
+#include "SetSubstitutionSystem.hpp"
 
 namespace SetReplace {
 namespace {
@@ -30,6 +32,24 @@ void hypergraphSubstitutionSystemManageInstance([[maybe_unused]] WolframLibraryD
     hypergraphSubstitutionSystems_.emplace(id, nullptr);
   } else {
     hypergraphSubstitutionSystems_.erase(id);
+  }
+}
+
+/** @brief A system for which Wolfram Language determines the outputs of events.
+ */
+struct DrivenSetSubstitutionSystem {
+  std::vector<size_t> patternVariableCounts;
+  SetSubstitutionSystem system;
+  std::optional<Match> match;  // the one that was returned last
+};
+
+std::unordered_map<SystemID, std::unique_ptr<DrivenSetSubstitutionSystem>> setSubstitutionSystems_;
+
+void setSubstitutionSystemManageInstance([[maybe_unused]] WolframLibraryData libData, mbool mode, mint id) {
+  if (mode == 0) {
+    setSubstitutionSystems_.emplace(id, nullptr);
+  } else {
+    setSubstitutionSystems_.erase(id);
   }
 }
 
@@ -406,9 +426,9 @@ std::vector<HypergraphEvolution::Rule> getEvolutionRules(WolframLibraryData libD
   return rules;
 }
 
-MTensor putEvolution(const HypergraphEvolution& evolution, WolframLibraryData libData) {
-  const auto& tokens = evolution.tokens();
-  const auto& events = evolution.events();
+MTensor putEvolution(const std::vector<AtomsVector>& tokens,
+                     const std::vector<Event>& events,
+                     WolframLibraryData libData) {
   size_t tensorLength = 2 + tokens.size() + 4 * events.size();
   for (const auto& token : tokens) tensorLength += token.size();
   for (const auto& event : events) tensorLength += event.inputTokens.size();
@@ -429,6 +449,15 @@ MTensor putEvolution(const HypergraphEvolution& evolution, WolframLibraryData li
   return result;
 }
 
+/** @brief Reads the limit at a given index of a list of non-negative limits.
+ */
+int64_t getLimit(WolframLibraryData libData, MTensor limitsTensor, const mint index) {
+  const auto limit =
+      getData(libData->MTensor_getIntegerData(limitsTensor), libData->MTensor_getFlattenedLength(limitsTensor), index);
+  if (limit < 0) throw LIBRARY_FUNCTION_ERROR;
+  return limit;
+}
+
 int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
   if (argc != 4) {
     return LIBRARY_FUNCTION_ERROR;
@@ -437,23 +466,139 @@ int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MAr
   try {
     const auto rules = getEvolutionRules(libData, MArgument_getMTensor(argv[0]));
     const auto initialTokens = getHypergraph(libData, MArgument_getMTensor(argv[1]));
-    const auto limitsTensor = MArgument_getMTensor(argv[2]);
-    const auto getLimit = [&](const mint index) {
-      const auto limit = getData(
-          libData->MTensor_getIntegerData(limitsTensor), libData->MTensor_getFlattenedLength(limitsTensor), index);
-      if (limit < 0) throw LIBRARY_FUNCTION_ERROR;
-      return limit;
-    };
+    const auto limits = MArgument_getMTensor(argv[2]);
     const auto orderingSpec = getOrderingSpec(libData, MArgument_getMTensor(argv[3]));
 
-    HypergraphEvolution evolution(rules, initialTokens, {getLimit(0), getLimit(1)}, orderingSpec);
-    evolution.evolve(getLimit(2), shouldAbort(libData));
-    MArgument_setMTensor(result, putEvolution(evolution, libData));
+    HypergraphEvolution evolution(
+        rules, initialTokens, {getLimit(libData, limits, 0), getLimit(libData, limits, 1)}, orderingSpec);
+    evolution.evolve(getLimit(libData, limits, 2), shouldAbort(libData));
+    MArgument_setMTensor(result, putEvolution(evolution.tokens(), evolution.events(), libData));
   } catch (...) {
     return LIBRARY_FUNCTION_ERROR;
   }
 
   return LIBRARY_NO_ERROR;
+}
+
+/** @brief Runs a function that uses a system with the ID in the first argument.
+ */
+int withSetSubstitutionSystem(mint argc, const mint expectedArgc, MArgument* argv, const auto& function) {
+  if (argc != expectedArgc) return LIBRARY_FUNCTION_ERROR;
+  try {
+    const auto iterator = setSubstitutionSystems_.find(MArgument_getInteger(argv[0]));
+    if (iterator == setSubstitutionSystems_.end() || !iterator->second) return LIBRARY_FUNCTION_ERROR;
+    function(iterator->second.get());
+  } catch (...) {
+    return LIBRARY_FUNCTION_ERROR;
+  }
+  return LIBRARY_NO_ERROR;
+}
+
+/** @brief Reads how each of the tokens matches the patterns. For each token and pattern, there is a number of ways to
+ * match it, which is followed by the values of the variables for each of them.
+ */
+std::vector<SetSubstitutionSystem::PatternMatchesPtr> getPatternMatches(
+    WolframLibraryData libData,
+    MTensor tensor,
+    const std::vector<size_t>& patternVariableCounts,
+    const mint tokensCount) {
+  const mint tensorLength = libData->MTensor_getFlattenedLength(tensor);
+  const mint* tensorData = libData->MTensor_getIntegerData(tensor);
+  mint readIndex = 0;
+  std::vector<SetSubstitutionSystem::PatternMatchesPtr> result;
+  for (mint token = 0; token < tokensCount; ++token) {
+    auto patternMatches = std::make_shared<TokenPatternMatches>(patternVariableCounts.size());
+    for (size_t pattern = 0; pattern < patternVariableCounts.size(); ++pattern) {
+      for (auto waysCount = getData(tensorData, tensorLength, readIndex++); waysCount > 0; --waysCount) {
+        auto& values = (*patternMatches)[pattern].emplace_back(patternVariableCounts[pattern]);
+        for (auto& value : values) value = getData(tensorData, tensorLength, readIndex++);
+      }
+    }
+    result.push_back(std::move(patternMatches));
+  }
+  if (readIndex != tensorLength) throw LIBRARY_FUNCTION_ERROR;
+  return result;
+}
+
+int setSubstitutionSystemCreate(WolframLibraryData libData, mint argc, MArgument* argv, MArgument) {
+  if (argc != 6) return LIBRARY_FUNCTION_ERROR;
+  try {
+    const auto countsTensor = MArgument_getMTensor(argv[1]);
+    const mint* counts = libData->MTensor_getIntegerData(countsTensor);
+    const std::vector<size_t> patternVariableCounts(counts, counts + libData->MTensor_getFlattenedLength(countsTensor));
+    const auto initialTokens =
+        getPatternMatches(libData, MArgument_getMTensor(argv[3]), patternVariableCounts, MArgument_getInteger(argv[2]));
+    const auto limits = MArgument_getMTensor(argv[4]);
+    const auto orderingSpec = getOrderingSpec(libData, MArgument_getMTensor(argv[5]));
+    SetSubstitutionSystem system(patternVariableCounts,
+                                 initialTokens,
+                                 {getLimit(libData, limits, 0), getLimit(libData, limits, 1)},
+                                 orderingSpec);
+    setSubstitutionSystems_[MArgument_getInteger(argv[0])] = std::make_unique<DrivenSetSubstitutionSystem>(
+        DrivenSetSubstitutionSystem{patternVariableCounts, system, std::nullopt});
+  } catch (...) {
+    return LIBRARY_FUNCTION_ERROR;
+  }
+  return LIBRARY_NO_ERROR;
+}
+
+int setSubstitutionSystemAddRule(WolframLibraryData libData, mint argc, MArgument* argv, MArgument) {
+  return withSetSubstitutionSystem(argc, 3, argv, [&](DrivenSetSubstitutionSystem* driven) {
+    std::vector<TokenMatcher::RuleInput> inputs;
+    for (const auto& patternAndVariables : getHypergraph(libData, MArgument_getMTensor(argv[2]))) {
+      if (patternAndVariables.empty()) throw LIBRARY_FUNCTION_ERROR;
+      inputs.push_back({static_cast<PatternID>(patternAndVariables[0]),
+                        std::vector<int>(patternAndVariables.begin() + 1, patternAndVariables.end())});
+    }
+    driven->system.addRule(static_cast<RuleID>(MArgument_getInteger(argv[1])), inputs);
+  });
+}
+
+int setSubstitutionSystemNextMatch(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
+  return withSetSubstitutionSystem(argc, 1, argv, [&](DrivenSetSubstitutionSystem* driven) {
+    driven->match = driven->system.nextMatch(shouldAbort(libData));
+    std::vector<mint> numbers;
+    if (driven->match) {
+      numbers = {driven->match->rule, driven->system.canOutputsBeInputs(*driven->match) ? 1 : 0};
+      numbers.insert(numbers.end(), driven->match->inputTokens.begin(), driven->match->inputTokens.end());
+    }
+    const mint dimensions[1] = {static_cast<mint>(numbers.size())};
+    MTensor tensor;
+    if (libData->MTensor_new(MType_Integer, 1, dimensions, &tensor) != LIBRARY_NO_ERROR) throw LIBRARY_FUNCTION_ERROR;
+    std::copy(numbers.begin(), numbers.end(), libData->MTensor_getIntegerData(tensor));
+    MArgument_setMTensor(result, tensor);
+  });
+}
+
+int setSubstitutionSystemAddEvent(WolframLibraryData libData, mint argc, MArgument* argv, MArgument) {
+  return withSetSubstitutionSystem(argc, 3, argv, [&](DrivenSetSubstitutionSystem* driven) {
+    if (!driven->match) throw LIBRARY_FUNCTION_ERROR;
+    const auto outputsCount = MArgument_getInteger(argv[1]);
+    if (driven->system.canOutputsBeInputs(*driven->match)) {
+      driven->system.addEvent(
+          *driven->match,
+          getPatternMatches(libData, MArgument_getMTensor(argv[2]), driven->patternVariableCounts, outputsCount));
+    } else {
+      driven->system.addEvent(*driven->match, std::vector<SetSubstitutionSystem::PatternMatchesPtr>(outputsCount));
+    }
+  });
+}
+
+int setSubstitutionSystemDeleteMatch([[maybe_unused]] WolframLibraryData libData,
+                                     mint argc,
+                                     MArgument* argv,
+                                     MArgument) {
+  return withSetSubstitutionSystem(argc, 1, argv, [](DrivenSetSubstitutionSystem* driven) {
+    if (!driven->match) throw LIBRARY_FUNCTION_ERROR;
+    driven->system.deleteMatch(*driven->match);
+  });
+}
+
+int setSubstitutionSystemEvolution(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
+  return withSetSubstitutionSystem(argc, 1, argv, [&](DrivenSetSubstitutionSystem* driven) {
+    const auto& graph = driven->system.tokenEventGraph();
+    MArgument_setMTensor(result, putEvolution(std::vector<AtomsVector>(graph.tokenCount()), graph.events(), libData));
+  });
 }
 }  // namespace
 }  // namespace SetReplace
@@ -461,12 +606,16 @@ int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MAr
 EXTERN_C mint WolframLibrary_getVersion() { return WolframLibraryVersion; }
 
 EXTERN_C int WolframLibrary_initialize(WolframLibraryData libData) {
-  return (*libData->registerLibraryExpressionManager)("SetReplace",
-                                                      SetReplace::hypergraphSubstitutionSystemManageInstance);
+  const int error = (*libData->registerLibraryExpressionManager)(
+      "SetReplace", SetReplace::hypergraphSubstitutionSystemManageInstance);
+  if (error != LIBRARY_NO_ERROR) return error;
+  return (*libData->registerLibraryExpressionManager)("SetReplaceSetSubstitutionSystem",
+                                                      SetReplace::setSubstitutionSystemManageInstance);
 }
 
 EXTERN_C void WolframLibrary_uninitialize(WolframLibraryData libData) {
   (*libData->unregisterLibraryExpressionManager)("SetReplace");
+  (*libData->unregisterLibraryExpressionManager)("SetReplaceSetSubstitutionSystem");
 }
 
 EXTERN_C int hypergraphSubstitutionSystemCreate(WolframLibraryData libData,
@@ -513,4 +662,31 @@ EXTERN_C int hypergraphSubstitutionSystemTerminationReason(WolframLibraryData li
 
 EXTERN_C int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
   return SetReplace::hypergraphEvolve(libData, argc, argv, result);
+}
+
+EXTERN_C int setSubstitutionSystemCreate(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
+  return SetReplace::setSubstitutionSystemCreate(libData, argc, argv, result);
+}
+
+EXTERN_C int setSubstitutionSystemAddRule(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
+  return SetReplace::setSubstitutionSystemAddRule(libData, argc, argv, result);
+}
+
+EXTERN_C int setSubstitutionSystemNextMatch(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
+  return SetReplace::setSubstitutionSystemNextMatch(libData, argc, argv, result);
+}
+
+EXTERN_C int setSubstitutionSystemAddEvent(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
+  return SetReplace::setSubstitutionSystemAddEvent(libData, argc, argv, result);
+}
+
+EXTERN_C int setSubstitutionSystemDeleteMatch(WolframLibraryData libData,
+                                              mint argc,
+                                              MArgument* argv,
+                                              MArgument result) {
+  return SetReplace::setSubstitutionSystemDeleteMatch(libData, argc, argv, result);
+}
+
+EXTERN_C int setSubstitutionSystemEvolution(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
+  return SetReplace::setSubstitutionSystemEvolution(libData, argc, argv, result);
 }

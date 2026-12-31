@@ -65,4 +65,52 @@ EXTERN_C DLLEXPORT int hypergraphSubstitutionSystemTerminationReason(WolframLibr
  */
 EXTERN_C DLLEXPORT int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result);
 
+/** @brief Creates a system for which Wolfram Language determines the outputs of events.
+ * @details The arguments are the ID, numbers of variables in each of the patterns, number of initial tokens, their
+ * pattern matches, {maxGeneration, maxDestroyerEvents}, and the ordering spec. For each token and pattern, there is a
+ * number of ways to match it, which is followed by values of all variables for each of them.
+ */
+EXTERN_C DLLEXPORT int setSubstitutionSystemCreate(WolframLibraryData libData,
+                                                   mint argc,
+                                                   MArgument* argv,
+                                                   MArgument result);
+
+/** @brief Adds a rule. The arguments are the ID of the system, the ID of the rule, and {pattern, variables...} for
+ * each of the inputs in the same format as hypergraphs.
+ */
+EXTERN_C DLLEXPORT int setSubstitutionSystemAddRule(WolframLibraryData libData,
+                                                    mint argc,
+                                                    MArgument* argv,
+                                                    MArgument result);
+
+/** @brief Returns {rule, 1 if the outputs can be inputs and 0 otherwise, input tokens...} for the next match, or an
+ * empty list if there are no matches. This is the match for all functions below.
+ */
+EXTERN_C DLLEXPORT int setSubstitutionSystemNextMatch(WolframLibraryData libData,
+                                                      mint argc,
+                                                      MArgument* argv,
+                                                      MArgument result);
+
+/** @brief Adds an event for the match. The arguments are the ID, the number of outputs, and their pattern matches,
+ * which are ignored if the outputs cannot be inputs.
+ */
+EXTERN_C DLLEXPORT int setSubstitutionSystemAddEvent(WolframLibraryData libData,
+                                                     mint argc,
+                                                     MArgument* argv,
+                                                     MArgument result);
+
+/** @brief Deletes the match, so that it is never returned again.
+ */
+EXTERN_C DLLEXPORT int setSubstitutionSystemDeleteMatch(WolframLibraryData libData,
+                                                        mint argc,
+                                                        MArgument* argv,
+                                                        MArgument result);
+
+/** @brief Returns all tokens and events in the same format as hypergraphEvolve. Tokens have no atoms.
+ */
+EXTERN_C DLLEXPORT int setSubstitutionSystemEvolution(WolframLibraryData libData,
+                                                      mint argc,
+                                                      MArgument* argv,
+                                                      MArgument result);
+
 #endif  // LIBSETREPLACE_WOLFRAMLANGUAGEAPI_HPP_

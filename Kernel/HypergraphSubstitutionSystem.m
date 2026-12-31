@@ -22,7 +22,6 @@ declareSystem[HypergraphSubstitutionSystem,
               {MaxGeneration, MaxDestroyerEvents, MaxEvents},
               True];
 
-declareMessage[General::noLibSetReplace, "libSetReplace is required to evaluate `expr`, but it is not available."];
 declareMessage[General::hypergraphEvolutionFailed, "libSetReplace failed to evaluate `expr`."];
 
 generateHypergraphSubstitutionSystem[HypergraphSubstitutionSystem[rawRules___], init_, parameters_] := ModuleScope[
@@ -36,9 +35,15 @@ generateHypergraphSubstitutionSystem[HypergraphSubstitutionSystem[rawRules___], 
     {toMachineLimit @ parameters[MaxGeneration], toMachineLimit @ parameters[MaxDestroyerEvents], maxEvents},
     $eventOrder];
   If[!ListQ[evolution], throw[Failure["hypergraphEvolutionFailed", <||>]]];
+  {tokens, events} = decodeEvolution[evolution];
+  names = vertexNames[initVertices, Max[Length[initVertices], tokens]];
   Multihistory[
     SetReplaceType[HypergraphSubstitutionSystem, 0],
-    <|"Rules" -> rules, "TokenEventMultihistory" -> decodeEvolution[evolution, initVertices, maxEvents]|>]
+    <|"Rules" -> rules,
+      "TokenEventMultihistory" -> tokenEventMultihistory @ Join[
+        <|"TerminationReason" -> If[Length[events["EventRuleIndices"]] - 1 === maxEvents, "MaxEvents", "Complete"],
+          "Tokens" -> (names[[#]] & /@ tokens)|>,
+        events]|>]
 ];
 
 (* Parsing *)
@@ -67,10 +72,6 @@ importLibSetReplaceFunction[
    of WolframModel. The codes are in libSetReplace/OrderingSpec.hpp. *)
 $eventOrder = {1, 0, 2, 0, 3, 0};
 
-(* libSetReplace only takes machine integers. Larger limits cannot be reached. Fractional ones allow the same events as
-   their integer parts. *)
-toMachineLimit[limit_] := If[limit >= Developer`$MaxMachineInteger, Developer`$MaxMachineInteger, Floor[limit]];
-
 (* Vertices can be any expressions, but they are integers in libSetReplace. *)
 encodeVertices[hypergraph_, vertices_, codes_] := Map[AssociationThread[vertices -> codes], hypergraph, {2}];
 
@@ -79,25 +80,11 @@ encodeRule[rule_] := With[{vertices = distinctKeys @ Catenate @ Catenate[List @@
   encodeVertices[#, vertices, -Range[Length[vertices]]] & /@ List @@ rule
 ];
 
-(* The format is described in libSetReplace/WolframLanguageAPI.hpp. *)
-decodeEvolution[evolution_, initVertices_, maxEvents_] := ModuleScope[
-  {tokenCount, eventCount} = evolution[[;; 2]];
-  {tokenLengths, eventRules, eventGenerations, eventInputCounts, eventOutputCounts, contents} =
-    TakeList[evolution[[3 ;;]], {tokenCount, eventCount, eventCount, eventCount, eventCount, All}];
-  {tokenVertices, eventInputs} = TakeDrop[contents, Total[tokenLengths]];
+vertexNames[initVertices_, vertexCount_] := Join[
+  initVertices,
   (* Created vertices are named with the smallest positive integers that are not in the initial state, same as in
      WolframModel. *)
-  vertexCount = Max[Length[initVertices], tokenVertices];
-  vertexNames = Join[
-    initVertices, Take[Complement[Range[vertexCount], initVertices], vertexCount - Length[initVertices]]];
-  tokenEventMultihistory[<|
-    "TerminationReason" -> If[eventCount - 1 === maxEvents, "MaxEvents", "Complete"],
-    "Tokens" -> TakeList[vertexNames[[tokenVertices]], tokenLengths],
-    (* Indices start from 0 in libSetReplace, and the initial event has rule -1. *)
-    "EventRuleIndices" -> eventRules + 1,
-    "EventInputs" -> TakeList[eventInputs + 1, eventInputCounts],
-    "EventOutputs" -> TakeList[Range[tokenCount], eventOutputCounts],
-    "EventGenerations" -> eventGenerations|>]
+  Take[Complement[Range[vertexCount], initVertices], vertexCount - Length[initVertices]]
 ];
 
 (* Conversion to Token Event Multihistory *)
