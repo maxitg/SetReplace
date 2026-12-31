@@ -28,7 +28,7 @@ declareMessage[General::hypergraphEvolutionFailed, "libSetReplace failed to eval
 generateHypergraphSubstitutionSystem[HypergraphSubstitutionSystem[rawRules___], init_, parameters_] := ModuleScope[
   rules = parseRules[rawRules];
   If[!$libSetReplaceAvailable, throw[Failure["noLibSetReplace", <||>]]];
-  initVertices = DeleteDuplicates @ Catenate @ init;
+  initVertices = distinctKeys @ Catenate @ init;
   maxEvents = toMachineLimit @ parameters[MaxEvents];
   evolution = cpp$hypergraphEvolve[
     encodeNestedLists[encodeRule /@ rules],
@@ -75,7 +75,7 @@ toMachineLimit[limit_] := If[limit >= Developer`$MaxMachineInteger, Developer`$M
 encodeVertices[hypergraph_, vertices_, codes_] := Map[AssociationThread[vertices -> codes], hypergraph, {2}];
 
 (* Vertices of rules are negative, which makes them placeholders. *)
-encodeRule[rule_] := With[{vertices = DeleteDuplicates @ Catenate @ Catenate[List @@ rule]},
+encodeRule[rule_] := With[{vertices = distinctKeys @ Catenate @ Catenate[List @@ rule]},
   encodeVertices[#, vertices, -Range[Length[vertices]]] & /@ List @@ rule
 ];
 

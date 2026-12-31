@@ -71,6 +71,9 @@
         {{{Key[1], 2}} -> {{2, Key[1]}}, {{Key[a], a}}, MaxGeneration -> 1, {{a, Key[a]}}},
         {{{1, 2, 3}} -> {{3, 2, 1}}, {{Hold[1 + 1], a -> b, <|1 -> 2|>}}, MaxGeneration -> 1,
          {{<|1 -> 2|>, a -> b, Hold[1 + 1]}}},
+        (* These are different vertices, even though they are the same according to SameQ. *)
+        {{{1., 1. + $MachineEpsilon}} -> {{1. + $MachineEpsilon, 1.}}, {{1., 1. + $MachineEpsilon}}, MaxGeneration -> 1,
+         {{1. + $MachineEpsilon, 1.}}},
         (* Created vertices are the smallest positive integers that are not in the initial state *)
         {{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, MaxGeneration -> 2,
          {{1, 3}, {3, 2}, {1, 4}, {4, 3}, {3, 5}, {5, 2}}},
