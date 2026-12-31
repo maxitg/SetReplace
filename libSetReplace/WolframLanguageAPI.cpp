@@ -92,15 +92,14 @@ std::vector<AtomsVector> getHypergraph(WolframLibraryData libData, MTensor setTe
       libData->MTensor_getFlattenedLength(setTensor), libData->MTensor_getIntegerData(setTensor), &readIndex);
 }
 
-HypergraphMatcher::OrderingSpec getOrderingSpec(WolframLibraryData libData, MTensor orderingSpecTensor) {
+OrderingSpec getOrderingSpec(WolframLibraryData libData, MTensor orderingSpecTensor) {
   mint tensorLength = libData->MTensor_getFlattenedLength(orderingSpecTensor);
   mint* tensorData = libData->MTensor_getIntegerData(orderingSpecTensor);
-  HypergraphMatcher::OrderingSpec result;
+  OrderingSpec result;
   result.reserve(tensorLength);
   for (mint i = 0; i < tensorLength; i += 2) {
-    result.emplace_back(
-        std::make_pair(static_cast<HypergraphMatcher::OrderingFunction>(getData(tensorData, tensorLength, i)),
-                       static_cast<HypergraphMatcher::OrderingDirection>(getData(tensorData, tensorLength, i + 1))));
+    result.emplace_back(std::make_pair(static_cast<OrderingFunction>(getData(tensorData, tensorLength, i)),
+                                       static_cast<OrderingDirection>(getData(tensorData, tensorLength, i + 1))));
   }
   return result;
 }
@@ -228,7 +227,7 @@ int hypergraphSubstitutionSystemCreate(WolframLibraryData libData,
   std::vector<Rule> rules;
   std::vector<AtomsVector> initialTokens;
   uint64_t maxDestroyerEvents;
-  HypergraphMatcher::OrderingSpec orderingSpec;
+  OrderingSpec orderingSpec;
   HypergraphMatcher::EventDeduplication eventDeduplication;
   unsigned int randomSeed;
   try {

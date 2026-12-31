@@ -78,7 +78,7 @@ class HypergraphSubstitutionSystem {
   HypergraphSubstitutionSystem(const std::vector<Rule>& rules,
                                const std::vector<AtomsVector>& initialTokens,
                                uint64_t maxDestroyerEvents,
-                               const HypergraphMatcher::OrderingSpec& orderingSpec,
+                               const OrderingSpec& orderingSpec,
                                const HypergraphMatcher::EventDeduplication& eventIdentification,
                                unsigned int randomSeed = 0);
 

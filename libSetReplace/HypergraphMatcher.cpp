@@ -23,19 +23,17 @@ namespace SetReplace {
 namespace {
 class MatchComparator {
  private:
-  const HypergraphMatcher::OrderingSpec orderingSpec_;
+  const OrderingSpec orderingSpec_;
 
-  static std::strong_ordering compare(const Match& a,
-                                      const Match& b,
-                                      const HypergraphMatcher::OrderingFunction& ordering) {
+  static std::strong_ordering compare(const Match& a, const Match& b, const OrderingFunction& ordering) {
     switch (ordering) {
-      case HypergraphMatcher::OrderingFunction::SortedInputTokenIndices:
+      case OrderingFunction::SortedInputTokenIndices:
         return sortedInputTokens(a, std::less<>()) <=> sortedInputTokens(b, std::less<>());
-      case HypergraphMatcher::OrderingFunction::ReverseSortedInputTokenIndices:
+      case OrderingFunction::ReverseSortedInputTokenIndices:
         return sortedInputTokens(a, std::greater<>()) <=> sortedInputTokens(b, std::greater<>());
-      case HypergraphMatcher::OrderingFunction::InputTokenIndices:
+      case OrderingFunction::InputTokenIndices:
         return a.inputTokens <=> b.inputTokens;
-      case HypergraphMatcher::OrderingFunction::RuleIndex:
+      case OrderingFunction::RuleIndex:
         return a.rule <=> b.rule;
       default:
         return std::strong_ordering::equal;  // throw is called in constructor of Matcher::Implementation
@@ -49,13 +47,13 @@ class MatchComparator {
   }
 
  public:
-  explicit MatchComparator(HypergraphMatcher::OrderingSpec orderingSpec) : orderingSpec_(std::move(orderingSpec)) {}
+  explicit MatchComparator(OrderingSpec orderingSpec) : orderingSpec_(std::move(orderingSpec)) {}
 
   bool operator()(const MatchPtr& a, const MatchPtr& b) const {
     for (const auto& [function, direction] : orderingSpec_) {
       const auto comparison = compare(*a, *b, function);
       if (comparison != 0) {
-        return direction == HypergraphMatcher::OrderingDirection::Normal ? comparison < 0 : comparison > 0;
+        return direction == OrderingDirection::Normal ? comparison < 0 : comparison > 0;
       }
     }
     return false;
@@ -157,13 +155,7 @@ class HypergraphMatcher::Implementation {
         eventDeduplication_(eventDeduplication),
         newMatches_(MatchComparator(newMatchesOrderingSpec(orderingSpec))),
         currentError(None) {
-    for (const auto& ordering : orderingSpec) {
-      if (ordering.first < OrderingFunction::First || ordering.first >= OrderingFunction::Last) {
-        throw HypergraphMatcher::Error::InvalidOrderingFunction;
-      } else if (ordering.second < OrderingDirection::First || ordering.second >= OrderingDirection::Last) {
-        throw HypergraphMatcher::Error::InvalidOrderingDirection;
-      }
-    }
+    validateOrderingSpec(orderingSpec);
   }
 
   void addMatchesInvolvingTokens(const std::vector<TokenID>& tokenIDs, const std::function<bool()>& abortRequested) {

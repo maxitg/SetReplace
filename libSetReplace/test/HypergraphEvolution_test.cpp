@@ -13,16 +13,13 @@
 
 namespace SetReplace {
 namespace {
-using OrderingFunction = HypergraphMatcher::OrderingFunction;
-using OrderingDirection = HypergraphMatcher::OrderingDirection;
 
 constexpr auto unlimited = SetSubstitutionSystem::unlimited;
 constexpr auto doNotAbort = []() { return false; };
 
-const HypergraphMatcher::OrderingSpec defaultOrderingSpec = {
-    {OrderingFunction::ReverseSortedInputTokenIndices, OrderingDirection::Normal},
-    {OrderingFunction::InputTokenIndices, OrderingDirection::Normal},
-    {OrderingFunction::RuleIndex, OrderingDirection::Normal}};
+const OrderingSpec defaultOrderingSpec = {{OrderingFunction::ReverseSortedInputTokenIndices, OrderingDirection::Normal},
+                                          {OrderingFunction::InputTokenIndices, OrderingDirection::Normal},
+                                          {OrderingFunction::RuleIndex, OrderingDirection::Normal}};
 
 class RandomHypergraphs {
  private:

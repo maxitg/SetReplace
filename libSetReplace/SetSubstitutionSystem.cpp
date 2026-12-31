@@ -18,7 +18,7 @@ class SetSubstitutionSystem::Implementation {
                  const std::vector<std::vector<TokenMatcher::RuleInput>>& rules,
                  const std::vector<PatternMatchesPtr>& initialTokens,
                  const EventSelection& eventSelection,
-                 const HypergraphMatcher::OrderingSpec& orderingSpec)
+                 const OrderingSpec& orderingSpec)
       : eventSelection_(eventSelection),
         graph_(static_cast<int>(initialTokens.size()), separationTrackingMethod()),
         matcher_(patternVariableCounts, orderingSpec, tokensCompatibleFunc()) {
@@ -100,7 +100,7 @@ SetSubstitutionSystem::SetSubstitutionSystem(const std::vector<size_t>& patternV
                                              const std::vector<std::vector<TokenMatcher::RuleInput>>& rules,
                                              const std::vector<PatternMatchesPtr>& initialTokens,
                                              const EventSelection& eventSelection,
-                                             const HypergraphMatcher::OrderingSpec& orderingSpec)
+                                             const OrderingSpec& orderingSpec)
     : implementation_(std::make_shared<Implementation>(
           patternVariableCounts, rules, initialTokens, eventSelection, orderingSpec)) {}
 

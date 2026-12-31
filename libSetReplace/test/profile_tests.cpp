@@ -9,11 +9,10 @@ namespace SetReplace {
 
 constexpr auto doNotAbort = []() { return false; };
 
-HypergraphMatcher::OrderingSpec orderingSpec = {
-    {HypergraphMatcher::OrderingFunction::SortedInputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
-    {HypergraphMatcher::OrderingFunction::ReverseSortedInputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
-    {HypergraphMatcher::OrderingFunction::InputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
-    {HypergraphMatcher::OrderingFunction::RuleIndex, HypergraphMatcher::OrderingDirection::Normal}};
+OrderingSpec orderingSpec = {{OrderingFunction::SortedInputTokenIndices, OrderingDirection::Normal},
+                             {OrderingFunction::ReverseSortedInputTokenIndices, OrderingDirection::Normal},
+                             {OrderingFunction::InputTokenIndices, OrderingDirection::Normal},
+                             {OrderingFunction::RuleIndex, OrderingDirection::Normal}};
 
 TEST(HypergraphSubstitutionSystem, profileSingleInputRule) {
   HypergraphSubstitutionSystem system({{{{-1, -2}}, {{-1, -3}, {-1, -3}, {-3, -2}}}},

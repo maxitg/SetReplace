@@ -6,8 +6,8 @@
 #include <memory>
 #include <vector>
 
-#include "HypergraphMatcher.hpp"
 #include "IDTypes.hpp"
+#include "OrderingSpec.hpp"
 #include "SetSubstitutionSystem.hpp"
 #include "TokenEventGraph.hpp"
 
@@ -33,12 +33,12 @@ class HypergraphEvolution {
 
   /** @brief Creates a new evolution, which only has the initial event.
    * @details Error::NonPositiveAtoms is thrown if they are in initialTokens, Error::ZeroAtomsInRules if 0 is in rules,
-   * and HypergraphMatcher::Error if orderingSpec is invalid.
+   * and OrderingSpecError if orderingSpec is invalid.
    */
   HypergraphEvolution(const std::vector<Rule>& rules,
                       const std::vector<AtomsVector>& initialTokens,
                       const SetSubstitutionSystem::EventSelection& eventSelection,
-                      const HypergraphMatcher::OrderingSpec& orderingSpec);
+                      const OrderingSpec& orderingSpec);
 
   /** @brief Adds up to maxEvents events, and yields their number. It is only smaller than maxEvents if no more events
    * are possible.

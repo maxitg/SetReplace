@@ -25,10 +25,9 @@ HypergraphSubstitutionSystem testSystem(const uint64_t maxDestroyerEvents,
   // make two "particles" {1} and {3} which will traverse the graph deleting edges in their path
   std::vector<AtomsVector> initialTokens = {{1}, {1, 2}, {3}, {3, 4}, {2, 5}, {4, 5}, {5, 6}};
 
-  HypergraphMatcher::OrderingSpec orderingSpec = {
-      {HypergraphMatcher::OrderingFunction::SortedInputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
-      {HypergraphMatcher::OrderingFunction::InputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
-      {HypergraphMatcher::OrderingFunction::RuleIndex, HypergraphMatcher::OrderingDirection::Normal}};
+  OrderingSpec orderingSpec = {{OrderingFunction::SortedInputTokenIndices, OrderingDirection::Normal},
+                               {OrderingFunction::InputTokenIndices, OrderingDirection::Normal},
+                               {OrderingFunction::RuleIndex, OrderingDirection::Normal}};
   HypergraphMatcher::EventDeduplication eventDeduplication = HypergraphMatcher::EventDeduplication::None;
   unsigned int randomSeed = 0;
   return HypergraphSubstitutionSystem(
@@ -78,10 +77,9 @@ HypergraphSubstitutionSystem testSystemMaxDestroyerEvents(const uint64_t maxDest
 
   std::vector<AtomsVector> initialTokens = {{1, 1}, {1, 1}};
 
-  HypergraphMatcher::OrderingSpec orderingSpec = {
-      {HypergraphMatcher::OrderingFunction::SortedInputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
-      {HypergraphMatcher::OrderingFunction::InputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
-      {HypergraphMatcher::OrderingFunction::RuleIndex, HypergraphMatcher::OrderingDirection::Normal}};
+  OrderingSpec orderingSpec = {{OrderingFunction::SortedInputTokenIndices, OrderingDirection::Normal},
+                               {OrderingFunction::InputTokenIndices, OrderingDirection::Normal},
+                               {OrderingFunction::RuleIndex, OrderingDirection::Normal}};
   HypergraphMatcher::EventDeduplication eventDeduplication = HypergraphMatcher::EventDeduplication::None;
   unsigned int randomSeed = 0;
   return HypergraphSubstitutionSystem(
@@ -144,12 +142,10 @@ TEST(HypergraphSubstitutionSystem, maxDestroyerEventsMultiwaySpacelike) {
 }
 
 TEST(HypergraphSubstitutionSystem, replaceOnce) {
-  HypergraphMatcher::OrderingSpec orderingSpec = {
-      {HypergraphMatcher::OrderingFunction::SortedInputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
-      {HypergraphMatcher::OrderingFunction::ReverseSortedInputTokenIndices,
-       HypergraphMatcher::OrderingDirection::Normal},
-      {HypergraphMatcher::OrderingFunction::InputTokenIndices, HypergraphMatcher::OrderingDirection::Normal},
-      {HypergraphMatcher::OrderingFunction::RuleIndex, HypergraphMatcher::OrderingDirection::Normal}};
+  OrderingSpec orderingSpec = {{OrderingFunction::SortedInputTokenIndices, OrderingDirection::Normal},
+                               {OrderingFunction::ReverseSortedInputTokenIndices, OrderingDirection::Normal},
+                               {OrderingFunction::InputTokenIndices, OrderingDirection::Normal},
+                               {OrderingFunction::RuleIndex, OrderingDirection::Normal}};
 
   HypergraphSubstitutionSystem system(
       {{{{-1}}, {{-1, -1}}}}, {{1}}, 1, orderingSpec, HypergraphMatcher::EventDeduplication::None, 0);

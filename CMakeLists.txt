@@ -68,6 +68,7 @@ message(STATUS "SET_REPLACE_COMPILE_OPTIONS: ${SET_REPLACE_COMPILE_OPTIONS}")
 set(libSetReplace_headers
     Parallelism.hpp
     IDTypes.hpp
+    OrderingSpec.hpp
     Rule.hpp
     TokenEventGraph.hpp
     AtomsIndex.hpp

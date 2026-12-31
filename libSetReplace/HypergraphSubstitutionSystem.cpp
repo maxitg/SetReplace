@@ -42,7 +42,7 @@ class HypergraphSubstitutionSystem::Implementation {
   Implementation(const std::vector<Rule>& rules,
                  const std::vector<AtomsVector>& initialTokens,
                  const uint64_t maxDestroyerEvents,
-                 const HypergraphMatcher::OrderingSpec& orderingSpec,
+                 const OrderingSpec& orderingSpec,
                  const HypergraphMatcher::EventDeduplication& eventDeduplication,
                  const unsigned int randomSeed)
       : Implementation(
@@ -183,7 +183,7 @@ class HypergraphSubstitutionSystem::Implementation {
   Implementation(const std::vector<Rule>& rules,
                  const std::vector<AtomsVector>& initialTokens,
                  const uint64_t maxDestroyerEvents,
-                 const HypergraphMatcher::OrderingSpec& orderingSpec,
+                 const OrderingSpec& orderingSpec,
                  const HypergraphMatcher::EventDeduplication& eventDeduplication,
                  const unsigned int randomSeed,
                  const GetAtomsVectorFunc& getAtomsVector,
@@ -412,7 +412,7 @@ HypergraphSubstitutionSystem::HypergraphSubstitutionSystem(
     const std::vector<Rule>& rules,
     const std::vector<AtomsVector>& initialTokens,
     uint64_t maxDestroyerEvents,
-    const HypergraphMatcher::OrderingSpec& orderingSpec,
+    const OrderingSpec& orderingSpec,
     const HypergraphMatcher::EventDeduplication& eventDeduplication,
     unsigned int randomSeed)
     : implementation_(std::make_shared<Implementation>(

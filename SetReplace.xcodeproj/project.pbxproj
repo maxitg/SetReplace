@@ -31,6 +31,7 @@
 		69A1E2022EFF000000D35495 /* HypergraphEvolution.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 69A1E2042EFF000000D35495 /* HypergraphEvolution.cpp */; };
 		691C67D52486A44100BC0D82 /* TokenEventGraph.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 691C67D32486A44100BC0D82 /* TokenEventGraph.hpp */; settings = {ATTRIBUTES = (Private, ); }; };
 		69A1E0032EFF000000D35495 /* TokenMatcher.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 69A1E0052EFF000000D35495 /* TokenMatcher.hpp */; settings = {ATTRIBUTES = (Private, ); }; };
+		69A1E3032EFF000000D35495 /* OrderingSpec.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 69A1E3052EFF000000D35495 /* OrderingSpec.hpp */; settings = {ATTRIBUTES = (Private, ); }; };
 		69A1E1032EFF000000D35495 /* SetSubstitutionSystem.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 69A1E1052EFF000000D35495 /* SetSubstitutionSystem.hpp */; settings = {ATTRIBUTES = (Private, ); }; };
 		69A1E2032EFF000000D35495 /* HypergraphEvolution.hpp in Headers */ = {isa = PBXBuildFile; fileRef = 69A1E2052EFF000000D35495 /* HypergraphEvolution.hpp */; settings = {ATTRIBUTES = (Private, ); }; };
 		6961A1D623184ABC009461C8 /* AtomsIndex.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6961A1D523184ABC009461C8 /* AtomsIndex.cpp */; };
@@ -73,6 +74,7 @@
 		69A1E2042EFF000000D35495 /* HypergraphEvolution.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = HypergraphEvolution.cpp; sourceTree = "<group>"; };
 		691C67D32486A44100BC0D82 /* TokenEventGraph.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = TokenEventGraph.hpp; sourceTree = "<group>"; };
 		69A1E0052EFF000000D35495 /* TokenMatcher.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = TokenMatcher.hpp; sourceTree = "<group>"; };
+		69A1E3052EFF000000D35495 /* OrderingSpec.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = OrderingSpec.hpp; sourceTree = "<group>"; };
 		69A1E1052EFF000000D35495 /* SetSubstitutionSystem.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = SetSubstitutionSystem.hpp; sourceTree = "<group>"; };
 		69A1E2052EFF000000D35495 /* HypergraphEvolution.hpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.h; path = HypergraphEvolution.hpp; sourceTree = "<group>"; };
 		691E077A2471CED500D2BDD5 /* CMakeLists.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = CMakeLists.txt; sourceTree = "<group>"; };
@@ -146,6 +148,7 @@
 				69B2D41422244D1F008778A3 /* Rule.hpp */,
 				691C67D32486A44100BC0D82 /* TokenEventGraph.hpp */,
 				69A1E0052EFF000000D35495 /* TokenMatcher.hpp */,
+				69A1E3052EFF000000D35495 /* OrderingSpec.hpp */,
 				69A1E1052EFF000000D35495 /* SetSubstitutionSystem.hpp */,
 				69A1E2052EFF000000D35495 /* HypergraphEvolution.hpp */,
 				691C67D22486A44100BC0D82 /* TokenEventGraph.cpp */,
@@ -180,6 +183,7 @@
 				69CAF8722257B1D2006F9C60 /* HypergraphSubstitutionSystem.hpp in Headers */,
 				691C67D52486A44100BC0D82 /* TokenEventGraph.hpp in Headers */,
 				69A1E0032EFF000000D35495 /* TokenMatcher.hpp in Headers */,
+				69A1E3032EFF000000D35495 /* OrderingSpec.hpp in Headers */,
 				69A1E1032EFF000000D35495 /* SetSubstitutionSystem.hpp in Headers */,
 				69A1E2032EFF000000D35495 /* HypergraphEvolution.hpp in Headers */,
 				69ED0F4123170D5D0014A48E /* IDTypes.hpp in Headers */,
