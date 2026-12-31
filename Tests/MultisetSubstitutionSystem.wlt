@@ -168,6 +168,10 @@
          (* A rule that can't match doesn't stop the others. *)
          {{HoldPattern[{Sequence[a_, b_]}] :> {0}, {x_} :> {x + 1}}, MaxGeneration -> 1, {1}, {2}},
          {HoldPattern @ {_[x_ + x_]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[2 + 3], Hold[x + x]}, {0, 0, 0, 0}},
+         (* These numbers are the same according to SameQ, but the matcher tells them apart. *)
+         {{{1., x_} :> {x}, {1. + $MachineEpsilon, x_} :> {{x}}}, MaxGeneration -> 1, {1., 1. + $MachineEpsilon, 5},
+          {1. + $MachineEpsilon, {1.}, 5, {5}}},
+         {{{___, x_, ___}, x_} :> {0}, MaxGeneration -> 1, {{1., 1. + $MachineEpsilon}, 1. + $MachineEpsilon}, {0}},
          {HoldPattern @ {_[2 + 2]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[4], f[4]}, {0}},
          {{x_} | HoldPattern[{x_, y_}] :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {1, 2, 3, 3, 3, 4, 4, 5, 5}},
          {{a_, b_} /; OddQ[a] && EvenQ[b] :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
