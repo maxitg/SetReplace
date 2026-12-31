@@ -97,6 +97,7 @@ class BruteForceMatcher {
 
   static std::strong_ordering compare(Match a, Match b, const OrderingFunction function) {
     if (function == OrderingFunction::RuleIndex) return a.rule <=> b.rule;
+    if (function == OrderingFunction::InputCount) return a.inputTokens.size() <=> b.inputTokens.size();
     for (auto* tokens : {&a.inputTokens, &b.inputTokens}) {
       if (function != OrderingFunction::InputTokenIndices) std::ranges::sort(*tokens);
       if (function == OrderingFunction::ReverseSortedInputTokenIndices) std::ranges::reverse(*tokens);
@@ -130,7 +131,9 @@ TEST(TokenMatcher, randomRulesAndTokens) {
       {{OrderingFunction::RuleIndex, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Normal}},
       {{OrderingFunction::RuleIndex, Reverse}, {OrderingFunction::SortedInputTokenIndices, Reverse}},
       {{OrderingFunction::Any, Normal}, {OrderingFunction::ReverseSortedInputTokenIndices, Reverse}},
-      {{OrderingFunction::RuleIndex, Normal}, {OrderingFunction::Any, Normal}}};
+      {{OrderingFunction::RuleIndex, Normal}, {OrderingFunction::Any, Normal}},
+      {{OrderingFunction::InputCount, Normal}, {OrderingFunction::SortedInputTokenIndices, Normal}},
+      {{OrderingFunction::InputCount, Reverse}, {OrderingFunction::ReverseSortedInputTokenIndices, Reverse}}};
 
   int matchesCount = 0;
   for (unsigned int seed = 0; seed < 2000; ++seed) {

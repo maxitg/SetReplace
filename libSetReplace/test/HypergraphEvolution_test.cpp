@@ -97,6 +97,9 @@ TEST(HypergraphEvolution, sameAsHypergraphSubstitutionSystem) {
         random.number(0, 3) > 0};
     auto orderingSpec = defaultOrderingSpec;
     if (random.number(0, 1) == 0) orderingSpec[0].first = OrderingFunction::SortedInputTokenIndices;
+    if (random.number(0, 3) == 0) {
+      orderingSpec.insert(orderingSpec.begin(), {OrderingFunction::InputCount, OrderingDirection::Normal});
+    }
     for (auto& functionAndDirection : orderingSpec) {
       if (random.number(0, 3) == 0) functionAndDirection.second = OrderingDirection::Reverse;
     }

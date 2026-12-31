@@ -156,8 +156,10 @@ class HypergraphEvolution::Implementation {
       std::map<Atom, int> variables;
       for (const auto& input : rule.inputs) inputs.push_back(patterns_.ruleInput(input, &variables));
     }
-    return SetSubstitutionSystem(
-        patterns_.variableCounts(), ruleInputs, patternMatches(tokens_), eventSelection, orderingSpec);
+    // Tokens can only be matched to patterns once the patterns of all rules are known.
+    SetSubstitutionSystem result(patterns_.variableCounts(), patternMatches(tokens_), eventSelection, orderingSpec);
+    for (size_t rule = 0; rule < ruleInputs.size(); ++rule) result.addRule(static_cast<RuleID>(rule), ruleInputs[rule]);
+    return result;
   }
 
   std::vector<SetSubstitutionSystem::PatternMatchesPtr> patternMatches(const std::vector<AtomsVector>& tokens) {

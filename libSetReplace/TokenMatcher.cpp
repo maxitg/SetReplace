@@ -51,6 +51,8 @@ class MatchOrdering {
       std::vector<int64_t> numbers;
       if (function == OrderingFunction::RuleIndex) {
         numbers = {match.rule};
+      } else if (function == OrderingFunction::InputCount) {
+        numbers = {static_cast<int64_t>(match.inputTokens.size())};
       } else {
         numbers = match.inputTokens;
         if (function == OrderingFunction::SortedInputTokenIndices) {
@@ -93,6 +95,9 @@ class MatchOrdering {
     for (const auto& [function, direction] : orderingSpec_) {
       if (function == OrderingFunction::RuleIndex) {
         append({rule}, direction, &result);
+        continue;
+      } else if (function == OrderingFunction::InputCount) {
+        append({static_cast<int64_t>(inputsCount)}, direction, &result);
         continue;
       } else if (function == OrderingFunction::ReverseSortedInputTokenIndices) {
         append({newestToken}, direction, &result);

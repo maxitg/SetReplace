@@ -16,7 +16,8 @@ enum class OrderingFunction {
   InputTokenIndices = 2,
   RuleIndex = 3,
   Any = 4,
-  Last = 5
+  InputCount = 5,
+  Last = 6
 };
 
 /** @brief Whether to sort in normal or reverse order.
