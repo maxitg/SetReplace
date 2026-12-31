@@ -239,7 +239,7 @@ class TokenMatcher::Implementation {
 
   void addToken(const TokenID token, std::shared_ptr<const TokenPatternMatches> patternMatches) {
     if (token < static_cast<TokenID>(tokens_.size()) || token >= static_cast<TokenID>(tokens_.max_size()) ||
-        !patternMatches || !isValid(*patternMatches)) {
+        !isValid(patternMatches)) {
       throw Error::InvalidToken;
     }
     matchCounts_.resize(token + 1);
@@ -251,6 +251,14 @@ class TokenMatcher::Implementation {
           rule.patterns, [&](const PatternID pattern) { return !(*tokens_[token])[pattern].empty(); });
       if (matchesAnyInput) rule.unsearchedTokens.insert(token);
     }
+  }
+
+  bool isValid(const std::shared_ptr<const TokenPatternMatches>& patternMatches) const {
+    return patternMatches &&
+           std::ranges::equal(*patternMatches, patterns_, [](const auto& ways, const PatternIndex& pattern) {
+             return std::ranges::all_of(ways,
+                                        [&](const auto& values) { return values.size() == pattern.variables.size(); });
+           });
   }
 
   void removeToken(const TokenID token) {
@@ -290,12 +298,6 @@ class TokenMatcher::Implementation {
 
   bool areTokensPresent(const Match& match) const {
     return std::ranges::all_of(match.inputTokens, [this](const TokenID token) { return isPresent(token); });
-  }
-
-  bool isValid(const TokenPatternMatches& patternMatches) const {
-    return std::ranges::equal(patternMatches, patterns_, [](const auto& ways, const PatternIndex& pattern) {
-      return std::ranges::all_of(ways, [&](const auto& values) { return values.size() == pattern.variables.size(); });
-    });
   }
 
   void checkAbort(const std::function<bool()>& abortRequested) {
@@ -553,6 +555,10 @@ void TokenMatcher::addRule(const RuleID ruleID, const std::vector<RuleInput>& in
 
 void TokenMatcher::addToken(const TokenID token, std::shared_ptr<const TokenPatternMatches> patternMatches) {
   implementation_->addToken(token, std::move(patternMatches));
+}
+
+bool TokenMatcher::isValid(const std::shared_ptr<const TokenPatternMatches>& patternMatches) const {
+  return implementation_->isValid(patternMatches);
 }
 
 void TokenMatcher::removeToken(const TokenID token) { implementation_->removeToken(token); }
