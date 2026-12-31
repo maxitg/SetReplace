@@ -25,6 +25,7 @@ class SetSubstitutionSystem::Implementation {
     for (size_t rule = 0; rule < rules.size(); ++rule) {
       matcher_.addRule(static_cast<RuleID>(rule), rules[rule]);
     }
+    if (!areValid(initialTokens)) throw TokenMatcher::Error::InvalidToken;
     addTokensToMatcher(graph_.allTokenIDs(), initialTokens);
   }
 
@@ -49,10 +50,7 @@ class SetSubstitutionSystem::Implementation {
                              [this](const TokenID token) { return canHaveMoreDestroyerEvents(token); })) {
       throw Error::InvalidMatch;
     }
-    if (canOutputsBeInputs(match) &&
-        !std::ranges::all_of(outputs, [this](const auto& output) { return matcher_.isValid(output); })) {
-      throw TokenMatcher::Error::InvalidToken;
-    }
+    if (canOutputsBeInputs(match) && !areValid(outputs)) throw TokenMatcher::Error::InvalidToken;
 
     const auto outputTokens = graph_.addEvent(match.rule, match.inputTokens, static_cast<int>(outputs.size()));
     for (const auto token : match.inputTokens) {
@@ -79,6 +77,10 @@ class SetSubstitutionSystem::Implementation {
     return [this](const TokenID first, const TokenID second) {
       return graph_.tokenSeparation(first, second) == SeparationType::Spacelike;
     };
+  }
+
+  bool areValid(const std::vector<PatternMatchesPtr>& tokens) const {
+    return std::ranges::all_of(tokens, [this](const auto& token) { return matcher_.isValid(token); });
   }
 
   bool canHaveMoreDestroyerEvents(const TokenID token) const {

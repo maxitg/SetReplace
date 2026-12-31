@@ -76,6 +76,10 @@ class TokenEventGraph {
    */
   explicit TokenEventGraph(int initialTokenCount, SeparationTrackingMethod separationTrackingMethod);
 
+  // A copy would share the implementation, so adding events to it would also change the original.
+  TokenEventGraph(const TokenEventGraph&) = delete;
+  TokenEventGraph& operator=(const TokenEventGraph&) = delete;
+
   /** @brief Adds a new event, names its output tokens, and returns their IDs.
    */
   std::vector<TokenID> addEvent(RuleID ruleID, const std::vector<TokenID>& inputTokens, int outputTokenCount);

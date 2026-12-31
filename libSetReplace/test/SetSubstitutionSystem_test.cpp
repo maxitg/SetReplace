@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <optional>
+#include <type_traits>
 #include <vector>
 
 namespace SetReplace {
@@ -51,12 +52,24 @@ TEST(SetSubstitutionSystem, severalEventsForTheSameMatch) {
   }
 }
 
+TEST(SetSubstitutionSystem, invalidInitialTokens) {
+  // They are invalid even if the limits don't let them be inputs of events.
+  for (const SetSubstitutionSystem::EventSelection& eventSelection :
+       std::vector<SetSubstitutionSystem::EventSelection>{{}, {0, 1}, {1, 0}}) {
+    EXPECT_THROW(createSystem({matching, nullptr}, eventSelection), TokenMatcher::Error);
+    EXPECT_THROW(createSystem({matching, std::make_shared<TokenPatternMatches>()}, eventSelection),
+                 TokenMatcher::Error);
+  }
+}
+
+// Otherwise, the events of a system could be changed through a copy of its graph.
+static_assert(!std::is_copy_constructible_v<TokenEventGraph> && !std::is_copy_assignable_v<TokenEventGraph>);
+
 TEST(SetSubstitutionSystem, invalidOutputsDoNotChangeAnything) {
   auto system = createSystem({matching}, {unlimited, 1});
   const Match match{0, {0}};
   const auto wrongPatternsCount = std::make_shared<TokenPatternMatches>();
   for (const SetSubstitutionSystem::PatternMatchesPtr& invalid : {{}, wrongPatternsCount}) {
-    EXPECT_THROW(createSystem({matching, invalid}, {}), TokenMatcher::Error);
     EXPECT_THROW(system.addEvent(match, {matching, invalid}), TokenMatcher::Error);
     EXPECT_EQ(system.tokenEventGraph().eventsCount(), 0);
     EXPECT_EQ(system.nextMatch(doNotAbort), match);
