@@ -35,6 +35,8 @@ class MatchComparator {
         return a.inputTokens <=> b.inputTokens;
       case OrderingFunction::RuleIndex:
         return a.rule <=> b.rule;
+      case OrderingFunction::InputCount:
+        return a.inputTokens.size() <=> b.inputTokens.size();
       default:
         return std::strong_ordering::equal;  // throw is called in constructor of Matcher::Implementation
     }

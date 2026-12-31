@@ -42,20 +42,24 @@ class SetSubstitutionSystem {
 
   using PatternMatchesPtr = std::shared_ptr<const TokenPatternMatches>;
 
-  /** @brief Creates a new system.
-   * @details TokenMatcher::Error is thrown if rules or initialTokens don't fit the patterns, and
-   * OrderingSpecError if orderingSpec is invalid.
+  /** @brief Creates a new system without rules.
+   * @details TokenMatcher::Error is thrown if initialTokens don't fit the patterns, and OrderingSpecError if
+   * orderingSpec is invalid.
    * @param patternVariableCounts number of variables in each of the patterns.
-   * @param rules inputs of the rules, the IDs of which are their indices here. Each input is a single token. So, a rule
-   * that matches different numbers of tokens, such as the one with {a__} on the left-hand side in Wolfram Language,
-   * should be specified as a separate rule for each of these numbers.
    * @param initialTokens how each of the initial tokens matches the patterns.
    */
   SetSubstitutionSystem(const std::vector<size_t>& patternVariableCounts,
-                        const std::vector<std::vector<TokenMatcher::RuleInput>>& rules,
                         const std::vector<PatternMatchesPtr>& initialTokens,
                         const EventSelection& eventSelection,
                         const OrderingSpec& orderingSpec);
+
+  /** @brief Adds a rule, which is matched to both existing and future tokens.
+   * @details Each input is a single token. So, a rule that matches different numbers of tokens, such as the one with
+   * {a__} on the left-hand side in Wolfram Language, should be added separately for each of these numbers, with the
+   * same ID. This can be done during the evolution, for example, if larger numbers are only possible once there are
+   * enough tokens. TokenMatcher::Error is thrown if the inputs don't fit the patterns.
+   */
+  void addRule(RuleID ruleID, const std::vector<TokenMatcher::RuleInput>& inputs);
 
   /** @brief Yields the match for the next event, or nothing if no more events are possible.
    * @details The same match is returned until it is deleted, one of its tokens cannot be an input anymore, or there is

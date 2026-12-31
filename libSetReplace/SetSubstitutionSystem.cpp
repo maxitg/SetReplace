@@ -15,16 +15,12 @@ class SetSubstitutionSystem::Implementation {
 
  public:
   Implementation(const std::vector<size_t>& patternVariableCounts,
-                 const std::vector<std::vector<TokenMatcher::RuleInput>>& rules,
                  const std::vector<PatternMatchesPtr>& initialTokens,
                  const EventSelection& eventSelection,
                  const OrderingSpec& orderingSpec)
       : eventSelection_(eventSelection),
         graph_(static_cast<int>(initialTokens.size()), separationTrackingMethod()),
         matcher_(patternVariableCounts, orderingSpec, tokensCompatibleFunc()) {
-    for (size_t rule = 0; rule < rules.size(); ++rule) {
-      matcher_.addRule(static_cast<RuleID>(rule), rules[rule]);
-    }
     if (!areValid(initialTokens)) throw TokenMatcher::Error::InvalidToken;
     addTokensToMatcher(graph_.allTokenIDs(), initialTokens);
   }
@@ -32,6 +28,10 @@ class SetSubstitutionSystem::Implementation {
   // The members refer to each other.
   Implementation(const Implementation&) = delete;
   Implementation& operator=(const Implementation&) = delete;
+
+  void addRule(const RuleID ruleID, const std::vector<TokenMatcher::RuleInput>& inputs) {
+    matcher_.addRule(ruleID, inputs);
+  }
 
   std::optional<Match> nextMatch(const std::function<bool()>& abortRequested) {
     return matcher_.nextMatch(abortRequested);
@@ -97,12 +97,15 @@ class SetSubstitutionSystem::Implementation {
 };
 
 SetSubstitutionSystem::SetSubstitutionSystem(const std::vector<size_t>& patternVariableCounts,
-                                             const std::vector<std::vector<TokenMatcher::RuleInput>>& rules,
                                              const std::vector<PatternMatchesPtr>& initialTokens,
                                              const EventSelection& eventSelection,
                                              const OrderingSpec& orderingSpec)
-    : implementation_(std::make_shared<Implementation>(
-          patternVariableCounts, rules, initialTokens, eventSelection, orderingSpec)) {}
+    : implementation_(
+          std::make_shared<Implementation>(patternVariableCounts, initialTokens, eventSelection, orderingSpec)) {}
+
+void SetSubstitutionSystem::addRule(const RuleID ruleID, const std::vector<TokenMatcher::RuleInput>& inputs) {
+  implementation_->addRule(ruleID, inputs);
+}
 
 std::optional<Match> SetSubstitutionSystem::nextMatch(const std::function<bool()>& abortRequested) {
   return implementation_->nextMatch(abortRequested);

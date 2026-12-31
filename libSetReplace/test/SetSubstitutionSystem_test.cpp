@@ -18,7 +18,9 @@ const auto notMatching = std::make_shared<TokenPatternMatches>(TokenPatternMatch
 
 SetSubstitutionSystem createSystem(const std::vector<SetSubstitutionSystem::PatternMatchesPtr>& initialTokens,
                                    const SetSubstitutionSystem::EventSelection& eventSelection) {
-  return SetSubstitutionSystem({0}, {{{0, {}}}}, initialTokens, eventSelection, {});
+  SetSubstitutionSystem result({0}, initialTokens, eventSelection, {});
+  result.addRule(0, {{0, {}}});
+  return result;
 }
 }  // namespace
 
@@ -76,6 +78,39 @@ TEST(SetSubstitutionSystem, invalidOutputsDoNotChangeAnything) {
   }
   system.addEvent(match, {matching});
   EXPECT_EQ(system.nextMatch(doNotAbort), (Match{0, {1}}));
+}
+
+TEST(SetSubstitutionSystem, addRulesDuringEvolution) {
+  // Any two or three tokens are replaced with a single one. Matches of three tokens go last, so the rule for them can
+  // be added once there are no matches of two.
+  const auto evolve = [](const bool addAllRulesFirst) {
+    SetSubstitutionSystem system({0},
+                                 {matching, matching, matching, notMatching},
+                                 {2},
+                                 {{OrderingFunction::InputCount, OrderingDirection::Normal}});
+    system.addRule(0, {{0, {}}, {0, {}}});
+    const auto addSecondRule = [&system]() { system.addRule(0, {{0, {}}, {0, {}}, {0, {}}}); };
+    if (addAllRulesFirst) addSecondRule();
+    bool isSecondRuleAdded = addAllRulesFirst;
+    std::vector<Match> result;
+    while (true) {
+      const auto match = system.nextMatch(doNotAbort);
+      if (match) {
+        result.push_back(*match);
+        system.addEvent(*match, {system.canOutputsBeInputs(*match) ? matching : nullptr});
+        system.deleteMatch(*match);
+      } else if (!isSecondRuleAdded) {
+        addSecondRule();
+        isSecondRuleAdded = true;
+      } else {
+        return result;
+      }
+    }
+  };
+  const auto matches = evolve(true);
+  EXPECT_EQ(evolve(false), matches);
+  EXPECT_EQ(matches.front().inputTokens.size(), 2);
+  EXPECT_EQ(matches.back().inputTokens.size(), 3);
 }
 
 TEST(SetSubstitutionSystem, outputsThatCannotBeInputs) {
