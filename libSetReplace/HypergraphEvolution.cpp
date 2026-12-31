@@ -97,7 +97,7 @@ class HypergraphEvolution::Implementation {
   Implementation(const std::vector<Rule>& rules,
                  const std::vector<AtomsVector>& initialTokens,
                  const SetSubstitutionSystem::EventSelection& eventSelection,
-                 const HypergraphMatcher::OrderingSpec& orderingSpec)
+                 const OrderingSpec& orderingSpec)
       : rules_(rules),
         tokens_(initialTokens),
         largestAtom_(largestAtom(rules, initialTokens)),
@@ -149,7 +149,7 @@ class HypergraphEvolution::Implementation {
   }
 
   SetSubstitutionSystem createSystem(const SetSubstitutionSystem::EventSelection& eventSelection,
-                                     const HypergraphMatcher::OrderingSpec& orderingSpec) {
+                                     const OrderingSpec& orderingSpec) {
     std::vector<std::vector<TokenMatcher::RuleInput>> ruleInputs;
     for (const auto& rule : rules_) {
       auto& inputs = ruleInputs.emplace_back();
@@ -195,7 +195,7 @@ class HypergraphEvolution::Implementation {
 HypergraphEvolution::HypergraphEvolution(const std::vector<Rule>& rules,
                                          const std::vector<AtomsVector>& initialTokens,
                                          const SetSubstitutionSystem::EventSelection& eventSelection,
-                                         const HypergraphMatcher::OrderingSpec& orderingSpec)
+                                         const OrderingSpec& orderingSpec)
     : implementation_(std::make_shared<Implementation>(rules, initialTokens, eventSelection, orderingSpec)) {}
 
 int64_t HypergraphEvolution::evolve(const int64_t maxEvents, const std::function<bool()>& abortRequested) {

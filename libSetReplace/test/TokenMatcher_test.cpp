@@ -15,8 +15,6 @@
 
 namespace SetReplace {
 namespace {
-using OrderingFunction = HypergraphMatcher::OrderingFunction;
-using OrderingDirection = HypergraphMatcher::OrderingDirection;
 
 constexpr auto doNotAbort = []() { return false; };
 
@@ -24,14 +22,14 @@ constexpr auto doNotAbort = []() { return false; };
  */
 class BruteForceMatcher {
  private:
-  HypergraphMatcher::OrderingSpec orderingSpec_;
+  OrderingSpec orderingSpec_;
   TokenMatcher::TokensCompatibleFunc tokensCompatible_;
   std::vector<std::pair<RuleID, std::vector<TokenMatcher::RuleInput>>> rules_;
   std::map<TokenID, TokenPatternMatches> tokens_;
   std::vector<Match> deletedMatches_;
 
  public:
-  BruteForceMatcher(HypergraphMatcher::OrderingSpec orderingSpec, TokenMatcher::TokensCompatibleFunc tokensCompatible)
+  BruteForceMatcher(OrderingSpec orderingSpec, TokenMatcher::TokensCompatibleFunc tokensCompatible)
       : orderingSpec_(std::move(orderingSpec)), tokensCompatible_(std::move(tokensCompatible)) {
     orderingSpec_.emplace_back(OrderingFunction::InputTokenIndices, OrderingDirection::Normal);
     orderingSpec_.emplace_back(OrderingFunction::RuleIndex, OrderingDirection::Normal);
@@ -122,7 +120,7 @@ class RandomGenerator {
 TEST(TokenMatcher, randomRulesAndTokens) {
   constexpr auto Normal = OrderingDirection::Normal;
   constexpr auto Reverse = OrderingDirection::Reverse;
-  const std::vector<HypergraphMatcher::OrderingSpec> orderingSpecs = {
+  const std::vector<OrderingSpec> orderingSpecs = {
       {},
       {{OrderingFunction::SortedInputTokenIndices, Normal}},
       {{OrderingFunction::SortedInputTokenIndices, Reverse}},
@@ -430,7 +428,7 @@ TEST(TokenMatcher, invalidRulesAndTokens) {
 }
 
 TEST(TokenMatcher, invalidOrderingSpec) {
-  EXPECT_THROW(TokenMatcher({}, {{OrderingFunction::Last, OrderingDirection::Normal}}), HypergraphMatcher::Error);
-  EXPECT_THROW(TokenMatcher({}, {{OrderingFunction::First, OrderingDirection::Last}}), HypergraphMatcher::Error);
+  EXPECT_THROW(TokenMatcher({}, {{OrderingFunction::Last, OrderingDirection::Normal}}), OrderingSpecError);
+  EXPECT_THROW(TokenMatcher({}, {{OrderingFunction::First, OrderingDirection::Last}}), OrderingSpecError);
 }
 }  // namespace SetReplace

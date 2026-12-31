@@ -16,16 +16,13 @@
 
 namespace SetReplace {
 namespace {
-using OrderingFunction = HypergraphMatcher::OrderingFunction;
-using OrderingDirection = HypergraphMatcher::OrderingDirection;
-
 /** @brief Numbers that are compared lexicographically to order matches.
  */
 using OrderingKey = std::vector<int64_t>;
 
 class MatchOrdering {
  private:
-  HypergraphMatcher::OrderingSpec orderingSpec_;
+  OrderingSpec orderingSpec_;
 
   // Ends each list of tokens in a key, so that shorter lists go first regardless of what is next in the key.
   static constexpr int64_t endOfTokens = -1;
@@ -35,14 +32,8 @@ class MatchOrdering {
   }
 
  public:
-  explicit MatchOrdering(HypergraphMatcher::OrderingSpec orderingSpec) : orderingSpec_(std::move(orderingSpec)) {
-    for (const auto& [function, direction] : orderingSpec_) {
-      if (function < OrderingFunction::First || function >= OrderingFunction::Last) {
-        throw HypergraphMatcher::Error::InvalidOrderingFunction;
-      } else if (direction < OrderingDirection::First || direction >= OrderingDirection::Last) {
-        throw HypergraphMatcher::Error::InvalidOrderingDirection;
-      }
-    }
+  explicit MatchOrdering(OrderingSpec orderingSpec) : orderingSpec_(std::move(orderingSpec)) {
+    validateOrderingSpec(orderingSpec_);
     const auto any =
         std::ranges::find(orderingSpec_, OrderingFunction::Any, [](const auto& ordering) { return ordering.first; });
     if (any != orderingSpec_.end()) {
@@ -202,7 +193,7 @@ class TokenMatcher::Implementation {
 
  public:
   Implementation(const std::vector<size_t>& patternVariableCounts,
-                 const HypergraphMatcher::OrderingSpec& orderingSpec,
+                 const OrderingSpec& orderingSpec,
                  TokensCompatibleFunc tokensCompatible)
       : ordering_(orderingSpec),
         newestTokensFirst_(ordering_.newestTokensFirst()),
@@ -544,7 +535,7 @@ class TokenMatcher::Implementation {
 };
 
 TokenMatcher::TokenMatcher(const std::vector<size_t>& patternVariableCounts,
-                           const HypergraphMatcher::OrderingSpec& orderingSpec,
+                           const OrderingSpec& orderingSpec,
                            TokensCompatibleFunc tokensCompatible)
     : implementation_(
           std::make_shared<Implementation>(patternVariableCounts, orderingSpec, std::move(tokensCompatible))) {}

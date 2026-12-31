@@ -7,8 +7,8 @@
 #include <optional>
 #include <vector>
 
-#include "HypergraphMatcher.hpp"
 #include "IDTypes.hpp"
+#include "OrderingSpec.hpp"
 #include "TokenEventGraph.hpp"
 
 namespace SetReplace {
@@ -50,7 +50,7 @@ class TokenMatcher {
    */
   enum class Error { Aborted, InvalidRule, InvalidToken };
 
-  /** @brief One of the inputs of a rule.
+  /** @brief One of the inputs of a rule, which is matched to a single token.
    * @var variables For each variable of the pattern, the index of the variable of the rule. Variables with the same
    * index have the same value in all inputs of the rule. The indices should be small, as they are used to address
    * values.
@@ -69,11 +69,11 @@ class TokenMatcher {
    * @param patternVariableCounts number of variables in each of the patterns.
    * @param orderingSpec in which order to return the matches. The matches that are the same in this order are sorted by
    * input tokens, and then by rules. If it has OrderingFunction::Any, the order after that is unspecified, and is
-   * chosen to be fast. HypergraphMatcher::Error is thrown if it is invalid.
+   * chosen to be fast. OrderingSpecError is thrown if it is invalid.
    * @param tokensCompatible if not specified, any tokens can be matched together.
    */
   TokenMatcher(const std::vector<size_t>& patternVariableCounts,
-               const HypergraphMatcher::OrderingSpec& orderingSpec,
+               const OrderingSpec& orderingSpec,
                TokensCompatibleFunc tokensCompatible = nullptr);
 
   /** @brief Adds a rule, which is matched to both existing and future tokens.
