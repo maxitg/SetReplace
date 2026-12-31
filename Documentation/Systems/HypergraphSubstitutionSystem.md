@@ -23,7 +23,8 @@ In[] := #["ExpressionsEventsGraph", VertexLabels -> Placed[Automatic, After]] & 
      ...]">
 
 Any expressions can be used as vertices. The ones created by events are named with the smallest positive integers that
-are not in the initial state. A list of rules can be used instead of a single one, and hyperedges can have any number of vertices.
+are not in the initial state. A list of rules can be used instead of a single one, and hyperedges can have any number of
+vertices.
 
 `HypergraphSubstitutionSystem` supports
 [`MaxGeneration`](/Documentation/Generators/MaxGeneration.md) and
