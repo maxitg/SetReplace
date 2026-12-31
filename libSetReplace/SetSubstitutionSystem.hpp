@@ -81,7 +81,8 @@ class SetSubstitutionSystem {
    */
   void addEvent(const Match& match, const std::vector<PatternMatchesPtr>& outputs);
 
-  /** @brief Deletes a match returned by nextMatch, so that it is never returned again.
+  /** @brief Deletes a match returned by nextMatch, so that it is never returned again, unless a rule with the same ID
+   * and the same match is added after that.
    */
   void deleteMatch(const Match& match);
 
