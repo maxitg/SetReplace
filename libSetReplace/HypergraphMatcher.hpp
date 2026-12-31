@@ -27,8 +27,8 @@ class HypergraphMatcher {
 
   /** @brief Creates a new matcher object.
    * @details This is an O(1) operation, does not do any matching yet. The next match is chosen randomly from the ones
-   * that are the same according to orderingSpec, unless it ends with OrderingFunction::Any, in which case it is the one
-   * that was found first. OrderingSpecError is thrown if orderingSpec is invalid.
+   * that are the same according to orderingSpec, unless it ends with OrderingFunction::Any, in which case it can be any
+   * of them, but not randomly. OrderingSpecError is thrown if orderingSpec is invalid.
    */
   HypergraphMatcher(const std::vector<Rule>& rules,
                     AtomsIndex* atomsIndex,
