@@ -60,17 +60,19 @@
         {{{1, 2}, {1, 2}} -> {{1}}, {{3, 4}, {3, 4}, {4, 3}}, MaxDestroyerEvents -> 1, {{3}}},
         (* Disconnected and empty inputs, and empty hyperedges *)
         {{{1}, {2, 3}} -> {{1, 2, 3}}, {{1}, {2}, {3, 4}}, {}, {{1, 3, 4}, {2, 3, 4}}},
-        {{} -> {{1, 2}}, {{7}}, {}, {{8, 9}}},
+        {{} -> {{1, 2}}, {{7}}, {}, {{1, 2}}},
+        {{} -> {{1}}, {}, MaxGeneration -> 0, {{1}}},
+        {{} -> {}, {}, {}, {}},
         {{{}} -> {{1}}, {{}, {1, 2}}, {}, {{3}}},
         (* Any expressions can be vertices, both in rules and in states *)
         {{{x_, {y}}, {{y}, _}} -> {{x_, z}, {z, _}}, {{a, "b"}, {"b", {c, d}}}, MaxGeneration -> 1,
          {{a, 1}, {1, {c, d}}}},
         {{{Key[1], 2}} -> {{2, Key[1]}}, {{Key[a], a}}, MaxGeneration -> 1, {{a, Key[a]}}},
-        (* Created vertices are different from all integers in the initial state *)
+        (* Created vertices are the smallest positive integers that are not in the initial state *)
         {{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, MaxGeneration -> 2,
          {{1, 3}, {3, 2}, {1, 4}, {4, 3}, {3, 5}, {5, 2}}},
-        {{{1, 2}} -> {{1, 3}, {3, 2}}, {{a, 7}}, MaxGeneration -> 1, {{a, 8}, {8, 7}}},
-        {{{1, 2}} -> {{1, 3}, {3, 2}}, {{a, -7}}, MaxGeneration -> 1, {{a, 1}, {1, -7}}}},
+        {{{1, 2}} -> {{1, 3}, {3, 4}}, {{a, 2}}, MaxGeneration -> 1, {{a, 1}, {1, 3}}},
+        {{{1, 2}} -> {{1, 3}, {3, 2}}, {{-7, 10^100}}, MaxGeneration -> 1, {{-7, 1}, {1, 10^100}}}},
 
       (* Init *)
 

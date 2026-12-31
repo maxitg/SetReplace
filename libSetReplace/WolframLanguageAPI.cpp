@@ -41,18 +41,24 @@ mint getData(const mint* data, const mint& length, const mint& index) {
   }
 }
 
+// Reads the number of elements that follow. Each of them takes at least one integer, so invalid data can't make us
+// allocate more memory than its own size.
+size_t getCount(const mint* data, const mint& length, mint* readIndex) {
+  const mint count = getData(data, length, (*readIndex)++);
+  if (count < 0 || count > length - *readIndex) throw LIBRARY_FUNCTION_ERROR;
+  return static_cast<size_t>(count);
+}
+
 std::vector<AtomsVector> getNextHypergraph(const mint& tensorLength, const mint* tensorData, mint* startReadIndex) {
   const auto getDataFunc = [&tensorData, &tensorLength, startReadIndex]() -> mint {
     return getData(tensorData, tensorLength, (*startReadIndex)++);
   };
 
-  const mint hypergraphLength = getDataFunc();
-  std::vector<AtomsVector> atomVectors(hypergraphLength);
-  for (mint tokenIndex = 0; tokenIndex < hypergraphLength; ++tokenIndex) {
-    const mint tokenLength = getDataFunc();
-    auto& currentToken = atomVectors[tokenIndex];
+  std::vector<AtomsVector> atomVectors(getCount(tensorData, tensorLength, startReadIndex));
+  for (auto& currentToken : atomVectors) {
+    const auto tokenLength = getCount(tensorData, tensorLength, startReadIndex);
     currentToken.reserve(tokenLength);
-    for (mint atomIndex = 0; atomIndex < tokenLength; ++atomIndex) {
+    for (size_t atomIndex = 0; atomIndex < tokenLength; ++atomIndex) {
       currentToken.emplace_back(static_cast<Atom>(getDataFunc()));
     }
   }
@@ -388,12 +394,13 @@ std::vector<HypergraphEvolution::Rule> getEvolutionRules(WolframLibraryData libD
   const mint tensorLength = libData->MTensor_getFlattenedLength(rulesTensor);
   const mint* tensorData = libData->MTensor_getIntegerData(rulesTensor);
   mint readIndex = 0;
-  std::vector<HypergraphEvolution::Rule> rules(getData(tensorData, tensorLength, readIndex++));
+  std::vector<HypergraphEvolution::Rule> rules(getCount(tensorData, tensorLength, &readIndex));
   for (auto& rule : rules) {
     if (getData(tensorData, tensorLength, readIndex++) != 2) throw LIBRARY_FUNCTION_ERROR;
     rule.inputs = getNextHypergraph(tensorLength, tensorData, &readIndex);
     rule.outputs = getNextHypergraph(tensorLength, tensorData, &readIndex);
   }
+  if (readIndex != tensorLength) throw LIBRARY_FUNCTION_ERROR;
   return rules;
 }
 
@@ -426,8 +433,10 @@ int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MAr
     const auto initialTokens = getHypergraph(libData, MArgument_getMTensor(argv[1]));
     const auto limitsTensor = MArgument_getMTensor(argv[2]);
     const auto getLimit = [&](const mint index) {
-      return getData(
+      const auto limit = getData(
           libData->MTensor_getIntegerData(limitsTensor), libData->MTensor_getFlattenedLength(limitsTensor), index);
+      if (limit < 0) throw LIBRARY_FUNCTION_ERROR;
+      return limit;
     };
     const auto orderingSpec = getOrderingSpec(libData, MArgument_getMTensor(argv[3]));
 

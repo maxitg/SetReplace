@@ -22,15 +22,15 @@ In[] := #["ExpressionsEventsGraph", VertexLabels -> Placed[Automatic, After]] & 
        {{a, c}, {a, b}} -> {{a, c}, {a, 2}, {2, b}}
      ...]">
 
-Any expressions can be used as vertices. The ones created by events are named with integers that are not in the initial
-state. A list of rules can be used instead of a single one, and hyperedges can have any number of vertices.
+Any expressions can be used as vertices. The ones created by events are named with the smallest positive integers that
+are not in the initial state. A list of rules can be used instead of a single one, and hyperedges can have any number of vertices.
 
 `HypergraphSubstitutionSystem` supports
 [`MaxGeneration`](/Documentation/Generators/MaxGeneration.md) and
 [`MaxDestroyerEvents`](/Documentation/Generators/MaxDestroyerEvents.md)
 for event selection, and [`MaxEvents`](/Documentation/Generators/MaxEvents.md) as a stopping condition. Only a single
 event order `{"ReverseSortedInputTokenIndices", "InputTokenIndices", "RuleIndex"}` is implemented at the moment. It
-means that hyperedges that were created first are replaced first.
+means that events happen in the order in which the newest of their inputs were created.
 
 The same rules can be used in [`MultisetSubstitutionSystem`](MultisetSubstitutionSystem.md) after converting them with
 [`ToPatternRules`](/Documentation/SymbolsAndFunctions/ToPatternRules.md). However,

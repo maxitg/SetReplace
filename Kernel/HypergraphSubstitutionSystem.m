@@ -84,10 +84,11 @@ decodeEvolution[evolution_, initVertices_, maxEvents_] := ModuleScope[
   {tokenLengths, eventRules, eventGenerations, eventInputCounts, eventOutputCounts, contents} =
     TakeList[evolution[[3 ;;]], {tokenCount, eventCount, eventCount, eventCount, eventCount, All}];
   {tokenVertices, eventInputs} = TakeDrop[contents, Total[tokenLengths]];
-  (* Created vertices are named with integers that are not in the initial state. *)
+  (* Created vertices are named with the smallest positive integers that are not in the initial state, same as in
+     WolframModel. *)
+  vertexCount = Max[Length[initVertices], tokenVertices];
   vertexNames = Join[
-    initVertices,
-    Max[0, Cases[initVertices, _Integer]] + Range[Max[0, tokenVertices] - Length[initVertices]]];
+    initVertices, Take[Complement[Range[vertexCount], initVertices], vertexCount - Length[initVertices]]];
   tokenEventMultihistory[<|
     "TerminationReason" -> If[eventCount - 1 === maxEvents, "MaxEvents", "Complete"],
     "Tokens" -> TakeList[vertexNames[[tokenVertices]], tokenLengths],
