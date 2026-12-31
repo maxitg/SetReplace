@@ -1,5 +1,5 @@
 <|
-  "Multiset -> WolframModelEvolutionObject" -> <|
+  "Multihistory -> WolframModelEvolutionObject" -> <|
     "init" -> (
       Attributes[Global`testUnevaluated] = Attributes[Global`testSymbolLeak] = {HoldAll};
       Global`testUnevaluated[args___] := SetReplace`PackageScope`testUnevaluated[VerificationTest, args];
@@ -18,13 +18,14 @@
             GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], MaxEvents -> 10] @ {1, 2, 3},
         10],
 
-      Function[{parameters, expectedTerminationReason},
+      Function[{system, parameters, expectedTerminationReason},
         VerificationTest[
-          SetReplaceTypeConvert[WolframModelEvolutionObject][
-            GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], parameters] @ {1, 2, 3}][
+          SetReplaceTypeConvert[WolframModelEvolutionObject][GenerateMultihistory[system, parameters] @ {{1}}][
             "TerminationReason"],
           expectedTerminationReason]
-      ] @@@ {{{}, "FixedPoint"}, {MaxEvents -> 1, "MaxEvents"}}
+      ] @@@ Flatten /@ Tuples[{
+        {HypergraphSubstitutionSystem[{{1}} -> {{1, 2}}], MultisetSubstitutionSystem[{{a_}} :> {{a, 2}}]},
+        {{MaxEvents -> 10, "FixedPoint"}, {MaxEvents -> 1, "MaxEvents"}}}]
     }
   |>
 |>

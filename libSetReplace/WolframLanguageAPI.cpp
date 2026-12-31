@@ -95,9 +95,11 @@ std::vector<Rule> getRules(WolframLibraryData libData, MTensor rulesTensor, MTen
 }
 
 std::vector<AtomsVector> getHypergraph(WolframLibraryData libData, MTensor setTensor) {
+  const mint tensorLength = libData->MTensor_getFlattenedLength(setTensor);
   mint readIndex = 0;
-  return getNextHypergraph(
-      libData->MTensor_getFlattenedLength(setTensor), libData->MTensor_getIntegerData(setTensor), &readIndex);
+  auto result = getNextHypergraph(tensorLength, libData->MTensor_getIntegerData(setTensor), &readIndex);
+  if (readIndex != tensorLength) throw LIBRARY_FUNCTION_ERROR;
+  return result;
 }
 
 OrderingSpec getOrderingSpec(WolframLibraryData libData, MTensor orderingSpecTensor) {
@@ -407,20 +409,24 @@ std::vector<HypergraphEvolution::Rule> getEvolutionRules(WolframLibraryData libD
 MTensor putEvolution(const HypergraphEvolution& evolution, WolframLibraryData libData) {
   const auto& tokens = evolution.tokens();
   const auto& events = evolution.events();
-  std::vector<mint> result = {static_cast<mint>(tokens.size()), static_cast<mint>(events.size())};
-  for (const auto& token : tokens) result.push_back(static_cast<mint>(token.size()));
-  for (const auto& event : events) result.push_back(event.rule);
-  for (const auto& event : events) result.push_back(event.generation);
-  for (const auto& event : events) result.push_back(static_cast<mint>(event.inputTokens.size()));
-  for (const auto& event : events) result.push_back(static_cast<mint>(event.outputTokens.size()));
-  for (const auto& token : tokens) result.insert(result.end(), token.begin(), token.end());
-  for (const auto& event : events) result.insert(result.end(), event.inputTokens.begin(), event.inputTokens.end());
+  size_t tensorLength = 2 + tokens.size() + 4 * events.size();
+  for (const auto& token : tokens) tensorLength += token.size();
+  for (const auto& event : events) tensorLength += event.inputTokens.size();
 
-  const mint dimensions[1] = {static_cast<mint>(result.size())};
-  MTensor tensor;
-  if (libData->MTensor_new(MType_Integer, 1, dimensions, &tensor) != LIBRARY_NO_ERROR) throw LIBRARY_MEMORY_ERROR;
-  std::copy(result.begin(), result.end(), libData->MTensor_getIntegerData(tensor));
-  return tensor;
+  const mint dimensions[1] = {static_cast<mint>(tensorLength)};
+  MTensor result;
+  if (libData->MTensor_new(MType_Integer, 1, dimensions, &result) != LIBRARY_NO_ERROR) throw LIBRARY_FUNCTION_ERROR;
+  mint* data = libData->MTensor_getIntegerData(result);
+  *data++ = static_cast<mint>(tokens.size());
+  *data++ = static_cast<mint>(events.size());
+  for (const auto& token : tokens) *data++ = static_cast<mint>(token.size());
+  for (const auto& event : events) *data++ = event.rule;
+  for (const auto& event : events) *data++ = event.generation;
+  for (const auto& event : events) *data++ = static_cast<mint>(event.inputTokens.size());
+  for (const auto& event : events) *data++ = static_cast<mint>(event.outputTokens.size());
+  for (const auto& token : tokens) data = std::copy(token.begin(), token.end(), data);
+  for (const auto& event : events) data = std::copy(event.inputTokens.begin(), event.inputTokens.end(), data);
+  return result;
 }
 
 int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {

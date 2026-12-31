@@ -57,6 +57,7 @@
         (* Different vertices of a rule can match the same vertex, but not the other way around *)
         {{{1, 2}} -> {{1}}, {{3, 3}}, {}, {{3}}},
         {{{1, 1}} -> {{1}}, {{3, 4}}, {}, {}},
+        {{{1}} -> {}, {{1}, {2, 3}}, {}, {}},
         {{{1, 2}, {1, 2}} -> {{1}}, {{3, 4}, {3, 4}, {4, 3}}, MaxDestroyerEvents -> 1, {{3}}},
         (* Disconnected and empty inputs, and empty hyperedges *)
         {{{1}, {2, 3}} -> {{1, 2, 3}}, {{1}, {2}, {3, 4}}, {}, {{1, 3, 4}, {2, 3, 4}}},
@@ -68,6 +69,8 @@
         {{{x_, {y}}, {{y}, _}} -> {{x_, z}, {z, _}}, {{a, "b"}, {"b", {c, d}}}, MaxGeneration -> 1,
          {{a, 1}, {1, {c, d}}}},
         {{{Key[1], 2}} -> {{2, Key[1]}}, {{Key[a], a}}, MaxGeneration -> 1, {{a, Key[a]}}},
+        {{{1, 2, 3}} -> {{3, 2, 1}}, {{Hold[1 + 1], a -> b, <|1 -> 2|>}}, MaxGeneration -> 1,
+         {{<|1 -> 2|>, a -> b, Hold[1 + 1]}}},
         (* Created vertices are the smallest positive integers that are not in the initial state *)
         {{{1, 2}} -> {{1, 3}, {3, 2}}, {{1, 2}}, MaxGeneration -> 2,
          {{1, 3}, {3, 2}, {1, 4}, {4, 3}, {3, 5}, {5, 2}}},
@@ -103,12 +106,39 @@
         {MaxEvents -> 2.9, "MaxEvents", {0, 1, 2}},
         {{MaxEvents -> 10^100, MaxGeneration -> 1}, "Complete", {0, 1}},
         {MaxDestroyerEvents -> 0, "Complete", {0}},
+        {{MaxDestroyerEvents -> 1.5, MaxGeneration -> 2}, "Complete", {0, 1, 2, 2}},
         {{MaxDestroyerEvents -> 10^100, MaxGeneration -> 1}, "Complete", {0, 1}}},
 
       VerificationTest[
         TimeConstrained[
           GenerateSingleHistory[HypergraphSubstitutionSystem[{{1}} -> {{1}}]] @ {{1}}, 0.1, "Aborted"],
         "Aborted"],
+
+      (* An abort that is held does not stop the evaluation. *)
+      VerificationTest[
+        CheckAbort[
+          AbortProtect[
+            Abort[];
+            heldAbortResult =
+              tokens @ GenerateSingleHistory[HypergraphSubstitutionSystem[{{1}} -> {{1}}], MaxEvents -> 2] @ {{1}}
+          ],
+          heldAbortResult],
+        {{1}, {1}, {1}}],
+
+      (* Held inside Block because the unevaluated result would evolve if evaluated again after Block exits. *)
+      Function[{function, value, message},
+        VerificationTest[
+          Block[{function = value},
+            Hold[Evaluate[GenerateMultihistory[HypergraphSubstitutionSystem[{{1}} -> {{2}}], MaxEvents -> 1] @ {{1}}]]
+          ],
+          Hold[GenerateMultihistory[HypergraphSubstitutionSystem[{{1}} -> {{2}}], MaxEvents -> 1] @ {{1}}],
+          {message}],
+        HoldAll
+      ] @@@ Unevaluated @ {
+        {SetReplace`PackageScope`$libSetReplaceAvailable, False, GenerateMultihistory::noLibSetReplace},
+        {SetReplace`HypergraphSubstitutionSystem`PackagePrivate`cpp$hypergraphEvolve,
+         LibraryFunctionError["LIBRARY_FUNCTION_ERROR", 6] &,
+         GenerateMultihistory::hypergraphEvolutionFailed}},
 
       (* The same tokens and events as in WolframModel *)
 

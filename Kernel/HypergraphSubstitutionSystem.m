@@ -5,8 +5,9 @@ PackageImport["GeneralUtilities`"]
 PackageExport["HypergraphSubstitutionSystem"]
 
 SetUsage @ "
-HypergraphSubstitutionSystem[{input$1 -> output$1, input$2 -> output$2, $$}] is a rewriting system that replaces \
-hyperedges matching input$i with output$i.
+HypergraphSubstitutionSystem[input$ -> output$] is a rewriting system that replaces hyperedges matching input$ with \
+output$.
+HypergraphSubstitutionSystem[{input$1 -> output$1, input$2 -> output$2, $$}] uses multiple rules.
 * input$i and output$i are hypergraphs, i.e., lists of hyperedges, each of which is a list of vertices.
 * Vertices in the rules are placeholders. Each vertex in input$i can match any vertex, but it is the same one \
 everywhere in input$i and output$i. Vertices that are only in output$i are created by each event.
@@ -47,8 +48,8 @@ parseRules[rule : $rulePattern] := {rule};
 parseRules[rules : {$rulePattern...}] := rules;
 declareMessage[
   General::invalidHypergraphRules,
-  "Rules `rules` must be a Rule of the form {{1, 2}, {1, 3}} -> {{2, 3}} or a List of them. All expressions in the " <>
-  "second level of its sides are vertices."];
+  "Rules `rules` must be a Rule such as {{1, 2}, {1, 3}} -> {{2, 3}} or a List of them. Each side of a rule is a " <>
+  "List of hyperedges, which are Lists of vertices."];
 parseRules[rawRules_] := throw[Failure["invalidHypergraphRules", <|"rules" -> rawRules|>]];
 parseRules[rawRules___] /; !CheckArguments[HypergraphSubstitutionSystem[rawRules], 1] := throw[Failure[None, <||>]];
 
