@@ -9,9 +9,10 @@ In[] := $SetReplaceTypeGraph
 ```
 
 <img src="/Documentation/Images/$SetReplaceTypeGraph.png"
-     width="845.4"
+     width="633.6"
      alt="Out[] = Graph[...
-       AtomicStateSystem v0 -> MultisetSubstitutionSystem v0,
+       AtomicStateSystem v0 -> TokenEventSystem v0,
+       AtomicStateSystem v0 -> WolframModelEvolutionObject v2,
        MultisetSubstitutionSystem v0 -> TokenEventSystem v0,
        MultisetSubstitutionSystem v0 -> WolframModelEvolutionObject v2,
        HypergraphSubstitutionSystem v0 -> TokenEventSystem v0,

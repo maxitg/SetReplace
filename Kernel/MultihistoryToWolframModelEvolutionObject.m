@@ -14,6 +14,12 @@ declareTypeTranslation[hypergraphToWolframModelEvolutionObject,
 
 hypergraphToWolframModelEvolutionObject[multihistory_] := toWolframModelEvolutionObject[multihistory];
 
+declareTypeTranslation[atomicStateToWolframModelEvolutionObject,
+                       SetReplaceType[AtomicStateSystem, 0],
+                       SetReplaceType[WolframModelEvolutionObject, 2]];
+
+atomicStateToWolframModelEvolutionObject[multihistory_] := toWolframModelEvolutionObject[multihistory];
+
 (* Works for all systems that have rules supported by WolframModel, and contain a TokenEventSystem Multihistory. *)
 
 toWolframModelEvolutionObject[multihistory : Multihistory[_, KeyValuePattern["Rules" -> rules_]]] := With[{
