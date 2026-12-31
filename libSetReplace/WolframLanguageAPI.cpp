@@ -547,8 +547,10 @@ int setSubstitutionSystemAddRule(WolframLibraryData libData, mint argc, MArgumen
     std::vector<TokenMatcher::RuleInput> inputs;
     for (const auto& patternAndVariables : getHypergraph(libData, MArgument_getMTensor(argv[2]))) {
       if (patternAndVariables.empty()) throw LIBRARY_FUNCTION_ERROR;
-      inputs.push_back({static_cast<PatternID>(patternAndVariables[0]),
-                        std::vector<int>(patternAndVariables.begin() + 1, patternAndVariables.end())});
+      auto& input = inputs.emplace_back(TokenMatcher::RuleInput{static_cast<PatternID>(patternAndVariables[0]), {}});
+      for (size_t i = 1; i < patternAndVariables.size(); ++i) {
+        input.variables.push_back(static_cast<int>(patternAndVariables[i]));
+      }
     }
     driven->system.addRule(static_cast<RuleID>(MArgument_getInteger(argv[1])), inputs);
   });
