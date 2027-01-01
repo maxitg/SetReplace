@@ -79,7 +79,8 @@ removeTests[pattern_] := First[$anyToken] /; Or[
   !FreeQ[pattern, Verbatim[Verbatim][literal_] /; !FreeQ[HoldComplete[literal], $variableOrUnknownTest]],
   (* FreeQ and ReplaceAll don't look at keys. *)
   !FreeQ[pattern, association_Association /; And[
-    AssociationQ[Unevaluated[association]], !FreeQ[Keys[association], $variableOrUnknownTest | _Association]]]];
+    AssociationQ[Unevaluated[association]],
+    !FreeQ[Keys[association], Verbatim[Pattern][__] | $test | _Association]]]];
 removeTests[pattern_] := pattern //. {
   Verbatim[PatternTest][tested_, test_] /; !repeatableTestQ[test] :> tested,
   Verbatim[Condition][tested_, condition__] /; !repeatableConditionQ[tested, condition] :> tested};
@@ -96,11 +97,11 @@ Attributes[repeatableConditionQ] = {HoldAllComplete};
 repeatableConditionQ[pattern_, test__] := With[{
     variables = Alternatives @@ Cases[
       HoldComplete[pattern], Verbatim[Pattern][variable_Symbol, _] :> HoldPattern[variable], All, Heads -> True]},
-  repeatableTestQ @@ (HoldComplete[test] /. variables -> 0)
+  onlyContainsQ[$repeatableFunctions | variables][HoldComplete[test]]
 ];
 
 Attributes[repeatableTestQ] = {HoldAllComplete};
-repeatableTestQ[test__] := onlyContainsQ[$repeatableFunctions][HoldComplete[test]];
+repeatableTestQ[test_] := onlyContainsQ[$repeatableFunctions][HoldComplete[test]];
 
 (* These don't have side effects for tokens that satisfy inertTokenQ. *)
 $repeatableFunctions = Alternatives[
@@ -114,11 +115,12 @@ $repeatableFunctions = Alternatives[
 
 (* Whether no part of a token can evaluate to something else. Otherwise, a test can, for example, evaluate ++n in
    Hold[++n], or call a token that is a function. *)
-inertTokenQ[token_] := onlyContainsQ[List | True | False | _Symbol ? symbolWithoutValuesQ][HoldComplete[token]];
+inertTokenQ[token_] := onlyContainsQ[List | True | False | _Symbol ? inertSymbolQ][HoldComplete[token]];
 
-Attributes[symbolWithoutValuesQ] = {HoldAllComplete};
-symbolWithoutValuesQ[symbol_] :=
-  Context[symbol] =!= "System`" &&
+(* Built-in functions are protected, and don't have values. *)
+Attributes[inertSymbolQ] = {HoldAllComplete};
+inertSymbolQ[symbol_] :=
+  FreeQ[Attributes[symbol], Protected | ReadProtected] &&
     Catenate[{OwnValues[symbol], DownValues[symbol], SubValues[symbol], UpValues[symbol]}] === {};
 
 onlyContainsQ[symbols_][expr_HoldComplete] := FreeQ[

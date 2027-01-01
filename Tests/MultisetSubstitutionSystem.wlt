@@ -297,7 +297,9 @@
         {{{list_, f_} /; VectorQ[list, f]} :> {0}, {{1}, ++evaluationCount == 1 &}},
         {{_?(First[#] == 1 &)} :> {0}, Hold[++evaluationCount]},
         {{Hold[n_] /; n == 1} :> {0}, Hold[++evaluationCount]},
-        {{_?(Total[#] == 1 &)} :> {0}, <|1 :> ++evaluationCount|>}},
+        {{_?(Total[#] == 1 &)} :> {0}, <|1 :> ++evaluationCount|>},
+        {{<|_?(First[#] == 1 &) -> 2|>} :> {0}, <|Hold[++evaluationCount] -> 2|>},
+        {{HoldComplete_ /; ++evaluationCount == 1} :> {0}, 1}},
 
       (* ReplaceList evaluates conditions twice if there are default values. *)
       VerificationTest[
