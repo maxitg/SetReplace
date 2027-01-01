@@ -120,9 +120,8 @@ Check[
 
   $defaultTarget = "10%";
 
-  (* The probability that anything in the output is wrong, i.e., that any of the confidence intervals misses the actual
-     change. *)
-  $errorProbability = 0.05;
+  (* The largest probability that any of the confidence intervals misses the actual change. *)
+  $defaultErrorProbability = "5%";
 
   (* With fewer rounds, confidence intervals are too wide to be useful. *)
   $minRounds = 4;
@@ -192,10 +191,10 @@ Check[
     _ :> fail["Reference ", ref, " is not a commit."]
   }];
 
-  parseTarget[target_String] := ModuleScope[
-    percentage = If[StringMatchQ[target, NumberString ~~ "%"], ToExpression[StringDrop[target, -1]], 0];
-    If[percentage <= 0, fail["The third argument should be a percentage such as 10%, instead of ", target, "."]];
-    percentage / 100
+  parsePercentage[name_, string_String, max_] := ModuleScope[
+    percentage = If[StringMatchQ[string, NumberString ~~ "%"], ToExpression[StringDrop[string, -1]], 0];
+    If[!(0 < percentage < max), fail["The ", name, " should be a percentage such as 5%, instead of ", string, "."]];
+    percentage / 100.
   ];
 
   (* Ctrl-C makes kernels wait for an answer to a menu, which wolframscript does not show (a Wolfram weed). To work
@@ -331,7 +330,7 @@ Check[
   (* Runs rounds of tests until there is a conclusion for each of them, or until an interrupt. Each round uses new
      kernels, because some tests are consistently a few percent slower in some kernels than in others with the same
      code, so repeating them in the same kernels would not average that out. *)
-  compare[tests_, directories_, margin_] := ModuleScope[
+  compare[tests_, directories_, margin_, errorProbability_] := ModuleScope[
     results = AssociationMap[<|"Conclusion" -> "Undecided"|> &, Keys[tests]];
     logTimes = AssociationMap[{} &, Keys[tests]];
     round = 0;
@@ -380,7 +379,7 @@ Check[
             results[name] = <|"Conclusion" -> "Failed"|>;
           ,
             AppendTo[logTimes[name], Min /@ Transpose[pairs]];
-            results[name] = testResult[logTimes[name], $errorProbability / Length[tests], margin];
+            results[name] = testResult[logTimes[name], errorProbability / Length[tests], margin];
           ];
         ], repetitions];
       ];
@@ -441,17 +440,21 @@ Check[
 
   main[] := ModuleScope[
     If[!StringQ[$git], fail["Could not find git on the PATH, which is ", Environment["PATH"], "."]];
-    arguments = Rest[$ScriptCommandLine];
+    {arguments, errorProbabilityString} = Replace[Rest[$ScriptCommandLine], {
+      {before___, "--error-probability" | "-ep", value_, after___} :> {{before, after}, value},
+      all_ :> {all, $defaultErrorProbability}
+    }];
+    errorProbability = parsePercentage["error probability", errorProbabilityString, 100];
     (* The full name of the branch, as a tag named master would take precedence over it *)
     oldSHA = commitSHA[If[Length[arguments] >= 1, arguments[[1]], "refs/heads/master"]];
     newSHA = commitSHA[If[Length[arguments] >= 2, arguments[[2]], "HEAD"]];
     targetString = If[Length[arguments] >= 3, arguments[[3]], $defaultTarget];
-    margin = Log[1. + parseTarget[targetString]];
+    margin = Log[1 + parsePercentage["target", targetString, Infinity]];
 
     printLine["Old: ", oldSHA];
     printLine["New: ", newSHA];
-    If[gitOutput["status", "--porcelain", "--untracked-files=normal"] =!= "",
-      printLine["There are uncommitted changes, which are not tested."];
+    If[newSHA === commitSHA["HEAD"] && gitOutput["status", "--porcelain", "--untracked-files=normal"] =!= "",
+      printLine[$yellowColor, "Warning: uncommitted changes are not tested.", $endColor];
     ];
     printLine[""];
 
@@ -465,7 +468,7 @@ Check[
     ,
       showStatus["Checking out the commits"];
       MapThread[addWorktree, {Values[directories], {oldSHA, newSHA}}];
-      compare[heldTests, directories, margin]
+      compare[heldTests, directories, margin, errorProbability]
     ,
       (* Windows does not delete libraries while they are loaded. *)
       CloseKernels[];

@@ -273,33 +273,30 @@ it, run in the repository root:
 ```
 
 Here `oldCommit` and `newCommit` are the git SHAs or branch names to compare (`master` and `HEAD` by default), and
-`target` is the difference that is small enough to ignore (`10%` by default).
-
-The tool runs each test until it either shows that the difference is smaller than the target, or finds a statistically
-significant one. It then lists the tests that became faster or slower, and counts the rest. Percentages are changes in
-time, and differences of more than 2x are shown as factors. Their confidence intervals are in parentheses. There is
-about a 5% chance that anything at all in the output is wrong.
-
-As an example, test an optimization of multisets:
+`target` is the difference that is small enough to ignore (`10%` by default). For example:
 
 ```console
-$ ./performanceTest.wls 15bc558 1097ac4
-Old: 15bc5585dd95e60104fb1782c50f7a8d34a3c7a7
-New: 1097ac42eeaafd3cb7c585f1b822174dcd9ce492
+$ ./performanceTest.wls c4128df fe5a0bd
+Old: c4128df054117e6c3082477f78d4fc51d67afcdc
+New: fe5a0bd73bd40c41e14185f096dd84e58168a305
 
 Faster:
-  Multiset addition                   174 ms -> 1.44 ms     120x (91.6x to 158x)
-  Multiset addition, single history   206 ms -> 1.38 ms     149x (91.4x to 244x)
+  Pattern rule with a condition       332 ms ->  258 ms   -22.4% (-25.2% to -19.4%)
 
-16 of 18 tests changed by less than 10%.
+Slower:
+  Multiset addition                   154 ms ->  172 ms   +11.7% (+0.4% to +24.1%)
+  Multiset addition, single history   174 ms ->  198 ms   +14.4% (+10.4% to +18.5%)
+
+15 of 18 tests changed by less than 10%.
 ```
 
-Smaller targets take longer, up to four times as long for half the target. Other activity on the machine does not
-bias the results, as the commits take turns, but it makes them noisier, so the tool needs more time. You can press
-Ctrl-C to stop early and see the results so far.
+Smaller targets take longer, up to four times as long for half the target. You can press Ctrl-C to stop early and see
+the results so far.
 
-The commits are checked out to a temporary directory, so you can keep using the repository, but uncommitted changes are
-not tested.
+There is at most about a 5% chance that any of the results is wrong. To be more certain, add, e.g.,
+`--error-probability 0.3%` (or `-ep 0.3%`), which takes about a third longer.
+
+You can keep using the repository and the machine while it's running. Other activity only makes it take longer.
 
 The CI runs it with a target of `50%` (in performance-test).
 
