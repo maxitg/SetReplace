@@ -5,25 +5,19 @@ orbs:
   # Windows image, so check if CMAKE_GENERATOR in windows-build can be updated too.
   win: circleci/windows@5.2.0
 
-jobs:
+executors:
   # To update, set the Docker images in this file to their latest tags from https://hub.docker.com, with digests from
   #   curl -s https://hub.docker.com/v2/repositories/REPOSITORY/tags/TAG | jq -r .digest
   # REPOSITORY is, e.g., cimg/base, or library/alpine for official images. The packages installed by the jobs are not
   # pinned, as they come from the distribution of the image.
-  wolfram-language-paclet-test:
-    parameters:
-      run-tests: # if false, only build the paclet
-        type: boolean
-        default: true
-      parallelism:
-        type: integer
-        default: 5
+  wolfram-engine:
     docker:
       # To update, also follow the comment about new Wolfram Language versions in Kernel/PatternLengthBounds.m.
       - image: wolframresearch/wolframengine:15.0.0@sha256:3ac08d6aaa33e6dccdda38d14cf8a7e5c22cc84d037a1a7562900914a487ef65
         user: root
-    parallelism: << parameters.parallelism >>
 
+commands:
+  set-up-wolfram-engine:
     steps:
       - checkout
 
@@ -33,8 +27,8 @@ jobs:
             DEBIAN_FRONTEND: noninteractive # Otherwise, installing tzdata stops at a time zone prompt.
           command: |
             apt-get update
-            # g++ is for the in-place builds of the Performance Test step, and curl checks the activation server if
-            # activation fails.
+            # g++ is for the in-place builds of performance-test, and curl checks the activation server if activation
+            # fails.
             apt-get install -y g++ git curl ca-certificates
 
       - run:
@@ -44,12 +38,27 @@ jobs:
             printf 'export PATH="%s/.venv/bin:$PATH"\n' "$PWD" >> "$BASH_ENV"
 
       - run:
-          name: Test CPU Limit Wrapper
-          command: python -m pytest
-
-      - run:
           name: Activate Wolfram Engine
           command: ./scripts/activateWolframScript.sh
+
+jobs:
+  wolfram-language-paclet-test:
+    parameters:
+      run-tests: # if false, only build the paclet
+        type: boolean
+        default: true
+      parallelism:
+        type: integer
+        default: 4
+    executor: wolfram-engine
+    parallelism: << parameters.parallelism >>
+
+    steps:
+      - set-up-wolfram-engine
+
+      - run:
+          name: Test CPU Limit Wrapper
+          command: python -m pytest
 
       # The library for Linux comes from linux-build, like the ones for other platforms, so the tests run against the
       # libraries that ship.
@@ -82,21 +91,19 @@ jobs:
 
       - run:
           name: Test
-          # This assumes parallelism: 5 and would not run all tests otherwise. The last container only runs the
-          # performance test.
-          command: |
-            if [ $CIRCLE_NODE_INDEX -ne 4 ]
-            then
-              ./.circleci/withCpuLimit.py ./.circleci/test.sh
-            fi
+          # This assumes parallelism: 4 and would not run all tests otherwise.
+          command: ./.circleci/withCpuLimit.py ./.circleci/test.sh
+
+  # This builds its own libraries, so it doesn't need to wait for the build jobs.
+  performance-test:
+    executor: wolfram-engine
+
+    steps:
+      - set-up-wolfram-engine
 
       - run:
           name: Performance Test
-          command: |
-            if [ $CIRCLE_NODE_INDEX -eq 4 ]
-            then
-              ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 50%
-            fi
+          command: ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 50%
 
   lint:
     docker:
@@ -300,6 +307,8 @@ workflows:
       - cpp-test:
           name: cpp-arm64-test
           resource-class: arm.medium
+          filters: *except-master
+      - performance-test:
           filters: *except-master
       - wolfram-language-paclet-test:
           filters: *except-master

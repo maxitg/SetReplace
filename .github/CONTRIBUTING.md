@@ -301,6 +301,8 @@ Ctrl-C to stop early and see the results so far.
 The commits are checked out to a temporary directory, so you can keep using the repository, but uncommitted changes are
 not tested.
 
+The CI runs it with a target of `50%` (in performance-test).
+
 ### Code review
 
 First, if someone has assigned a `critical` pull request to you, please stop reading and review it as soon as possible (

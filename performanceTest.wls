@@ -203,7 +203,7 @@ Check[
      shell stays there, and creates the file if it gets the signal. It exits when this kernel closes its input. *)
   detectInterrupts[file_] := If[$OperatingSystem =!= "Windows",
     $interruptFile = file;
-    OpenWrite["!trap 'touch \"" <> file <> "\"' INT HUP TERM; cat > /dev/null"];
+    $interruptDetector = OpenWrite["!trap 'touch \"" <> file <> "\"' INT HUP TERM; cat > /dev/null"];
     (* setpgid is from the C library. macOS does not have a file for it, but it can be found as a dependency. *)
     ForeignFunctionLoad[$SetReplaceLibraryPath, "setpgid", {"CInt", "CInt"} -> "CInt"][0, 0];
   ];
@@ -468,6 +468,8 @@ Check[
     ,
       (* Windows does not delete libraries while they are loaded. *)
       CloseKernels[];
+      (* The shell would print errors if it got the signal after its directory is deleted. *)
+      If[Head[$interruptDetector] === OutputStream, Close[$interruptDetector]];
       removeWorktree /@ Values[directories];
     ];
 
