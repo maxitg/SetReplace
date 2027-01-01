@@ -232,6 +232,16 @@
             Range[1/2, 15/2],
         0],
 
+      (* There are too few tokens for elements after the first 20. *)
+      VerificationTest[
+        eventCount @
+          GenerateMultihistory[
+              MultisetSubstitutionSystem[
+                Join[ConstantArray[_String, 20], Catenate @ ConstantArray[{___Integer, ___String}, 20]] :> {}],
+              MaxGeneration -> 1] @
+            Range[20],
+        0],
+
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{}]] @ {1, 2},
         0],
@@ -283,11 +293,21 @@
              evaluationCount},
             {1, 1}]] @@@ {
         {{_?(#[] &)} :> {0}, ++evaluationCount == 1 &},
-        {{test_ /; test[]} :> {0}, ++evaluationCount == 1 &},
-        {{{list_, test_} /; VectorQ[list, test]} :> {0}, {{1}, ++evaluationCount == 1 &}},
+        {{f_ /; f[]} :> {0}, ++evaluationCount == 1 &},
+        {{{list_, f_} /; VectorQ[list, f]} :> {0}, {{1}, ++evaluationCount == 1 &}},
         {{_?(First[#] == 1 &)} :> {0}, Hold[++evaluationCount]},
         {{Hold[n_] /; n == 1} :> {0}, Hold[++evaluationCount]},
         {{_?(Total[#] == 1 &)} :> {0}, <|1 :> ++evaluationCount|>}},
+
+      (* ReplaceList evaluates conditions twice if there are default values. *)
+      VerificationTest[
+        evaluationCount = 0;
+        {eventCount @
+           GenerateMultihistory[
+               MultisetSubstitutionSystem[{{f_ : (++evaluationCount <= 2 &)} /; f[]} :> {0}], MaxGeneration -> 1] @
+             {{}},
+         evaluationCount},
+        {1, 2}],
 
       VerificationTest[
         evaluationCount = 0;

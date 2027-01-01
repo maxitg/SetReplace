@@ -71,6 +71,8 @@ singleTokenPattern[pattern_] := With[{patternWithoutTests = removeTests[pattern]
    except in the following cases, in which it could match less. *)
 
 removeTests[pattern_] := First[$anyToken] /; Or[
+  (* Default values are not parts of tokens, so they can have side effects in tests even if inertTokenQ is True. *)
+  !FreeQ[pattern, Verbatim[Optional][__]] && !FreeQ[pattern, $test],
   (* Except[a_] can also depend on the value of a_ from other tokens. *)
   !FreeQ[pattern, Verbatim[Except][excluded_, ___] /; !FreeQ[HoldComplete[excluded], $variableOrUnknownTest]],
   (* These are parts of the expression to match, rather than variables or tests. *)
@@ -81,6 +83,8 @@ removeTests[pattern_] := First[$anyToken] /; Or[
 removeTests[pattern_] := pattern //. {
   Verbatim[PatternTest][tested_, test_] /; !repeatableTestQ[test] :> tested,
   Verbatim[Condition][tested_, condition__] /; !repeatableConditionQ[tested, condition] :> tested};
+
+$test = Verbatim[PatternTest][__] | Verbatim[Condition][__];
 
 $variableOrUnknownTest = Alternatives[
   Verbatim[Pattern][__],
@@ -126,16 +130,24 @@ heldAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 (* All possible inputs of a rule for a given number of tokens. There can be more than one, for example, {a_, b_, b_} and
    {a_, a_, b_} for {a_ .., b_ ..}. *)
 ruleInputs[{{minLength_, maxLength_}, _}, length_] := {} /; !(minLength <= length <= maxLength);
-ruleInputs[{_, elements_}, length_] :=
-  Last @ Fold[prependElement, Prepend[ConstantArray[{}, length], {{}}], Reverse[elements]];
+ruleInputs[{_, elements_}, length_] := ModuleScope[
+  {minLengthsBefore, maxLengthsBefore} = Most[FoldList[Plus, 0, elements[[All, #]]]] & /@ {1, 2};
+  Lookup[
+    Fold[
+      prependElement,
+      <|0 -> {{}}|>,
+      Reverse @ Transpose[{elements, length - maxLengthsBefore, length - minLengthsBefore}]],
+    length,
+    {}]
+];
 
-(* The n-th element of inputsByLength is a list of all distinct inputs for n - 1 tokens. There can be many ways to split
-   tokens between elements that give the same inputs, so duplicates are deleted for each element. *)
-prependElement[inputsByLength_, {minLength_, maxLength_, input_}] := Table[
-  DeleteDuplicates @ Catenate @ Table[
-    Join[ConstantArray[input, elementLength], #] & /@ inputsByLength[[length - elementLength + 1]],
-    {elementLength, minLength, Min[maxLength, length]}],
-  {length, 0, Length[inputsByLength] - 1}];
+(* Keys of inputs are numbers of tokens, and values are lists of all distinct inputs for them. There can be many ways to
+   split tokens between elements that give the same inputs, so duplicates are deleted for each element. *)
+prependElement[inputs_, {{minLength_, maxLength_, input_}, minTotalLength_, maxTotalLength_}] := Association @ Table[
+  totalLength -> DeleteDuplicates @ Catenate @ Table[
+    Join[ConstantArray[input, length], #] & /@ Lookup[inputs, totalLength - length, {}],
+    {length, minLength, Min[maxLength, totalLength]}],
+  {totalLength, Max[minTotalLength, 0], maxTotalLength}];
 
 (* Yields {number of variables, function}. The function gives values of variables for all ways to match a token as a
    list of {heldValue[value], ...}. It is heldValue[] if the match does not restrict the variable, which happens, for
@@ -146,7 +158,7 @@ tokenPatternMatches[{HoldComplete[pattern_], variables_}] := {
   matchToken[
     RuleDelayed @@ Append[HoldComplete[HoldPattern[{pattern}]], heldValues @@ heldValue @@@ variables],
     Length[variables],
-    !FreeQ[HoldComplete[pattern], Verbatim[PatternTest][__] | Verbatim[Condition][__]]]};
+    !FreeQ[HoldComplete[pattern], $test]]};
 
 (* These are used instead of List and HoldComplete because variables can have any names, including these. *)
 Attributes[heldValues] = Attributes[heldValue] = {HoldAllComplete};
