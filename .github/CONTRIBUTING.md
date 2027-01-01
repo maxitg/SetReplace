@@ -276,9 +276,9 @@ Here `oldCommit` and `newCommit` are the git SHAs or branch names to compare (`m
 `target` is the difference that is small enough to ignore (`10%` by default).
 
 The tool runs each test until it either shows that the difference is smaller than the target, or finds a statistically
-significant one. It then lists the tests that became faster or slower, and counts the rest. The percentages are changes
-in time, so `-50.0%` is twice as fast, and `+100.0%` is twice as slow. Their confidence intervals are in parentheses.
-There is about a 5% chance that anything at all in the output is wrong.
+significant one. It then lists the tests that became faster or slower, and counts the rest. Percentages are changes in
+time, and differences of more than 2x are shown as factors. Their confidence intervals are in parentheses. There is
+about a 5% chance that anything at all in the output is wrong.
 
 As an example, test an optimization of multisets:
 
@@ -288,14 +288,15 @@ Old: 15bc5585dd95e60104fb1782c50f7a8d34a3c7a7
 New: 1097ac42eeaafd3cb7c585f1b822174dcd9ce492
 
 Faster:
-  Multiset addition                        179 ms -> 11.5 ms   -93.6% (-94.4% to -92.7%)
-  Multiset addition, single history        200 ms -> 1.24 ms   -99.4% (-99.4% to -99.3%)
+  Multiset addition                        174 ms -> 1.44 ms     120x (91.6x to 158x)
+  Multiset addition, single history        206 ms -> 1.38 ms     149x (91.4x to 244x)
 
 16 of 18 tests changed by less than 10%.
 ```
 
 Smaller targets take longer, up to four times as long for half the target. Other activity on the machine does not
-bias the results, as the commits take turns, but it makes them noisier, so the tool needs more time.
+bias the results, as the commits take turns, but it makes them noisier, so the tool needs more time. You can press
+Ctrl-C to stop early and see the results so far.
 
 The commits are checked out to a temporary directory, so you can keep using the repository, but uncommitted changes are
 not tested.

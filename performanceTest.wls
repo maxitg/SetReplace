@@ -63,7 +63,7 @@ Check[
             {14, 9, 9}}},
       {{3, 3, 3, 6}, {3, 3, 7, 3}, {3, 5, 5}, {3, 3, 1}, {3, 2, 3}, {3, 3, 3, 3, 3, 3}, {4, 6, 6}, {4, 4, 4, 4, 4, 4},
         {8, 7, 7}, {8, 8, 8, 8, 8, 8}, {1, 4, 1}, {1, 1, 1, 1, 1}, {2, 2, 8}, {2, 2}},
-      64],
+      32],
     "Growing mesh (few matches)" -> WolframModel[
       {{1, 2, 2}, {3, 1, 4}} -> {{2, 5, 2}, {2, 3, 5}, {4, 5, 5}}, Automatic, <|"MaxEvents" -> 10000|>],
     "Mesh with many matches" -> WolframModel[
@@ -114,6 +114,7 @@ Check[
 
   $redColor = "\033[0;31m";
   $greenColor = "\033[0;32m";
+  $yellowColor = "\033[1;33m";
   $cyanColor = "\033[0;36m";
   $endColor = "\033[0m";
 
@@ -126,14 +127,43 @@ Check[
   (* With fewer rounds, confidence intervals are too wide to be useful. *)
   $minRounds = 4;
 
+  (* Each round runs each test at least this many times with the old and the new code, and uses the fastest runs. Other
+     processes can only make tests slower, and the first run in a kernel can have one-time costs. *)
+  $minRepetitions = 2;
+
+  (* Progress is only shown on a terminal. CI might have one too, but it keeps every update in its log. *)
+  $terminalQ = $OperatingSystem =!= "Windows" && Environment["CI"] =!= "true" && Run["test -t 1"] === 0;
+
   (* Print uses a different channel, so its output can appear in a wrong order relative to WriteString. *)
   printLine[text___] := WriteString["stdout", text, "\n"];
-  showStatus[status___] := WriteString["stdout", "\r\033[K", $cyanColor, status, $endColor];
-  clearStatus[] := WriteString["stdout", "\r\033[K"];
+
+  (* Shows lines in place of the ones that it showed before. They should fit the terminal, because the cursor can't move
+     back to the lines that were scrolled out of it. So, this drops the first lines and disables wrapping. *)
+  $progressLineCount = 0;
+  showProgress[lines_List] := If[$terminalQ,
+    With[{visibleLines = Take[lines, -Min[Length[lines], $terminalHeight - 1]]},
+      WriteString["stdout",
+        "\r", If[$progressLineCount > 0, "\033[" <> ToString[$progressLineCount] <> "A", ""],
+        "\033[?7l", StringJoin[# <> "\033[K\n" & /@ visibleLines], "\033[?7h\033[J"];
+      $progressLineCount = Length[visibleLines];
+    ];
+  ];
+  showStatus[status___] := showProgress[{StringJoin[$cyanColor, status, $endColor]}];
+  clearProgress[] := showProgress[{}];
+
+  updateTerminalHeight[] := If[$terminalQ,
+    $terminalHeight = First[
+      Cases[
+        FromDigits /@ StringCases[
+          RunProcess[{"sh", "-c", "stty size < /dev/tty"}, "StandardOutput"], StartOfString ~~ DigitCharacter..],
+        _ ? Positive],
+      24];
+  ];
+  updateTerminalHeight[];
 
   (* Stops the script, but lets it clean up first. *)
   fail[message__] := (
-    clearStatus[];
+    clearProgress[];
     printLine[$redColor, message, $endColor];
     Throw[$Failed, fail]
   );
@@ -168,6 +198,21 @@ Check[
     percentage / 100
   ];
 
+  (* Ctrl-C makes kernels wait for an answer to a menu, which wolframscript does not show (a Wolfram weed). To work
+     around that, this moves them, including the ones launched later, out of the process group that gets the signal. The
+     shell stays there, and creates the file if it gets the signal. It exits when this kernel closes its input. *)
+  detectInterrupts[file_] := If[$OperatingSystem =!= "Windows",
+    $interruptFile = file;
+    OpenWrite["!trap 'touch \"" <> file <> "\"' INT HUP TERM; cat > /dev/null"];
+    (* setpgid is from the C library. macOS does not have a file for it, but it can be found as a dependency. *)
+    ForeignFunctionLoad[$SetReplaceLibraryPath, "setpgid", {"CInt", "CInt"} -> "CInt"][0, 0];
+  ];
+
+  stopIfInterrupted[] := If[StringQ[$interruptFile] && FileExistsQ[$interruptFile], Throw[Null, interrupt]];
+
+  (* The name is followed by the process ID, so that the next runs can tell if the directory is still used. *)
+  $directoryName = "SetReplacePerformanceTest-";
+
   (* Checks out a commit to a new directory, so that the current checkout can be used while the script is running. *)
   addWorktree[directory_, sha_] := (
     (* This checks out with reset, because checkout runs git hooks, which could still be running during the tests. *)
@@ -179,12 +224,23 @@ Check[
     ];
   );
 
-  removeWorktrees[parentDirectory_, directories_] := (
-    (* Windows does not delete libraries while they are loaded. *)
-    CloseKernels[];
-    git["worktree", "remove", "--force", #] & /@ directories;
-    DeleteDirectory[parentDirectory, DeleteContents -> True];
+  removeWorktree[directory_] := (
+    git["worktree", "remove", "--force", directory];
+    (* This is the directory with both worktrees, so it might have been deleted already. *)
+    If[DirectoryQ[DirectoryName[directory]], DeleteDirectory[DirectoryName[directory], DeleteContents -> True]];
   );
+
+  (* Removes the worktrees of the runs that did not do it themselves, e.g., because they were killed. *)
+  removeStaleWorktrees[] := ModuleScope[
+    processIDs = StringCases[
+      gitOutput["worktree", "list", "--porcelain"],
+      StartOfLine ~~ "worktree " ~~ directory : (Except["\n"]... ~~ $directoryName ~~ id : DigitCharacter.. ~~
+        "/" ~~ ("old" | "new")) ~~ EndOfLine :> (directory -> FromDigits[id])];
+    If[processIDs =!= {},
+      usedIDs = DeleteCases[#["PID"] & /@ SystemProcesses[], $ProcessID];
+      removeWorktree /@ Keys[Select[Association[processIDs], !MemberQ[usedIDs, #] &]];
+    ];
+  ];
 
   (* Returns new kernels with the code from each of the directories. *)
   launchKernels[directories_] := ModuleScope[
@@ -206,16 +262,16 @@ Check[
     Quiet @ Check[Max[First @ AbsoluteTiming @ ReleaseHold @ test, 1.*^-6], $Failed],
     kernel];
 
-  (* Student's t confidence interval for the mean of differences. Tests stop when their interval is conclusive, and if
+  (* Student's t confidence interval for a mean of count values. Tests stop when their interval is conclusive, and if
      every check used the entire error probability, one of them would eventually be wrong by chance. So, the k-th check
      only uses 1 / (k (k + 1)) of it, which adds up to 1 for any number of checks. *)
-  confidenceInterval[differences_, errorProbability_] := ModuleScope[
-    count = Length[differences];
-    check = count - $minRounds + 1;
-    If[check < 1, Return[{-Infinity, Infinity}]];
-    quantile = Quantile[StudentTDistribution[count - 1], 1 - errorProbability / (check * (check + 1)) / 2];
-    Mean[differences] + {-1, 1} * quantile * StandardDeviation[differences] / Sqrt[count]
-  ];
+  confidenceInterval[count_, mean_, standardDeviation_, errorProbability_] :=
+    mean + {-1, 1} * studentTQuantile[count, errorProbability] * standardDeviation / Sqrt[count];
+
+  studentTQuantile[count_, errorProbability_] := studentTQuantile[count, errorProbability] =
+    With[{check = count - $minRounds + 1},
+      Quantile[StudentTDistribution[count - 1], 1 - errorProbability / (check * (check + 1)) / 2]
+    ];
 
   (* margin is the largest Log[newTime / oldTime] to ignore, even if it is statistically significant. An interval
      narrower than the margin is always conclusive, so every test stops eventually. *)
@@ -223,88 +279,164 @@ Check[
     -margin < low && high < margin, "Same",
     high < 0, "Faster",
     low > 0, "Slower",
-    True, "Unknown"
+    True, "Undecided"
   ];
 
-  (* Returns {Log[oldTime], Log[newTime]} for each of the tests, or $Failed if there are messages with the old code. The
-     old and the new code run one right after the other, so that changes in the system load affect both. *)
-  timePairs[tests_, kernels_, status_] := ModuleScope[
-    Association @ KeyValueMap[Function[{name, test},
-      showStatus[status, name];
-      (* Random order, here and in compare, prevents systematic differences between the first and the second. *)
-      times = AssociationMap[timeTest[test, kernels[#]] &, RandomSample[{"Old", "New"}]];
-      If[times["New"] === $Failed,
-        clearStatus[];
-        ParallelEvaluate[ReleaseHold[test];, kernels["New"]]; (* This shows the messages, as timeTest hides them. *)
-        fail["Messages occurred while running \"", name, "\" with the new code."];
-      ];
-      name -> If[times["Old"] === $Failed, $Failed, Log[Lookup[times, {"Old", "New"}]]]
-    ], tests]
-  ];
-
-  (* Runs rounds of tests until there is a conclusion for each of them. Each round uses new kernels, because some tests
-     are consistently a few percent slower in some kernels than in others with the same code, so repeating them in the
-     same kernels would not average that out. *)
-  compare[tests_, directories_, margin_] := ModuleScope[
-    (* Building the library now keeps it out of launchTime. *)
-    showStatus["Building libSetReplace"];
-    launchKernels[Values[directories]];
-
-    (* These have a pair of times from timePairs for each round. *)
-    logTimes = AssociationMap[{} &, Keys[tests]];
-    results = <||>;
-    round = 0;
-    While[Length[results] < Length[tests],
-      round++;
-      status = StringTemplate["[`1`/`2`] Round `3`: "][Length[results], Length[tests], round];
-      showStatus[status, "loading SetReplace"];
-      {launchTime, kernels} = AbsoluteTiming @ With[{order = RandomSample[{"Old", "New"}]},
-        AssociationThread[order -> launchKernels[Lookup[directories, order]]]
-      ];
-
-      (* If only a few tests are left, repeat them, so that most of the time is not spent launching kernels. *)
-      undecided = KeyDrop[tests, Keys[results]];
-      repetitions = {};
-      measuringStart = AbsoluteTime[];
-      While[repetitions === {} || AbsoluteTime[] - measuringStart < launchTime,
-        AppendTo[repetitions, timePairs[undecided, kernels, status]];
-      ];
-
-      KeyValueMap[Function[{name, pairs},
-        If[MemberQ[pairs, $Failed],
-          results[name] = <|"Conclusion" -> "Failed"|>;
-        ,
-          AppendTo[logTimes[name], Median[pairs]];
-          interval = confidenceInterval[#2 - #1 & @@@ logTimes[name], $errorProbability / Length[tests]];
-          conclusion = intervalConclusion[interval, margin];
-          If[conclusion =!= "Unknown",
-            results[name] = <|
-              "Conclusion" -> conclusion, "Times" -> Exp[Mean[logTimes[name]]], "Ratios" -> Exp[interval]|>;
-          ];
-        ];
-      ], Merge[repetitions, Identity]];
+  (* logTimes are {Log[oldTime], Log[newTime]} for each round. *)
+  testResult[logTimes_, errorProbability_, margin_] := ModuleScope[
+    times = Exp[Mean[logTimes]];
+    count = Length[logTimes];
+    If[count < $minRounds,
+      Return[<|"Conclusion" -> "Undecided", "Times" -> times, "RemainingRounds" -> $minRounds - count|>]
     ];
-    clearStatus[];
+    differences = #2 - #1 & @@@ logTimes;
+    interval[rounds_, mean_] := confidenceInterval[rounds, mean, StandardDeviation[differences], errorProbability];
+    (* The estimate assumes that the standard deviation stays the same, and that the mean either does too, or approaches
+       zero, whichever is conclusive sooner. *)
+    mean = Mean[differences];
+    rounds = count;
+    While[
+      intervalConclusion[interval[rounds, mean], margin] === "Undecided" &&
+        intervalConclusion[interval[rounds, mean * count / rounds], margin] === "Undecided",
+      rounds++;
+    ];
+    <|
+      "Conclusion" -> intervalConclusion[interval[count, mean], margin],
+      "Times" -> times,
+      "Ratios" -> Exp[interval[count, mean]],
+      "RemainingRounds" -> rounds - count|>
+  ];
+
+  (* Returns {Log[oldTime], Log[newTime]}, or $Failed if there are messages with the old code. The old and the new code
+     run one right after the other, so that changes in the system load affect both. *)
+  timePair[name_, test_, kernels_] := ModuleScope[
+    (* Random order, here and in compare, prevents systematic differences between the first and the second. *)
+    times = AssociationMap[timeTest[test, kernels[#]] &, RandomSample[{"Old", "New"}]];
+    If[times["New"] === $Failed,
+      clearProgress[];
+      ParallelEvaluate[ReleaseHold[test];, kernels["New"]]; (* This shows the messages, as timeTest hides them. *)
+      fail["Messages occurred while running \"", name, "\" with the new code."];
+    ];
+    If[times["Old"] === $Failed, $Failed, Log[Lookup[times, {"Old", "New"}]]]
+  ];
+
+  selectConclusion[results_, conclusion_] := Select[results, #["Conclusion"] === conclusion &];
+
+  (* Each round launches kernels, and then runs the tests for at least as long, see compare. *)
+  remainingTime[undecided_, launchTime_] := Total @ Table[
+    launchTime + Max[
+      launchTime, $minRepetitions * Total[Select[undecided, #["RemainingRounds"] >= round &][[All, "Times"]], 2]],
+    {round, Max[undecided[[All, "RemainingRounds"]]]}];
+
+  (* Runs rounds of tests until there is a conclusion for each of them, or until an interrupt. Each round uses new
+     kernels, because some tests are consistently a few percent slower in some kernels than in others with the same
+     code, so repeating them in the same kernels would not average that out. *)
+  compare[tests_, directories_, margin_] := ModuleScope[
+    results = AssociationMap[<|"Conclusion" -> "Undecided"|> &, Keys[tests]];
+    logTimes = AssociationMap[{} &, Keys[tests]];
+    round = 0;
+    launchTime = None;
+    Catch[
+      (* Building the library now keeps it out of launchTime. *)
+      showStatus["Building libSetReplace"];
+      launchKernels[Values[directories]];
+      stopIfInterrupted[];
+
+      While[(undecided = selectConclusion[results, "Undecided"]) =!= <||>,
+        round++;
+        updateTerminalHeight[];
+        If[!$terminalQ, printLine["Round ", round, ", undecided tests: ", Length[undecided]]];
+        endTime = If[round == 1, None, AbsoluteTime[] + remainingTime[undecided, launchTime]];
+        showRoundProgress[activity_] := showProgress @ Join[
+          resultLines[results, True],
+          {StringJoin[
+            $cyanColor, "[", ToString[Length[tests] - Length[undecided]], "/", ToString[Length[tests]], "] Round ",
+            ToString[round], ", ", activity,
+            If[endTime === None,
+              ""
+            ,
+              If[round <= $minRounds, ", at least ", ", up to "] <> formatDuration[endTime - AbsoluteTime[]] <> " left"
+            ],
+            $endColor]}];
+
+        showRoundProgress["launching kernels"];
+        {launchTime, kernels} = AbsoluteTiming @ With[{order = RandomSample[{"Old", "New"}]},
+          AssociationThread[order -> launchKernels[Lookup[directories, order]]]
+        ];
+
+        (* If only a few tests are left, repeat them more, so that most of the time is not spent launching kernels. *)
+        repetitions = AssociationMap[{} &, Keys[undecided]];
+        measuringStart = AbsoluteTime[];
+        While[Min[Length /@ repetitions] < $minRepetitions || AbsoluteTime[] - measuringStart < launchTime,
+          MapIndexed[Function[{name, index},
+            stopIfInterrupted[];
+            showRoundProgress[StringTemplate["test `1` of `2`: `3`"][First[index], Length[undecided], name]];
+            AppendTo[repetitions[name], timePair[name, tests[name], kernels]];
+          ], Keys[undecided]];
+        ];
+
+        KeyValueMap[Function[{name, pairs},
+          If[MemberQ[pairs, $Failed],
+            results[name] = <|"Conclusion" -> "Failed"|>;
+          ,
+            AppendTo[logTimes[name], Min /@ Transpose[pairs]];
+            results[name] = testResult[logTimes[name], $errorProbability / Length[tests], margin];
+          ];
+        ], repetitions];
+      ];
+    ,
+      interrupt
+    ];
+    If[$terminalQ, clearProgress[], printLine[""]];
     results
   ];
 
+  formatNumber[number_] := StringDelete[ToString[DecimalForm[N[number], 3]], "." ~~ EndOfString];
   formatTime[time_] := If[time < 1, formatNumber[1000 * time] <> " ms", formatNumber[time] <> " s"];
-  formatNumber[number_] := StringDelete[ToString[NumberForm[number, 3]], "." ~~ EndOfString];
-
-  formatChange[ratio_] := ToString[DecimalForm[100. * (ratio - 1), {Infinity, 1}, NumberSigns -> {"-", "+"}]] <> "%";
-
-  printChanges[results_, conclusion_, color_] := With[{selected = Select[results, #["Conclusion"] === conclusion &]},
-    If[Length[selected] > 0,
-      printLine[color, conclusion, ":", $endColor];
-      KeyValueMap[
-        printLine[
-          "  ", StringPadRight[#1, 40], StringRiffle[StringPadLeft[formatTime[#], 7] & /@ #2["Times"], " -> "], "  ",
-          color, StringPadLeft[formatChange[Divide @@ Reverse[#2["Times"]]], 7], $endColor,
-          " (", StringRiffle[formatChange /@ #2["Ratios"], " to "], ")"] &,
-        selected];
-      printLine[""];
-    ];
+  formatDuration[seconds_] := With[{rounded = Max[0, Round[seconds]]},
+    If[rounded >= 60, ToString[Quotient[rounded, 60]] <> "m ", ""] <> ToString[Mod[rounded, 60]] <> "s"
   ];
+  formatPercentage[ratio_] :=
+    ToString[DecimalForm[100. * (ratio - 1), {Infinity, 1}, NumberSigns -> {"-", "+"}]] <> "%";
+  formatFactor[factor_] := formatNumber[factor] <> "x";
+
+  (* Returns strings for the ratio of times and its confidence interval. Large changes are easier to read as factors,
+     but these don't show the direction, so undecided tests always use percentages. *)
+  formatChange[ratio_, interval_, conclusion_] := Which[
+    conclusion === "Slower" && ratio >= 2, {formatFactor[ratio], formatFactor /@ interval},
+    conclusion === "Faster" && ratio <= 1/2, {formatFactor[1 / ratio], formatFactor /@ Reverse[1 / interval]},
+    True, {formatPercentage[ratio], formatPercentage /@ interval}
+  ];
+
+  resultLine[name_, result_, color_, showRemainingQ_] := ModuleScope[
+    If[!KeyExistsQ[result, "Times"], Return["  " <> name]];
+    {change, interval} =
+      formatChange[Divide @@ Reverse[result["Times"]], Lookup[result, "Ratios", {}], result["Conclusion"]];
+    StringJoin[
+      "  ", StringPadRight[name, 40], StringRiffle[StringPadLeft[formatTime[#], 7] & /@ result["Times"], " -> "], "  ",
+      color, StringPadLeft[change, 7], $endColor,
+      If[interval === {}, "", " (" <> StringRiffle[interval, " to "] <> ")"],
+      If[showRemainingQ && result["Conclusion"] === "Undecided" && interval =!= {},
+        StringTemplate[", up to `1` more round`2`"][
+          result["RemainingRounds"], If[result["RemainingRounds"] === 1, "", "s"]]
+      ,
+        ""
+      ]]
+  ];
+
+  (* Each of the changed and undecided tests, grouped by conclusion *)
+  resultLines[results_, showRemainingQ_ : False] := Catenate @ KeyValueMap[Function[{conclusion, color},
+    With[{selected = selectConclusion[results, conclusion]},
+      If[selected === <||>,
+        {}
+      ,
+        Join[
+          {color <> conclusion <> ":" <> $endColor},
+          KeyValueMap[resultLine[#1, #2, color, showRemainingQ] &, selected],
+          {""}]
+      ]
+    ]
+  ], <|"Faster" -> $greenColor, "Slower" -> $redColor, "Undecided" -> $yellowColor|>];
 
   main[] := ModuleScope[
     If[!StringQ[$git], fail["Could not find git on the PATH, which is ", Environment["PATH"], "."]];
@@ -323,26 +455,32 @@ Check[
     printLine[""];
 
     heldTests = Association @ Cases[tests, HoldPattern[name_ -> test_] :> (name -> Hold[test]), {2}];
-    parentDirectory = CreateDirectory[];
+    removeStaleWorktrees[];
+    parentDirectory = CreateDirectory[FileNameJoin[{$TemporaryDirectory, $directoryName <> ToString[$ProcessID]}]];
     (* These have the same length, because the length of a path can affect performance. *)
     directories = FileNameJoin[{parentDirectory, #}] & /@ <|"Old" -> "old", "New" -> "new"|>;
     results = Internal`WithLocalSettings[
-      Null
+      detectInterrupts[FileNameJoin[{parentDirectory, "interrupted"}]]
     ,
       showStatus["Checking out the commits"];
       MapThread[addWorktree, {Values[directories], {oldSHA, newSHA}}];
       compare[heldTests, directories, margin]
     ,
-      removeWorktrees[parentDirectory, Values[directories]]
+      (* Windows does not delete libraries while they are loaded. *)
+      CloseKernels[];
+      removeWorktree /@ Values[directories];
     ];
 
-    printChanges[results, "Faster", $greenColor];
-    printChanges[results, "Slower", $redColor];
-    counts = Counts[Lookup[Values[results], "Conclusion"]];
-    printLine[Lookup[counts, "Same", 0], " of ", Length[results], " tests changed by less than ", targetString, "."];
-    failed = Keys[Select[results, #["Conclusion"] === "Failed" &]];
+    printLine /@ resultLines[results];
+    counts = Join[<|"Same" -> 0, "Undecided" -> 0|>, Counts[Values[results][[All, "Conclusion"]]]];
+    printLine[counts["Same"], " of ", Length[results], " tests changed by less than ", targetString, "."];
+    failed = Keys[selectConclusion[results, "Failed"]];
     If[failed =!= {},
       printLine["Not compared, because of messages with the old code: ", StringRiffle[failed, ", "], "."];
+    ];
+    If[counts["Undecided"] > 0,
+      printLine["Interrupted, undecided tests: ", counts["Undecided"], "."];
+      Exit[130];
     ];
   ];
 

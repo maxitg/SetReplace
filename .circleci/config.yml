@@ -17,7 +17,7 @@ jobs:
         default: true
       parallelism:
         type: integer
-        default: 4
+        default: 5
     docker:
       # To update, also follow the comment about new Wolfram Language versions in Kernel/PatternLengthBounds.m.
       - image: wolframresearch/wolframengine:15.0.0@sha256:3ac08d6aaa33e6dccdda38d14cf8a7e5c22cc84d037a1a7562900914a487ef65
@@ -82,13 +82,18 @@ jobs:
 
       - run:
           name: Test
-          # This assumes parallelism: 4 and would not run all tests otherwise.
-          command: ./.circleci/withCpuLimit.py ./.circleci/test.sh
+          # This assumes parallelism: 5 and would not run all tests otherwise. The last container only runs the
+          # performance test.
+          command: |
+            if [ $CIRCLE_NODE_INDEX -ne 4 ]
+            then
+              ./.circleci/withCpuLimit.py ./.circleci/test.sh
+            fi
 
       - run:
           name: Performance Test
           command: |
-            if [ $CIRCLE_NODE_INDEX -eq 0 ]
+            if [ $CIRCLE_NODE_INDEX -eq 4 ]
             then
               ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 50%
             fi
