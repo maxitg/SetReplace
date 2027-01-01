@@ -25,9 +25,16 @@ testSymbolLeak[testHead_, expr_, opts___] :=
   testHead[
     Module[{Global`before, Global`after},
       expr; (* symbols might get created at the first run due to initialization *)
-      Global`before = Length[Names["*`*"]];
-      expr;
-      Global`after = Length[Names["*`*"]];
+      (* The kernel sometimes loads packages in the background, which creates hundreds of symbols. However, it only does
+         that once, whereas actual leaks usually happen every time. The ones that don't might not be detected. *)
+      Do[
+        Global`before = Length[Names["*`*"]];
+        expr;
+        Global`after = Length[Names["*`*"]];
+        If[Global`after === Global`before, Break[]];
+      ,
+        3
+      ];
       Global`after - Global`before
     ],
     0,
