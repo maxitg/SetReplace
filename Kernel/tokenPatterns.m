@@ -49,29 +49,57 @@ parseElement[HoldComplete[Verbatim[Pattern][_Symbol, pattern : _BlankSequence | 
   parseElement[HoldComplete[pattern]];
 parseElement[HoldComplete[Verbatim[BlankSequence][head___]]] := {1, Infinity, {HoldComplete[Blank[head]], {}}};
 parseElement[HoldComplete[Verbatim[BlankNullSequence][head___]]] := {0, Infinity, {HoldComplete[Blank[head]], {}}};
-(* All repetitions have the same values of variables. *)
-parseElement[HoldComplete[Verbatim[Repeated][pattern_]]] := parseRepeated[1, HoldComplete[pattern]];
-parseElement[HoldComplete[Verbatim[RepeatedNull][pattern_]]] := parseRepeated[0, HoldComplete[pattern]];
-parseElement[element : HoldComplete[pattern_]] := With[{lengthBounds = PatternLengthBounds[HoldPattern[{pattern}]]},
-  Append[lengthBounds, If[lengthBounds === {1, 1}, singleTokenPattern[element], $anyToken]]
-];
+parseElement[element : HoldComplete[pattern_]] := Append[
+  PatternLengthBounds[HoldPattern[{pattern}]],
+  singleTokenPattern @ Replace[
+    element,
+    (* All repetitions have the same values of variables. *)
+    HoldComplete[Verbatim[Repeated][repeated_] | Verbatim[RepeatedNull][repeated_]] :> HoldComplete[repeated]]];
 
-parseRepeated[minLength_, HoldComplete[pattern_]] := {
-  minLength,
-  Infinity,
-  If[PatternLengthBounds[HoldPattern[{pattern}]] === {1, 1}, singleTokenPattern[HoldComplete[pattern]], $anyToken]};
-
-singleTokenPattern[pattern_] := If[FreeQ[pattern, Verbatim[Except][excluded_, ___] /; hasVariablesQ[excluded]],
-  {pattern,
+singleTokenPattern[HoldComplete[pattern_]] /; PatternLengthBounds[HoldPattern[{pattern}]] =!= {1, 1} := $anyToken;
+singleTokenPattern[pattern_] := With[{patternWithoutTests = removeTests[pattern]},
+  {patternWithoutTests,
    DeleteDuplicates @
-     Cases[pattern, Verbatim[Pattern][variable_Symbol, _] :> HoldComplete[variable], All, Heads -> True]}
-,
-  (* Except[a_] can depend on the value of a_ from other tokens. *)
-  $anyToken
+     Cases[patternWithoutTests, Verbatim[Pattern][variable_Symbol, _] :> HoldComplete[variable], All, Heads -> True]}
 ];
 
-Attributes[hasVariablesQ] = {HoldAllComplete};
-hasVariablesQ[pattern_] := !FreeQ[HoldComplete[pattern], Verbatim[Pattern][__]];
+(* A test can be random or have side effects, so it is only used here if it is known that evaluating it again in the
+   rule does not change anything. Without the other tests, a pattern matches everything that it matches with them,
+   except in the following cases, in which it could match less. *)
+
+removeTests[pattern_] := First[$anyToken] /; Or[
+  (* Except[a_] can also depend on the value of a_ from other tokens. *)
+  !FreeQ[pattern, Verbatim[Except][excluded_, ___] /; !FreeQ[HoldComplete[excluded], $variableOrUnknownTest]],
+  (* These are parts of the expression to match, rather than variables or tests. *)
+  !FreeQ[pattern, Verbatim[Verbatim][literal_] /; !FreeQ[HoldComplete[literal], $variableOrUnknownTest]]];
+removeTests[pattern_] := pattern //. {
+  Verbatim[PatternTest][tested_, test_] /; !repeatableTestQ[test] :> tested,
+  Verbatim[Condition][tested_, condition__] /; !repeatableConditionQ[tested, condition] :> tested};
+
+$variableOrUnknownTest = Alternatives[
+  Verbatim[Pattern][__],
+  Verbatim[PatternTest][_, test_] /; !repeatableTestQ[test],
+  Verbatim[Condition][tested_, condition__] /; !repeatableConditionQ[tested, condition]];
+
+(* A condition can also use variables from outside of its pattern, which might be in other tokens. *)
+Attributes[repeatableConditionQ] = {HoldAllComplete};
+repeatableConditionQ[pattern_, test__] := With[{
+    variables = Alternatives @@ Cases[
+      HoldComplete[pattern], Verbatim[Pattern][variable_Symbol, _] :> HoldPattern[variable], All, Heads -> True]},
+  repeatableTestQ @@ (HoldComplete[test] /. variables -> True)
+];
+
+Attributes[repeatableTestQ] = {HoldAllComplete};
+repeatableTestQ[test__] := FreeQ[HoldComplete[test], Except[HoldComplete | $repeatableFunctions, _Symbol]];
+
+$repeatableFunctions = Alternatives[
+  Function, Slot, List, True, False, And, Or, Not, Xor,
+  Equal, Unequal, SameQ, UnsameQ, Less, LessEqual, Greater, GreaterEqual, Inequality,
+  Positive, Negative, NonPositive, NonNegative,
+  Plus, Times, Power, Subtract, Divide, Minus, Mod, Quotient, Abs, Sign, Min, Max, Total,
+  Length, First, Last, Part, Head, Integer, Rational, Real, String, Symbol,
+  EvenQ, OddQ, PrimeQ, Divisible, IntegerQ, NumberQ, NumericQ, ExactNumberQ, InexactNumberQ,
+  StringQ, AtomQ, ListQ, VectorQ, MatrixQ, MemberQ, OrderedQ, DuplicateFreeQ];
 
 (* All possible inputs of a rule for a given number of tokens. There can be more than one, for example, {a_, b_, b_} and
    {a_, a_, b_} for {a_ .., b_ ..}. *)
@@ -92,20 +120,16 @@ elementLengths[{{minLength_, maxLength_}, rest___}, length_] := Catenate @ Table
    list of {HoldComplete[value], ...}. The value is HoldComplete[] if the match does not restrict the variable, which
    happens, for example, if it is only in some of the Alternatives. *)
 
-tokenPatternMatches[{HoldComplete[pattern_], {}}] :=
-  {0, tryMatching[{}, If[MatchQ[{#}, HoldPattern[{pattern}]], {{}}, {}] &]};
+tokenPatternMatches[{HoldComplete[pattern_], variables_}] := {
+  Length[variables],
+  matchToken[RuleDelayed @@ Append[HoldComplete[HoldPattern[{pattern}]], variables], variables]};
 
-tokenPatternMatches[{HoldComplete[pattern_], variables_}] := With[{
-    rule = RuleDelayed @@ Append[HoldComplete[HoldPattern[{pattern}]], variables]},
-  {Length[variables],
-   tryMatching[
-     ConstantArray[HoldComplete[], Length[variables]],
-     DeleteDuplicates[removeUnusedVariables[variables] /@ ReplaceList[{#}, rule]] &]}
-];
+(* This is not a pure function, because both patterns and tokens can contain Slot. *)
+matchToken[rule_, variables_][token_] := tryMatching[
+  ConstantArray[HoldComplete[], Length[variables]],
+  DeleteDuplicates @ ReplaceList[{token}, rule, If[variables === {}, 1, Infinity]]];
 
-(* Variables without values are sometimes left as they are. It is not a problem if that actually is the value. *)
-removeUnusedVariables[variables_][values_] := MapThread[If[#1 === #2, HoldComplete[], #1] &, {values, variables}];
-
-(* If there are messages, for example, from a condition, we can't tell if the token matches, so it is always a
-   candidate. Then, the rule shows the same messages if it gets the same token. *)
-tryMatching[noValues_, function_][token_] := Quiet @ Check[function[token], {noValues}];
+(* If there are messages, for example, because the pattern is invalid, we can't tell if the token matches, so it is
+   always a candidate. Then, the rule shows the same messages if it gets the same token. *)
+Attributes[tryMatching] = {HoldRest};
+tryMatching[noValues_, matches_] := Quiet @ Check[matches, {noValues}];

@@ -509,8 +509,14 @@ std::vector<SetSubstitutionSystem::PatternMatchesPtr> getPatternMatches(
   for (mint token = 0; token < tokensCount; ++token) {
     auto patternMatches = std::make_shared<TokenPatternMatches>(patternVariableCounts.size());
     for (size_t pattern = 0; pattern < patternVariableCounts.size(); ++pattern) {
-      for (auto waysCount = getData(tensorData, tensorLength, readIndex++); waysCount > 0; --waysCount) {
-        auto& values = (*patternMatches)[pattern].emplace_back(patternVariableCounts[pattern]);
+      const auto waysCount = getData(tensorData, tensorLength, readIndex++);
+      const auto variablesCount = static_cast<mint>(patternVariableCounts[pattern]);
+      // There is only one way to match a pattern without variables.
+      const mint maxWaysCount = variablesCount == 0 ? 1 : (tensorLength - readIndex) / variablesCount;
+      if (waysCount < 0 || waysCount > maxWaysCount) throw LIBRARY_FUNCTION_ERROR;
+      auto& ways = (*patternMatches)[pattern];
+      ways.assign(waysCount, std::vector<ValueID>(variablesCount));
+      for (auto& values : ways) {
         for (auto& value : values) value = getData(tensorData, tensorLength, readIndex++);
       }
     }

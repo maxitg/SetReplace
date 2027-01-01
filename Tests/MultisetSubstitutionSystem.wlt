@@ -180,16 +180,32 @@
          {x_List /; Total[x] == 5 :> {x}, {MaxGeneration -> 1, MaxEventInputs -> 2}, {1, 2, 3, 4, 5},
           {{5}, {1, 4}, {4, 1}, {2, 3}, {3, 2}}},
          {Except[{1, 2}, {a_, b_}] /; a < b :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {4, 5, 5, 6, 7}},
-         {Verbatim[{_, __}] :> {0}, MaxGeneration -> 1, {_, __, 1}, {0}}},
+         {Verbatim[{_, __}] :> {0}, MaxGeneration -> 1, {_, __, 1}, {0}},
+         {{x_ | 1, f[x_]} :> {x}, MaxGeneration -> 1, {1, f[2]}, {2}},
+         {{Repeated[___], 1} :> {0}, {MaxGeneration -> 1, MaxEventInputs -> 1}, {1, 2}, {0}},
+         {{HoldComplete[Slot[1]]} :> {0}, MaxGeneration -> 1, {HoldComplete[Slot[1]], HoldComplete[1]}, {0}},
+         {{f[x_, Slot[1]]} :> {x}, MaxGeneration -> 1, {f[3, Slot[1]], f[4, 5]}, {3}},
+         {{x_?(Mod[#, 3] == 1 &)} :> {10 x}, MaxGeneration -> 1, Range[5], {10, 40}},
+         {{x : Except[_?EvenQ]} :> {10 x}, MaxGeneration -> 1, Range[5], {10, 30, 50}},
+         {{x : Except[_?(Function[n, n > 2])]} :> {10 x}, MaxGeneration -> 1, Range[5], {10, 20}}},
 
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{{1}} :> {}], MaxGeneration -> 1] @ {{1}}, 1],
 
-      (* The number of inputs is not limited, but there are not enough tokens for more than 3. *)
+      Function[literal,
+          VerificationTest[
+            eventCount @
+              GenerateMultihistory[MultisetSubstitutionSystem[{Verbatim[literal], x_} :> {0}], MaxGeneration -> 1] @
+                {literal, 1, 2},
+            2]] /@
+        {_?f, x_, x_ /; f[x]},
+
+      (* The number of inputs is not limited, but outputs can't be used because of MaxGeneration. So, all matches have
+         at most 6 inputs, even though there are more tokens. *)
       VerificationTest[
         eventCount @
-          GenerateMultihistory[MultisetSubstitutionSystem[{n__} :> {Total[{n}]}], MaxGeneration -> 1] @ {1, 2, 3},
-        15],
+          GenerateMultihistory[MultisetSubstitutionSystem[{n__} :> {Total[{n}]}], MaxGeneration -> 1] @ Range[6],
+        Sum[6! / (6 - inputCount)!, {inputCount, 6}]],
 
       (* Large evolutions *)
       VerificationTest[
@@ -201,7 +217,19 @@
         Last @ allExpressions @ GenerateSingleHistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}]] @ Range[1000],
         Total[Range[1000]]],
 
-      (* Right-hand sides are only evaluated for events that happen, and once for each of them. *)
+      (* Tests with side effects are only evaluated once for each candidate. *)
+      Function[rule,
+          VerificationTest[
+            evaluationCount = 0;
+            {allExpressions @ GenerateMultihistory[MultisetSubstitutionSystem[rule], MaxGeneration -> 1] @ {1, 2, 3},
+             evaluationCount},
+            {{1, 2, 3, 20}, 3}],
+          HoldFirst] /@ Unevaluated @ {
+        {n_?(++evaluationCount == 2 &)} :> {10 n},
+        {n_ /; ++evaluationCount == 2} :> {10 n},
+        {n_} /; ++evaluationCount == 2 :> {10 n}},
+
+      (* Right-hand sides are only evaluated for matches that become events, and once for each of them. *)
       VerificationTest[
         evaluationCount = 0;
         {eventCount @
@@ -225,7 +253,7 @@
             {expectedMaxGeneration, expectedEventCount}]] @@@
         {{{{a_, b_}} :> Module[{c}, {{a, c}, {c, b}}], MaxGeneration -> 7, {{1, 2}}, 7, 2^7 - 1},
          {{{_}} :> {}, {}, {{1}, {2}, {3}, {4}, {5}}, 1, 5},
-{{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
+         {{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
          {{{x_}} :> {{x}}, MaxGeneration -> 0.9, {{1}, {2}}, 0, 0},
          {{{{_}} :> {}, {{x_, _}} :> {{x}}}, MaxGeneration -> 2, {{1, 2}, {2}, {3}, {4}, {5}}, 2, 6}},
 

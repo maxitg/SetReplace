@@ -56,13 +56,16 @@ declareMessage[General::setSubstitutionFailed, "libSetReplace failed to evaluate
 evolveSetSubstitutionSystem[leftHandSides_, instantiate_, init_, parameters_] := Block[{
     matchFunctions, variableCounts, encodedTokens = <||>, valueIndices = <||>},
   Module[{
-      patterns, compiledLeftHandSides, nextInputCount, maxInputCount, system, systemID, tokens,
+      patterns, compiledLeftHandSides, nextInputCount, maxInputCount, maxMatchedInputCount, system, systemID, tokens,
       remainingOutputs = <||>, eventCount = 0, terminationReason, match, ruleIndex, inputs, outputs},
     If[!$libSetReplaceAvailable, throw[Failure["noLibSetReplace", <||>]]];
     {patterns, compiledLeftHandSides} = compileLeftHandSides[leftHandSides];
     {variableCounts, matchFunctions} = If[patterns === {}, {{}, {}}, Transpose[tokenPatternMatches /@ patterns]];
     nextInputCount = Ceiling @ Max[Lookup[parameters, MinEventInputs, 0], Min[compiledLeftHandSides[[All, 1, 1]]]];
     maxInputCount = Min[Lookup[parameters, MaxEventInputs, Infinity], Max[compiledLeftHandSides[[All, 1, 2]]]];
+    (* If there are no matches with this or a larger number of inputs, there are no matches with more inputs either, as
+       removing one of the tokens from a sequence would give a match. *)
+    maxMatchedInputCount = Max[nextInputCount, compiledLeftHandSides[[All, 1, 1]]] - 1;
 
     tokens = CreateDataStructure["DynamicArray", init];
     system = CreateManagedLibraryExpression["SetReplaceSetSubstitutionSystem", setSubstitutionSystem];
@@ -81,12 +84,15 @@ evolveSetSubstitutionSystem[leftHandSides_, instantiate_, init_, parameters_] :=
         (* Matches with fewer inputs go first, so rules for larger numbers of inputs are only added if there are no more
            matches with smaller ones. *)
         While[(match = checkLibraryResult @ cpp$nextMatch[systemID]) === {},
-          If[nextInputCount > Min[maxInputCount, tokens["Length"]], Throw["Complete", $$terminationReason]];
+          If[nextInputCount > Min[maxInputCount, maxMatchedInputCount + 1, tokens["Length"]],
+            Throw["Complete", $$terminationReason]
+          ];
           MapIndexed[addRules[systemID, nextInputCount], compiledLeftHandSides];
           nextInputCount++;
         ];
         ruleIndex = First[match];
         inputs = match[[3 ;;]] + 1;
+        maxMatchedInputCount = Max[maxMatchedInputCount, Length[inputs]];
         outputs = Lookup[
           remainingOutputs, Key[{ruleIndex, inputs}], instantiate[ruleIndex + 1, tokens["Part", #] & /@ inputs]];
         If[outputs =!= {},
@@ -129,7 +135,9 @@ $eventOrder = {5, 0, 0, 0, 2, 0, 3, 0};
 encodeTokens[tokens_] := Catenate[encodeToken /@ tokens];
 
 encodeToken[token_] := Lookup[
-  encodedTokens, Key[token], encodedTokens[token] = Catenate[encodeMatches[#[token]] & /@ matchFunctions]];
+  encodedTokens,
+  Key[token],
+  encodedTokens[token] = Catenate[Function[match, encodeMatches[match[token]]] /@ matchFunctions]];
 
 encodeMatches[matches_] := Prepend[valueIndex /@ Catenate[matches], Length[matches]];
 
