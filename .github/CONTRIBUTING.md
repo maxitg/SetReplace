@@ -265,48 +265,40 @@ Your code must successfully complete all builds and pass all tests to be mergeab
 For commits on master, the CI only builds the paclet (in wolfram-language-paclet-build). These are the paclets we use for
 releases, as the ones from other branches have different version numbers and commits.
 
-In addition to correctness tests, we have a performance testing tool, which is currently in the early stage of
-development, and only allows testing of the performance of the evolution. To use it, run in the repository root:
+In addition to correctness tests, we have a performance testing tool, which currently only tests the evolution. To use
+it, run in the repository root:
 
 ```bash
-./performanceTest.wls oldCommit newCommit testCount
+./performanceTest.wls oldCommit newCommit target
 ```
 
-Here `oldCommit` and `newCommit` are the git SHAs or branch names which should be compared, and `testCount` determines
-how many times to run each test for averaging (higher numbers decrease errors proportional to the square root, but take
-linearly longer to evaluate).
+Here `oldCommit` and `newCommit` are the git SHAs or branch names to compare (`master` and `HEAD` by default), and
+`target` is the difference that is small enough to ignore (`10%` by default).
 
-A short-hand syntax is available as well, specifically, `./performanceTest.wls oldCommit newCommit` runs each test 5
-times, `./performanceTest.wls oldCommit` compares the `HEAD` to the `oldCommit`, and `./performanceTest.wls` compares
-the `HEAD` to `master`.
+The tool runs each test until it either shows that the difference is smaller than the target, or finds a statistically
+significant one. It then lists the tests that became faster or slower, and counts the rest. The percentages are changes
+in time, so `-50.0%` is twice as fast, and `+100.0%` is twice as slow. Their confidence intervals are in parentheses.
+There is about a 5% chance that anything at all in the output is wrong.
 
-The tool will checkout other branches while testing, so don't use git/modify any files while it's running. Results
-depend on the other activity happening on the machine, so do not perform any CPU-intensive tasks while running tests to
-avoid introducing bias to the results.
-
-As an example, test an optimization done to _libSetReplace_ by [@aokellermann](https://github.com/aokellermann):
+As an example, test an optimization of multisets:
 
 ```console
-$ ./performanceTest.wls db6f15c7b4ae1be98be5ced0c188859e2f9eef29 8910175fe9be3847f96a1cf3c877a3b54a64823d
+$ ./performanceTest.wls 15bc558 1097ac4
+Old: 15bc5585dd95e60104fb1782c50f7a8d34a3c7a7
+New: 1097ac42eeaafd3cb7c585f1b822174dcd9ce492
 
-Testing db6f15c7b4ae1be98be5ced0c188859e2f9eef29
-Build done.
-Installed. Restart running kernels to complete installation.
+Faster:
+  Multiset addition                        179 ms -> 11.5 ms   -93.6% (-94.4% to -92.7%)
+  Multiset addition, single history        200 ms -> 1.24 ms   -99.4% (-99.4% to -99.3%)
 
-Testing 8910175fe9be3847f96a1cf3c877a3b54a64823d
-Build done.
-Installed. Restart running kernels to complete installation.
-
-Single-input rule                       15.2 ± 0.6 %
-Medium rule                             6.6 ± 0.8 %
-Sequential rule                         6.6 ± 1.4 %
-Large rule                              8.7 ± 0.5 %
-Exponential-match-count rule            23.7 ± 0.8 %
-CA emulator                             0.42 ± 0.21 %
+16 of 18 tests changed by less than 10%.
 ```
 
-Note, percentages correspond to runtime difference compared to the `oldBranch`, so, e.g., a positive `67 %` means there
-is a 3x improvement, whereas `-100 %` implies a 2x regression.
+Smaller targets take longer, up to four times as long for half the target. Other activity on the machine does not
+bias the results, as the commits take turns, but it makes them noisier, so the tool needs more time.
+
+The commits are checked out to a temporary directory, so you can keep using the repository, but uncommitted changes are
+not tested.
 
 ### Code review
 

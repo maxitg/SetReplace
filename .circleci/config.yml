@@ -90,7 +90,7 @@ jobs:
           command: |
             if [ $CIRCLE_NODE_INDEX -eq 0 ]
             then
-              ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 2
+              ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 50%
             fi
 
   lint:
