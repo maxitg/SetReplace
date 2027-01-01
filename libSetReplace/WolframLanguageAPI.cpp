@@ -522,6 +522,7 @@ std::vector<SetSubstitutionSystem::PatternMatchesPtr> getPatternMatches(
       // There is only one way to match a pattern without variables.
       const mint maxWaysCount = variablesCount == 0 ? 1 : (tensorLength - readIndex) / variablesCount;
       if (waysCount < 0 || waysCount > maxWaysCount) throw LIBRARY_FUNCTION_ERROR;
+      if (waysCount == 0) continue;
       auto& ways = (*patternMatches)[pattern];
       ways.assign(waysCount, std::vector<ValueID>(variablesCount));
       for (auto& values : ways) {

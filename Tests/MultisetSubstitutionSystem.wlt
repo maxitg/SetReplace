@@ -206,10 +206,12 @@
         {_?f, x_, x_ /; f[x]},
 
       (* The number of inputs is not limited, but outputs can't be used because of MaxGeneration. So, all matches have
-         at most 6 inputs, even though there are more tokens. *)
+         at most 6 inputs, even though there are more tokens. The second rule never matches. *)
       VerificationTest[
         eventCount @
-          GenerateMultihistory[MultisetSubstitutionSystem[{n__} :> {Total[{n}]}], MaxGeneration -> 1] @ Range[6],
+          GenerateMultihistory[
+              MultisetSubstitutionSystem[{{n__} :> {Total[{n}]}, {Alternatives[]} :> {}}], MaxGeneration -> 1] @
+            Range[6],
         Sum[6! / (6 - inputCount)!, {inputCount, 6}]],
 
       (* The matcher treats different numbers in each of these pairs as the same. *)
@@ -273,15 +275,28 @@
         {n_ /; ++evaluationCount == 2} :> {10 n},
         {n_} /; ++evaluationCount == 2 :> {10 n}},
 
-      Function[rule,
+      (* Common functions can also evaluate parts of tokens. *)
+      Function[{rule, token},
           VerificationTest[
             evaluationCount = 0;
-            {eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[rule], MaxGeneration -> 1] @
-               {++evaluationCount == 1 &},
+            {eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[rule], MaxGeneration -> 1] @ {token},
              evaluationCount},
-            {1, 1}]] /@ {
-        {_?(#[] &)} :> {0},
-        {test_ /; test[]} :> {0}},
+            {1, 1}]] @@@ {
+        {{_?(#[] &)} :> {0}, ++evaluationCount == 1 &},
+        {{test_ /; test[]} :> {0}, ++evaluationCount == 1 &},
+        {{{list_, test_} /; VectorQ[list, test]} :> {0}, {{1}, ++evaluationCount == 1 &}},
+        {{_?(First[#] == 1 &)} :> {0}, Hold[++evaluationCount]},
+        {{Hold[n_] /; n == 1} :> {0}, Hold[++evaluationCount]},
+        {{_?(Total[#] == 1 &)} :> {0}, <|1 :> ++evaluationCount|>}},
+
+      VerificationTest[
+        evaluationCount = 0;
+        {eventCount @
+           GenerateMultihistory[
+               MultisetSubstitutionSystem[{HoldPattern[<|1 -> ++evaluationCount|>]} :> {0}], MaxGeneration -> 1] @
+             {1},
+         evaluationCount},
+        {0, 0}],
 
       (* Right-hand sides are only evaluated for matches that become events, and once for each of them. *)
       VerificationTest[

@@ -65,7 +65,7 @@ evolveSetSubstitutionSystem[leftHandSides_, instantiate_, init_, parameters_] :=
     maxInputCount = Min[Lookup[parameters, MaxEventInputs, Infinity], Max[compiledLeftHandSides[[All, 1, 2]]]];
     (* If there are no matches with this or a larger number of inputs, there are no matches with more inputs either, as
        removing one of the tokens from a sequence would give a match. *)
-    maxMatchedInputCount = Max[nextInputCount, compiledLeftHandSides[[All, 1, 1]]] - 1;
+    maxMatchedInputCount = Max[nextInputCount, DeleteCases[compiledLeftHandSides[[All, 1, 1]], Infinity]] - 1;
 
     tokens = CreateDataStructure["DynamicArray", init];
     system = CreateManagedLibraryExpression["SetReplaceSetSubstitutionSystem", setSubstitutionSystem];
@@ -155,9 +155,6 @@ hasExactIdentityQ[heldValue[]] := False;
 hasExactIdentityQ[heldValue[value_Real]] := MachineNumberQ[Unevaluated[value]];
 hasExactIdentityQ[value_] :=
   FreeQ[value, _Real | _Complex | Except[_Symbol | _Integer | _Rational | _String, _ ? heldAtomQ]];
-
-Attributes[heldAtomQ] = {HoldAllComplete};
-heldAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 
 (* libSetReplace only takes machine integers. Larger limits cannot be reached. Fractional ones allow the same events as
    their integer parts. *)

@@ -6,6 +6,7 @@ PackageScope["compileLeftHandSides"]
 PackageScope["ruleInputs"]
 PackageScope["tokenPatternMatches"]
 PackageScope["heldValue"]
+PackageScope["heldAtomQ"]
 
 (* Left-hand sides of rules match lists of tokens. To find candidates for them quickly, we split them into patterns for
    single tokens, which libSetReplace then joins by the values of their variables.
@@ -66,9 +67,8 @@ singleTokenPattern[pattern_] := With[{patternWithoutTests = removeTests[pattern]
 ];
 
 (* A test can be random or have side effects, so it is only used here if it is known that evaluating it again in the
-   rule does not change anything (unless a token itself has an unevaluated part with side effects). Without the other
-   tests, a pattern matches everything that it matches with them, except in the following cases, in which it could match
-   less. *)
+   rule does not change anything. Without the other tests, a pattern matches everything that it matches with them,
+   except in the following cases, in which it could match less. *)
 
 removeTests[pattern_] := First[$anyToken] /; Or[
   (* Except[a_] can also depend on the value of a_ from other tokens. *)
@@ -76,7 +76,8 @@ removeTests[pattern_] := First[$anyToken] /; Or[
   (* These are parts of the expression to match, rather than variables or tests. *)
   !FreeQ[pattern, Verbatim[Verbatim][literal_] /; !FreeQ[HoldComplete[literal], $variableOrUnknownTest]],
   (* FreeQ and ReplaceAll don't look at keys. *)
-  !FreeQ[pattern, association_Association /; !FreeQ[Keys[association], $variableOrUnknownTest | _Association]]];
+  !FreeQ[pattern, association_Association /; And[
+    AssociationQ[Unevaluated[association]], !FreeQ[Keys[association], $variableOrUnknownTest | _Association]]]];
 removeTests[pattern_] := pattern //. {
   Verbatim[PatternTest][tested_, test_] /; !repeatableTestQ[test] :> tested,
   Verbatim[Condition][tested_, condition__] /; !repeatableConditionQ[tested, condition] :> tested};
@@ -95,19 +96,32 @@ repeatableConditionQ[pattern_, test__] := With[{
 ];
 
 Attributes[repeatableTestQ] = {HoldAllComplete};
-repeatableTestQ[test__] := FreeQ[
-  HoldComplete[test],
-  (* The second one is for functions that come from tokens, such as in #[] &. *)
-  Except[HoldComplete | $repeatableFunctions, _Symbol] | Except[_Symbol][___]];
+repeatableTestQ[test__] := onlyContainsQ[$repeatableFunctions][HoldComplete[test]];
 
+(* These don't have side effects for tokens that satisfy inertTokenQ. *)
 $repeatableFunctions = Alternatives[
   Function, Slot, List, True, False, And, Or, Not, Xor,
   Equal, Unequal, SameQ, UnsameQ, Less, LessEqual, Greater, GreaterEqual, Inequality,
   Positive, Negative, NonPositive, NonNegative,
   Plus, Times, Power, Subtract, Divide, Minus, Mod, Quotient, Abs, Sign, Min, Max, Total,
-  Length, First, Last, Part, Head, Integer, Rational, Real, String, Symbol,
+  Length, First, Last, Part, Head, Integer, Rational, Real, String,
   EvenQ, OddQ, PrimeQ, Divisible, IntegerQ, NumberQ, NumericQ, ExactNumberQ, InexactNumberQ,
   StringQ, AtomQ, ListQ, VectorQ, MatrixQ, MemberQ, OrderedQ, DuplicateFreeQ];
+
+(* Whether no part of a token can evaluate to something else. Otherwise, a test can, for example, evaluate ++n in
+   Hold[++n], or call a token that is a function. *)
+inertTokenQ[token_] := onlyContainsQ[List | True | False | _Symbol ? symbolWithoutValuesQ][HoldComplete[token]];
+
+Attributes[symbolWithoutValuesQ] = {HoldAllComplete};
+symbolWithoutValuesQ[symbol_] :=
+  Context[symbol] =!= "System`" &&
+    Catenate[{OwnValues[symbol], DownValues[symbol], SubValues[symbol], UpValues[symbol]}] === {};
+
+onlyContainsQ[symbols_][expr_HoldComplete] := FreeQ[
+  expr, Except[_Integer | _Rational | _Real | _Complex | _String | HoldComplete | symbols, _ ? heldAtomQ]];
+
+Attributes[heldAtomQ] = {HoldAllComplete};
+heldAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 
 (* All possible inputs of a rule for a given number of tokens. There can be more than one, for example, {a_, b_, b_} and
    {a_, a_, b_} for {a_ .., b_ ..}. *)
@@ -131,13 +145,15 @@ tokenPatternMatches[{HoldComplete[pattern_], variables_}] := {
   Length[variables],
   matchToken[
     RuleDelayed @@ Append[HoldComplete[HoldPattern[{pattern}]], heldValues @@ heldValue @@@ variables],
-    Length[variables]]};
+    Length[variables],
+    !FreeQ[HoldComplete[pattern], Verbatim[PatternTest][__] | Verbatim[Condition][__]]]};
 
 (* These are used instead of List and HoldComplete because variables can have any names, including these. *)
 Attributes[heldValues] = Attributes[heldValue] = {HoldAllComplete};
 
 (* This is not a pure function, because both patterns and tokens can contain Slot. *)
-matchToken[rule_, variableCount_][token_] := tryMatching[
+matchToken[_, variableCount_, True][token_] /; !inertTokenQ[token] := {ConstantArray[heldValue[], variableCount]};
+matchToken[rule_, variableCount_, _][token_] := tryMatching[
   ConstantArray[heldValue[], variableCount],
   DeleteDuplicates[List @@@ ReplaceList[{token}, rule, If[variableCount === 0, 1, Infinity]]]];
 
