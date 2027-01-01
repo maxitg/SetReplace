@@ -5,7 +5,7 @@ PackageImport["GeneralUtilities`"]
 PackageExport["TokenEventSystem"]
 
 PackageScope["tokenEventMultihistory"]
-PackageScope["tokenEventMultihistoryQ"]
+PackageScope["containedTokenEventMultihistory"]
 
 SetUsage @ "
 TokenEventSystem is the type of Multihistory objects that only contain tokens and events, regardless of the system \
@@ -29,16 +29,22 @@ SyntaxInformation[TokenEventSystem] = {"ArgumentsPattern" -> {}};
 
 tokenEventMultihistory[data_Association] := Multihistory[SetReplaceType[TokenEventSystem, 0], data];
 
-(* Checks that everything is there, so that damaged objects do not silently give wrong results. *)
+(* Other systems should have this object in their "TokenEventMultihistory" key. The function checks that everything is
+   there, so that damaged objects do not silently give wrong results. *)
 
-tokenEventMultihistoryQ[Multihistory[
-    SetReplaceType[TokenEventSystem, 0],
-    KeyValuePattern[{
-      "TerminationReason" -> _String,
-      "Tokens" -> _List,
-      "EventRuleIndices" -> _List,
-      "EventInputs" -> _List,
-      "EventOutputs" -> _List,
-      "EventGenerations" -> _List}] ? AssociationQ]] := True;
+containedTokenEventMultihistory[Multihistory[_, KeyValuePattern[
+    "TokenEventMultihistory" -> multihistory : Multihistory[
+      SetReplaceType[TokenEventSystem, 0],
+      KeyValuePattern[{
+        "TerminationReason" -> _String,
+        "Tokens" -> _List,
+        "EventRuleIndices" -> _List,
+        "EventInputs" -> _List,
+        "EventOutputs" -> _List,
+        "EventGenerations" -> _List}] ? AssociationQ]]]] := multihistory;
 
-tokenEventMultihistoryQ[_] := False;
+declareMessage[
+  General::corruptMultihistory,
+  "Multihistory in `expr` is corrupt. Use a generator function such as GenerateMultihistory to create Multihistory " <>
+  "objects."];
+containedTokenEventMultihistory[_] := throw[Failure["corruptMultihistory", <||>]];

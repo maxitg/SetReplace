@@ -1,5 +1,6 @@
 #include "WolframLanguageAPI.hpp"
 
+#include <algorithm>
 // NOLINTNEXTLINE(build/c++11)
 #include <chrono>  // <chrono> is banned in Chromium, so cpplint flags it https://stackoverflow.com/a/33653404/905496
 #include <limits>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "HypergraphEvolution.hpp"
 #include "HypergraphSubstitutionSystem.hpp"
 
 namespace SetReplace {
@@ -39,18 +41,24 @@ mint getData(const mint* data, const mint& length, const mint& index) {
   }
 }
 
+// Reads the number of elements that follow. Each of them takes at least one integer, so invalid data can't make us
+// allocate more memory than its own size.
+size_t getCount(const mint* data, const mint& length, mint* readIndex) {
+  const mint count = getData(data, length, (*readIndex)++);
+  if (count < 0 || count > length - *readIndex) throw LIBRARY_FUNCTION_ERROR;
+  return static_cast<size_t>(count);
+}
+
 std::vector<AtomsVector> getNextHypergraph(const mint& tensorLength, const mint* tensorData, mint* startReadIndex) {
   const auto getDataFunc = [&tensorData, &tensorLength, startReadIndex]() -> mint {
     return getData(tensorData, tensorLength, (*startReadIndex)++);
   };
 
-  const mint hypergraphLength = getDataFunc();
-  std::vector<AtomsVector> atomVectors(hypergraphLength);
-  for (mint tokenIndex = 0; tokenIndex < hypergraphLength; ++tokenIndex) {
-    const mint tokenLength = getDataFunc();
-    auto& currentToken = atomVectors[tokenIndex];
+  std::vector<AtomsVector> atomVectors(getCount(tensorData, tensorLength, startReadIndex));
+  for (auto& currentToken : atomVectors) {
+    const auto tokenLength = getCount(tensorData, tensorLength, startReadIndex);
     currentToken.reserve(tokenLength);
-    for (mint atomIndex = 0; atomIndex < tokenLength; ++atomIndex) {
+    for (size_t atomIndex = 0; atomIndex < tokenLength; ++atomIndex) {
       currentToken.emplace_back(static_cast<Atom>(getDataFunc()));
     }
   }
@@ -87,9 +95,11 @@ std::vector<Rule> getRules(WolframLibraryData libData, MTensor rulesTensor, MTen
 }
 
 std::vector<AtomsVector> getHypergraph(WolframLibraryData libData, MTensor setTensor) {
+  const mint tensorLength = libData->MTensor_getFlattenedLength(setTensor);
   mint readIndex = 0;
-  return getNextHypergraph(
-      libData->MTensor_getFlattenedLength(setTensor), libData->MTensor_getIntegerData(setTensor), &readIndex);
+  auto result = getNextHypergraph(tensorLength, libData->MTensor_getIntegerData(setTensor), &readIndex);
+  if (readIndex != tensorLength) throw LIBRARY_FUNCTION_ERROR;
+  return result;
 }
 
 OrderingSpec getOrderingSpec(WolframLibraryData libData, MTensor orderingSpecTensor) {
@@ -381,6 +391,70 @@ int hypergraphSubstitutionSystemTerminationReason([[maybe_unused]] WolframLibrar
 
   return LIBRARY_NO_ERROR;
 }
+
+std::vector<HypergraphEvolution::Rule> getEvolutionRules(WolframLibraryData libData, MTensor rulesTensor) {
+  const mint tensorLength = libData->MTensor_getFlattenedLength(rulesTensor);
+  const mint* tensorData = libData->MTensor_getIntegerData(rulesTensor);
+  mint readIndex = 0;
+  std::vector<HypergraphEvolution::Rule> rules(getCount(tensorData, tensorLength, &readIndex));
+  for (auto& rule : rules) {
+    if (getData(tensorData, tensorLength, readIndex++) != 2) throw LIBRARY_FUNCTION_ERROR;
+    rule.inputs = getNextHypergraph(tensorLength, tensorData, &readIndex);
+    rule.outputs = getNextHypergraph(tensorLength, tensorData, &readIndex);
+  }
+  if (readIndex != tensorLength) throw LIBRARY_FUNCTION_ERROR;
+  return rules;
+}
+
+MTensor putEvolution(const HypergraphEvolution& evolution, WolframLibraryData libData) {
+  const auto& tokens = evolution.tokens();
+  const auto& events = evolution.events();
+  size_t tensorLength = 2 + tokens.size() + 4 * events.size();
+  for (const auto& token : tokens) tensorLength += token.size();
+  for (const auto& event : events) tensorLength += event.inputTokens.size();
+
+  const mint dimensions[1] = {static_cast<mint>(tensorLength)};
+  MTensor result;
+  if (libData->MTensor_new(MType_Integer, 1, dimensions, &result) != LIBRARY_NO_ERROR) throw LIBRARY_FUNCTION_ERROR;
+  mint* data = libData->MTensor_getIntegerData(result);
+  *data++ = static_cast<mint>(tokens.size());
+  *data++ = static_cast<mint>(events.size());
+  for (const auto& token : tokens) *data++ = static_cast<mint>(token.size());
+  for (const auto& event : events) *data++ = event.rule;
+  for (const auto& event : events) *data++ = event.generation;
+  for (const auto& event : events) *data++ = static_cast<mint>(event.inputTokens.size());
+  for (const auto& event : events) *data++ = static_cast<mint>(event.outputTokens.size());
+  for (const auto& token : tokens) data = std::copy(token.begin(), token.end(), data);
+  for (const auto& event : events) data = std::copy(event.inputTokens.begin(), event.inputTokens.end(), data);
+  return result;
+}
+
+int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
+  if (argc != 4) {
+    return LIBRARY_FUNCTION_ERROR;
+  }
+
+  try {
+    const auto rules = getEvolutionRules(libData, MArgument_getMTensor(argv[0]));
+    const auto initialTokens = getHypergraph(libData, MArgument_getMTensor(argv[1]));
+    const auto limitsTensor = MArgument_getMTensor(argv[2]);
+    const auto getLimit = [&](const mint index) {
+      const auto limit = getData(
+          libData->MTensor_getIntegerData(limitsTensor), libData->MTensor_getFlattenedLength(limitsTensor), index);
+      if (limit < 0) throw LIBRARY_FUNCTION_ERROR;
+      return limit;
+    };
+    const auto orderingSpec = getOrderingSpec(libData, MArgument_getMTensor(argv[3]));
+
+    HypergraphEvolution evolution(rules, initialTokens, {getLimit(0), getLimit(1)}, orderingSpec);
+    evolution.evolve(getLimit(2), shouldAbort(libData));
+    MArgument_setMTensor(result, putEvolution(evolution, libData));
+  } catch (...) {
+    return LIBRARY_FUNCTION_ERROR;
+  }
+
+  return LIBRARY_NO_ERROR;
+}
 }  // namespace
 }  // namespace SetReplace
 
@@ -435,4 +509,8 @@ EXTERN_C int hypergraphSubstitutionSystemTerminationReason(WolframLibraryData li
                                                            MArgument* argv,
                                                            MArgument result) {
   return SetReplace::hypergraphSubstitutionSystemTerminationReason(libData, argc, argv, result);
+}
+
+EXTERN_C int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
+  return SetReplace::hypergraphEvolve(libData, argc, argv, result);
 }

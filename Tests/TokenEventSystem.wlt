@@ -41,7 +41,7 @@
         Function[{type, damage},
           With[{damagedMultihistory = damage[multihistory]},
             testUnevaluated[SetReplaceTypeConvert[type] @ damagedMultihistory,
-                            SetReplaceTypeConvert::corruptMultisetMultihistory]
+                            SetReplaceTypeConvert::corruptMultihistory]
           ]
         ] @@@ Tuples[{
           {TokenEventSystem, WolframModelEvolutionObject},
@@ -50,6 +50,13 @@
              MapAt[AtomicStateSystem &, {2, Key["TokenEventMultihistory"], 1, 1}]},
             Function[key, MapAt[KeyDrop[key], {2, Key["TokenEventMultihistory"], 2}]] /@ tokenEventKeys]}]
       ],
+
+      testUnevaluated[
+          SetReplaceTypeConvert[WolframModelEvolutionObject] @ Multihistory[SetReplaceType[#1, 0], #2],
+          SetReplaceTypeConvert::corruptMultihistory] & @@@
+        Tuples[{
+          {HypergraphSubstitutionSystem, MultisetSubstitutionSystem},
+          {<|"Rules" -> {}|>, Last @ GenerateMultihistory[HypergraphSubstitutionSystem[{}]][{}] // KeyDrop["Rules"]}}],
 
       (* The same evolution of different systems is the same object, unlike the objects of these systems. *)
       With[{

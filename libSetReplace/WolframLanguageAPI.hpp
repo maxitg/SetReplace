@@ -57,4 +57,12 @@ EXTERN_C DLLEXPORT int hypergraphSubstitutionSystemTerminationReason(WolframLibr
                                                                      MArgument* argv,
                                                                      MArgument result);
 
+/** @brief Evolves a hypergraph with HypergraphEvolution, and returns all of its tokens and events.
+ * @details The arguments are rules, initial tokens, {maxGeneration, maxDestroyerEvents, maxEvents}, and the ordering
+ * spec. The result is a flat list with numbers of tokens and events, numbers of atoms in each token, rules,
+ * generations, numbers of inputs and numbers of outputs of each event, atoms of all tokens, and inputs of all events.
+ * The outputs are not included because they are always the next tokens. An error is returned if it is aborted.
+ */
+EXTERN_C DLLEXPORT int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result);
+
 #endif  // LIBSETREPLACE_WOLFRAMLANGUAGEAPI_HPP_

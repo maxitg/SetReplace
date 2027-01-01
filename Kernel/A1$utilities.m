@@ -3,6 +3,7 @@ Package["SetReplace`"]
 (* Some utility functions are used for, e.g., constructing messages, and thus this file should be loaded early.
    (Files are loaded lexicographically.) *)
 
+PackageScope["distinctKeys"]
 PackageScope["fromCounts"]
 PackageScope["multisetIntersection"]
 PackageScope["multisetUnion"]
@@ -16,6 +17,10 @@ PackageScope["heldPart"]
 PackageScope["hypergraphQ"]
 PackageScope["listToSentence"]
 PackageScope["recognizedOptionsQ"]
+
+(* DeleteDuplicates and Counts can't be used to get keys of an Association. For example, they only keep one of 1. and
+   1. + $MachineEpsilon because these are the same according to SameQ, but they are different keys. *)
+distinctKeys[list_] := Keys @ AssociationThread[list -> list];
 
 fromCounts[association_] := Catenate @ KeyValueMap[ConstantArray] @ association;
 
