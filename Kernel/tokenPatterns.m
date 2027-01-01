@@ -29,13 +29,8 @@ compileLeftHandSides[leftHandSides_] := ModuleScope[
 encodeElements[patternIndices_][elements_] := ModuleScope[
   variables = DeleteDuplicates @ Catenate[elements[[All, 3, 2]]];
   variableIndices = AssociationThread[variables -> Range[Length[variables]] - 1];
-  (* Adjacent elements that are the same are combined, because there can be many ways to split tokens between them. *)
-  {Total[#[[All, 1]]], Total[#[[All, 2]]], encodePattern[patternIndices, variableIndices][#[[1, 3]]]} & /@
-    SplitBy[elements, Last]
+  {#1, #2, Prepend[variableIndices /@ Last[#3], patternIndices[#3]]} & @@@ elements
 ];
-
-encodePattern[patternIndices_, variableIndices_][pattern : {_, variables_}] :=
-  Prepend[variableIndices /@ variables, patternIndices[pattern]];
 
 $anyToken = {HoldComplete[_], {}};
 
@@ -71,8 +66,9 @@ singleTokenPattern[pattern_] := With[{patternWithoutTests = removeTests[pattern]
 ];
 
 (* A test can be random or have side effects, so it is only used here if it is known that evaluating it again in the
-   rule does not change anything. Without the other tests, a pattern matches everything that it matches with them,
-   except in the following cases, in which it could match less. *)
+   rule does not change anything (unless a token itself has an unevaluated part with side effects). Without the other
+   tests, a pattern matches everything that it matches with them, except in the following cases, in which it could match
+   less. *)
 
 removeTests[pattern_] := First[$anyToken] /; Or[
   (* Except[a_] can also depend on the value of a_ from other tokens. *)
@@ -95,11 +91,14 @@ Attributes[repeatableConditionQ] = {HoldAllComplete};
 repeatableConditionQ[pattern_, test__] := With[{
     variables = Alternatives @@ Cases[
       HoldComplete[pattern], Verbatim[Pattern][variable_Symbol, _] :> HoldPattern[variable], All, Heads -> True]},
-  repeatableTestQ @@ (HoldComplete[test] /. variables -> True)
+  repeatableTestQ @@ (HoldComplete[test] /. variables -> 0)
 ];
 
 Attributes[repeatableTestQ] = {HoldAllComplete};
-repeatableTestQ[test__] := FreeQ[HoldComplete[test], Except[HoldComplete | $repeatableFunctions, _Symbol]];
+repeatableTestQ[test__] := FreeQ[
+  HoldComplete[test],
+  (* The second one is for functions that come from tokens, such as in #[] &. *)
+  Except[HoldComplete | $repeatableFunctions, _Symbol] | Except[_Symbol][___]];
 
 $repeatableFunctions = Alternatives[
   Function, Slot, List, True, False, And, Or, Not, Xor,
@@ -112,18 +111,17 @@ $repeatableFunctions = Alternatives[
 
 (* All possible inputs of a rule for a given number of tokens. There can be more than one, for example, {a_, b_, b_} and
    {a_, a_, b_} for {a_ .., b_ ..}. *)
-
 ruleInputs[{{minLength_, maxLength_}, _}, length_] := {} /; !(minLength <= length <= maxLength);
 ruleInputs[{_, elements_}, length_] :=
-  DeleteDuplicates @ Map[
-    Catenate @ MapThread[ConstantArray, {elements[[All, 3]], #}] &,
-    elementLengths[elements[[All, {1, 2}]], length]];
+  Last @ Fold[prependElement, Prepend[ConstantArray[{}, length], {{}}], Reverse[elements]];
 
-elementLengths[{}, 0] := {{}};
-elementLengths[{}, _] := {};
-elementLengths[{{minLength_, maxLength_}, rest___}, length_] := Catenate @ Table[
-  Prepend[firstLength] /@ elementLengths[{rest}, length - firstLength],
-  {firstLength, minLength, Min[maxLength, length - Total[{rest}[[All, 1]]]]}];
+(* The n-th element of inputsByLength is a list of all distinct inputs for n - 1 tokens. There can be many ways to split
+   tokens between elements that give the same inputs, so duplicates are deleted for each element. *)
+prependElement[inputsByLength_, {minLength_, maxLength_, input_}] := Table[
+  DeleteDuplicates @ Catenate @ Table[
+    Join[ConstantArray[input, elementLength], #] & /@ inputsByLength[[length - elementLength + 1]],
+    {elementLength, minLength, Min[maxLength, length]}],
+  {length, 0, Length[inputsByLength] - 1}];
 
 (* Yields {number of variables, function}. The function gives values of variables for all ways to match a token as a
    list of {heldValue[value], ...}. It is heldValue[] if the match does not restrict the variable, which happens, for

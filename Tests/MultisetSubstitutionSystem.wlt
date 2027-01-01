@@ -171,6 +171,7 @@
          (* These numbers are the same according to SameQ, but the matcher tells them apart. *)
          {{{1., x_} :> {x}, {1. + $MachineEpsilon, x_} :> {{x}}}, MaxGeneration -> 1, {1., 1. + $MachineEpsilon, 5},
           {1. + $MachineEpsilon, {1.}, 5, {5}}},
+         {{1., 1. + $MachineEpsilon} :> {0}, MaxGeneration -> 1, {1., 1. + $MachineEpsilon}, {0}},
          {{{___, x_, ___}, x_} :> {0}, MaxGeneration -> 1, {{1., 1. + $MachineEpsilon}, 1. + $MachineEpsilon}, {0}},
          {HoldPattern @ {_[2 + 2]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[4], f[4]}, {0}},
          {{x_} | HoldPattern[{x_, y_}] :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {1, 2, 3, 3, 3, 4, 4, 5, 5}},
@@ -220,6 +221,15 @@
         f[NumericArray[#, "Real64"]] & /@ {{1., 2.}, {1. + $MachineEpsilon, 2.}},
         SparseArray /@ {{1., 0.}, {1. + $MachineEpsilon, 0.}}},
 
+      (* There are many ways to split tokens between sequences. *)
+      VerificationTest[
+        eventCount @
+          GenerateMultihistory[
+              MultisetSubstitutionSystem[Catenate @ ConstantArray[{___Integer, ___String}, 20] :> {}],
+              MinEventInputs -> 8] @
+            Range[1/2, 15/2],
+        0],
+
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{}]] @ {1, 2},
         0],
@@ -262,6 +272,16 @@
         {n_?(++evaluationCount == 2 &)} :> {10 n},
         {n_ /; ++evaluationCount == 2} :> {10 n},
         {n_} /; ++evaluationCount == 2 :> {10 n}},
+
+      Function[rule,
+          VerificationTest[
+            evaluationCount = 0;
+            {eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[rule], MaxGeneration -> 1] @
+               {++evaluationCount == 1 &},
+             evaluationCount},
+            {1, 1}]] /@ {
+        {_?(#[] &)} :> {0},
+        {test_ /; test[]} :> {0}},
 
       (* Right-hand sides are only evaluated for matches that become events, and once for each of them. *)
       VerificationTest[
