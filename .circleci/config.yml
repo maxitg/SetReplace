@@ -103,7 +103,7 @@ jobs:
 
       - run:
           name: Performance Test
-          command: ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 50%
+          command: ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 50% --error-probability 5%
 
   lint:
     docker:

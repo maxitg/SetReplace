@@ -121,10 +121,11 @@ Check[
   $defaultTarget = "10%";
 
   (* The largest probability that any of the confidence intervals misses the actual change. *)
-  $defaultErrorProbability = "5%";
+  $defaultErrorProbability = "0.3%";
 
-  (* With fewer rounds, confidence intervals are too wide to be useful. *)
-  $minRounds = 4;
+  (* With fewer rounds, confidence intervals are usually too wide to be useful, and are wrong more often than they
+     should be if the noise is not normally distributed. *)
+  $minRounds = 6;
 
   (* Each round runs each test at least this many times with the old and the new code, and uses the fastest runs. Other
      processes can only make tests slower, and the first run in a kernel can have one-time costs. *)
@@ -272,8 +273,8 @@ Check[
       Quantile[StudentTDistribution[count - 1], 1 - errorProbability / (check * (check + 1)) / 2]
     ];
 
-  (* margin is the largest Log[newTime / oldTime] to ignore, even if it is statistically significant. An interval
-     narrower than the margin is always conclusive, so every test stops eventually. *)
+  (* A difference is ignored if its entire interval is within the margin, even if it is statistically significant. An
+     interval narrower than the margin is always conclusive, so every test stops eventually. *)
   intervalConclusion[{low_, high_}, margin_] := Which[
     -margin < low && high < margin, "Same",
     high < 0, "Faster",
