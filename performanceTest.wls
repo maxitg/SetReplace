@@ -151,15 +151,15 @@ Check[
   showStatus[status___] := showProgress[{StringJoin[$cyanColor, status, $endColor]}];
   clearProgress[] := showProgress[{}];
 
-  updateTerminalHeight[] := If[$terminalQ,
-    $terminalHeight = First[
-      Cases[
-        FromDigits /@ StringCases[
-          RunProcess[{"sh", "-c", "stty size < /dev/tty"}, "StandardOutput"], StartOfString ~~ DigitCharacter..],
-        _ ? Positive],
-      24];
+  updateTerminalSize[] := If[$terminalQ,
+    {$terminalHeight, $terminalWidth} = Replace[
+      FromDigits /@ StringSplit[RunProcess[{"sh", "-c", "stty size < /dev/tty"}, "StandardOutput"]],
+      Except[{_ ? Positive, _ ? Positive}] -> {24, 80}];
   ];
-  updateTerminalHeight[];
+  updateTerminalSize[];
+
+  fitsTerminalQ[line_] :=
+    StringLength[StringDelete[line, "\033[" ~~ (DigitCharacter | ";").. ~~ "m"]] <= $terminalWidth;
 
   (* Stops the script, but lets it clean up first. *)
   fail[message__] := (
@@ -344,11 +344,11 @@ Check[
 
       While[(undecided = selectConclusion[results, "Undecided"]) =!= <||>,
         round++;
-        updateTerminalHeight[];
+        updateTerminalSize[];
         If[!$terminalQ, printLine["Round ", round, ", undecided tests: ", Length[undecided]]];
         endTime = If[round == 1, None, AbsoluteTime[] + remainingTime[undecided, launchTime]];
         showRoundProgress[activity_] := showProgress @ Join[
-          resultLines[results, True],
+          Replace[resultLines[results, True], Except[{___ ? fitsTerminalQ}] :> resultLines[results]],
           {StringJoin[
             $cyanColor, "[", ToString[Length[tests] - Length[undecided]], "/", ToString[Length[tests]], "] Round ",
             ToString[round], ", ", activity,
@@ -408,16 +408,17 @@ Check[
     True, {formatPercentage[ratio], formatPercentage /@ interval}
   ];
 
-  resultLine[name_, result_, color_, showRemainingQ_] := ModuleScope[
+  resultLine[name_, result_, color_, nameLength_, showRemainingQ_] := ModuleScope[
     If[!KeyExistsQ[result, "Times"], Return["  " <> name]];
     {change, interval} =
       formatChange[Divide @@ Reverse[result["Times"]], Lookup[result, "Ratios", {}], result["Conclusion"]];
     StringJoin[
-      "  ", StringPadRight[name, 40], StringRiffle[StringPadLeft[formatTime[#], 7] & /@ result["Times"], " -> "], "  ",
+      "  ", StringPadRight[name, nameLength], "  ",
+      StringRiffle[StringPadLeft[formatTime[#], 7] & /@ result["Times"], " -> "], "  ",
       color, StringPadLeft[change, 7], $endColor,
       If[interval === {}, "", " (" <> StringRiffle[interval, " to "] <> ")"],
       If[showRemainingQ && result["Conclusion"] === "Undecided" && interval =!= {},
-        StringTemplate[", up to `1` more round`2`"][
+        StringTemplate[", up to `1` round`2`"][
           result["RemainingRounds"], If[result["RemainingRounds"] === 1, "", "s"]]
       ,
         ""
@@ -432,7 +433,7 @@ Check[
       ,
         Join[
           {color <> conclusion <> ":" <> $endColor},
-          KeyValueMap[resultLine[#1, #2, color, showRemainingQ] &, selected],
+          KeyValueMap[resultLine[#1, #2, color, Max[StringLength[Keys[results]]], showRemainingQ] &, selected],
           {""}]
       ]
     ]

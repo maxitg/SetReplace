@@ -288,8 +288,8 @@ Old: 15bc5585dd95e60104fb1782c50f7a8d34a3c7a7
 New: 1097ac42eeaafd3cb7c585f1b822174dcd9ce492
 
 Faster:
-  Multiset addition                        174 ms -> 1.44 ms     120x (91.6x to 158x)
-  Multiset addition, single history        206 ms -> 1.38 ms     149x (91.4x to 244x)
+  Multiset addition                   174 ms -> 1.44 ms     120x (91.6x to 158x)
+  Multiset addition, single history   206 ms -> 1.38 ms     149x (91.4x to 244x)
 
 16 of 18 tests changed by less than 10%.
 ```
