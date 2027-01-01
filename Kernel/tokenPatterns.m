@@ -5,6 +5,7 @@ PackageImport["GeneralUtilities`"]
 PackageScope["compileLeftHandSides"]
 PackageScope["ruleInputs"]
 PackageScope["tokenPatternMatches"]
+PackageScope["heldValue"]
 
 (* Left-hand sides of rules match lists of tokens. To find candidates for them quickly, we split them into patterns for
    single tokens, which libSetReplace then joins by the values of their variables.
@@ -20,7 +21,7 @@ PackageScope["tokenPatternMatches"]
 
 compileLeftHandSides[leftHandSides_] := ModuleScope[
   parsed = parseLeftHandSide /@ leftHandSides;
-  patterns = DeleteDuplicates @ Catenate[parsed[[All, 2, All, 3]]];
+  patterns = distinctKeys @ Catenate[parsed[[All, 2, All, 3]]];
   patternIndices = AssociationThread[patterns -> Range[Length[patterns]] - 1];
   {patterns, MapAt[encodeElements[patternIndices], 2] /@ parsed}
 ];
@@ -28,17 +29,23 @@ compileLeftHandSides[leftHandSides_] := ModuleScope[
 encodeElements[patternIndices_][elements_] := ModuleScope[
   variables = DeleteDuplicates @ Catenate[elements[[All, 3, 2]]];
   variableIndices = AssociationThread[variables -> Range[Length[variables]] - 1];
-  {#1, #2, Prepend[variableIndices /@ Last[#3], patternIndices[#3]]} & @@@ elements
+  (* Adjacent elements that are the same are combined, because there can be many ways to split tokens between them. *)
+  {Total[#[[All, 1]]], Total[#[[All, 2]]], encodePattern[patternIndices, variableIndices][#[[1, 3]]]} & /@
+    SplitBy[elements, Last]
 ];
+
+encodePattern[patternIndices_, variableIndices_][pattern : {_, variables_}] :=
+  Prepend[variableIndices /@ variables, patternIndices[pattern]];
 
 $anyToken = {HoldComplete[_], {}};
 
-parseLeftHandSide[leftHandSide : HoldComplete[pattern_]] := With[{lengthBounds = PatternLengthBounds[pattern]},
-  {lengthBounds, Replace[listElements[leftHandSide], $Failed -> {{0, Infinity, $anyToken}}]}
-];
+parseLeftHandSide[leftHandSide : HoldComplete[pattern_]] := {
+  PatternLengthBounds[HoldPattern[pattern]],
+  Replace[listElements[leftHandSide], $Failed -> {{0, Infinity, $anyToken}}]};
 
 (* Elements of a pattern that is written as a list. *)
 listElements[HoldComplete[Verbatim[Condition][pattern_, __]]] := listElements[HoldComplete[pattern]];
+listElements[HoldComplete[Verbatim[PatternTest][pattern_, _]]] := listElements[HoldComplete[pattern]];
 listElements[HoldComplete[Verbatim[HoldPattern][pattern_]]] := listElements[HoldComplete[pattern]];
 listElements[HoldComplete[Verbatim[Pattern][_Symbol, pattern_]]] := listElements[HoldComplete[pattern]];
 listElements[HoldComplete[{elements___}]] := parseElement /@ List @@ Map[HoldComplete, HoldComplete[elements]];
@@ -71,7 +78,9 @@ removeTests[pattern_] := First[$anyToken] /; Or[
   (* Except[a_] can also depend on the value of a_ from other tokens. *)
   !FreeQ[pattern, Verbatim[Except][excluded_, ___] /; !FreeQ[HoldComplete[excluded], $variableOrUnknownTest]],
   (* These are parts of the expression to match, rather than variables or tests. *)
-  !FreeQ[pattern, Verbatim[Verbatim][literal_] /; !FreeQ[HoldComplete[literal], $variableOrUnknownTest]]];
+  !FreeQ[pattern, Verbatim[Verbatim][literal_] /; !FreeQ[HoldComplete[literal], $variableOrUnknownTest]],
+  (* FreeQ and ReplaceAll don't look at keys. *)
+  !FreeQ[pattern, association_Association /; !FreeQ[Keys[association], $variableOrUnknownTest | _Association]]];
 removeTests[pattern_] := pattern //. {
   Verbatim[PatternTest][tested_, test_] /; !repeatableTestQ[test] :> tested,
   Verbatim[Condition][tested_, condition__] /; !repeatableConditionQ[tested, condition] :> tested};
@@ -117,17 +126,22 @@ elementLengths[{{minLength_, maxLength_}, rest___}, length_] := Catenate @ Table
   {firstLength, minLength, Min[maxLength, length - Total[{rest}[[All, 1]]]]}];
 
 (* Yields {number of variables, function}. The function gives values of variables for all ways to match a token as a
-   list of {HoldComplete[value], ...}. The value is HoldComplete[] if the match does not restrict the variable, which
-   happens, for example, if it is only in some of the Alternatives. *)
+   list of {heldValue[value], ...}. It is heldValue[] if the match does not restrict the variable, which happens, for
+   example, if it is only in some of the Alternatives. *)
 
 tokenPatternMatches[{HoldComplete[pattern_], variables_}] := {
   Length[variables],
-  matchToken[RuleDelayed @@ Append[HoldComplete[HoldPattern[{pattern}]], variables], variables]};
+  matchToken[
+    RuleDelayed @@ Append[HoldComplete[HoldPattern[{pattern}]], heldValues @@ heldValue @@@ variables],
+    Length[variables]]};
+
+(* These are used instead of List and HoldComplete because variables can have any names, including these. *)
+Attributes[heldValues] = Attributes[heldValue] = {HoldAllComplete};
 
 (* This is not a pure function, because both patterns and tokens can contain Slot. *)
-matchToken[rule_, variables_][token_] := tryMatching[
-  ConstantArray[HoldComplete[], Length[variables]],
-  DeleteDuplicates @ ReplaceList[{token}, rule, If[variables === {}, 1, Infinity]]];
+matchToken[rule_, variableCount_][token_] := tryMatching[
+  ConstantArray[heldValue[], variableCount],
+  DeleteDuplicates[List @@@ ReplaceList[{token}, rule, If[variableCount === 0, 1, Infinity]]]];
 
 (* If there are messages, for example, because the pattern is invalid, we can't tell if the token matches, so it is
    always a candidate. Then, the rule shows the same messages if it gets the same token. *)

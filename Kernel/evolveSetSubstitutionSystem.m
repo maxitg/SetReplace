@@ -11,8 +11,8 @@ PackageScope["toMachineLimit"]
 
    leftHandSides is a list of HoldComplete[pattern], where pattern should match everything that can be an input of a
    rule.
-   instantiate[ruleIndex, {token, ...}] should yield a list of outputs for all ways to instantiate the rule. It is only
-   called once for each candidate, and only if it is the next event unless its result is empty. *)
+   instantiate[ruleIndex, {token, ...}] should yield a list of {outputToken, ...} for all ways to instantiate the rule.
+   It is only called once for each candidate, and only if it is the next event unless its result is empty. *)
 
 importLibSetReplaceFunction[
   "setSubstitutionSystemCreate" -> cpp$create,
@@ -54,10 +54,10 @@ declareMessage[General::noLibSetReplace, "libSetReplace is required to evaluate 
 declareMessage[General::setSubstitutionFailed, "libSetReplace failed to evaluate `expr`."];
 
 evolveSetSubstitutionSystem[leftHandSides_, instantiate_, init_, parameters_] := Block[{
-    matchFunctions, variableCounts, encodedTokens = <||>, valueIndices = <||>},
+    matchFunctions, encodedTokens = <||>, valueIndices = <||>},
   Module[{
-      patterns, compiledLeftHandSides, nextInputCount, maxInputCount, maxMatchedInputCount, system, systemID, tokens,
-      remainingOutputs = <||>, eventCount = 0, terminationReason, match, ruleIndex, inputs, outputs},
+      patterns, compiledLeftHandSides, variableCounts, nextInputCount, maxInputCount, maxMatchedInputCount, system,
+      systemID, tokens, remainingOutputs = <||>, eventCount = 0, terminationReason, match, ruleIndex, inputs, outputs},
     If[!$libSetReplaceAvailable, throw[Failure["noLibSetReplace", <||>]]];
     {patterns, compiledLeftHandSides} = compileLeftHandSides[leftHandSides];
     {variableCounts, matchFunctions} = If[patterns === {}, {{}, {}}, Transpose[tokenPatternMatches /@ patterns]];
@@ -141,9 +141,23 @@ encodeToken[token_] := Lookup[
 
 encodeMatches[matches_] := Prepend[valueIndex /@ Catenate[matches], Length[matches]];
 
+(* Values have the same index if the pattern matcher treats them as the same. If that can't be determined without
+   comparing them to each other, they don't have an index, so they don't restrict candidates. *)
+valueIndex[value_] := Lookup[
+  valueIndices, value, valueIndices[value] = If[hasExactIdentityQ[value], Length[valueIndices], $anyValue]];
+
 (* Same as anyValue in libSetReplace *)
-valueIndex[HoldComplete[]] := -1;
-valueIndex[value_] := Lookup[valueIndices, value, valueIndices[value] = Length[valueIndices]];
+$anyValue = -1;
+
+(* The pattern matcher treats some nearly equal numbers as the same. It does that for arbitrary-precision numbers, and
+   for machine-precision ones in packed arrays and some of the other atomic objects such as NumericArray. *)
+hasExactIdentityQ[heldValue[]] := False;
+hasExactIdentityQ[heldValue[value_Real]] := MachineNumberQ[Unevaluated[value]];
+hasExactIdentityQ[value_] :=
+  FreeQ[value, _Real | _Complex | Except[_Symbol | _Integer | _Rational | _String, _ ? heldAtomQ]];
+
+Attributes[heldAtomQ] = {HoldAllComplete};
+heldAtomQ[expr_] := AtomQ[Unevaluated[expr]];
 
 (* libSetReplace only takes machine integers. Larger limits cannot be reached. Fractional ones allow the same events as
    their integer parts. *)

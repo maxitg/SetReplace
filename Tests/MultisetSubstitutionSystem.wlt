@@ -185,6 +185,10 @@
          {{Repeated[___], 1} :> {0}, {MaxGeneration -> 1, MaxEventInputs -> 1}, {1, 2}, {0}},
          {{HoldComplete[Slot[1]]} :> {0}, MaxGeneration -> 1, {HoldComplete[Slot[1]], HoldComplete[1]}, {0}},
          {{f[x_, Slot[1]]} :> {x}, MaxGeneration -> 1, {f[3, Slot[1]], f[4, 5]}, {3}},
+         {{f[HoldComplete_], g[HoldComplete_]} :> {0}, MaxGeneration -> 1, {f[Unique], g[Unique]}, {0}},
+         {{1} :> {2}, MaxGeneration -> 1, {Key[1], 1}, {2}},
+         {{a_, <|Except[a_] -> 1|>} :> {a}, MaxGeneration -> 1, {1, <|2 -> 1|>}, {1}},
+         {{a_, b_} ? (Total[#] == 5 &) :> {a b}, MaxGeneration -> 1, {1, 2, 3, 4}, {4, 4, 6, 6}},
          {{x_?(Mod[#, 3] == 1 &)} :> {10 x}, MaxGeneration -> 1, Range[5], {10, 40}},
          {{x : Except[_?EvenQ]} :> {10 x}, MaxGeneration -> 1, Range[5], {10, 30, 50}},
          {{x : Except[_?(Function[n, n > 2])]} :> {10 x}, MaxGeneration -> 1, Range[5], {10, 20}}},
@@ -206,6 +210,36 @@
         eventCount @
           GenerateMultihistory[MultisetSubstitutionSystem[{n__} :> {Total[{n}]}], MaxGeneration -> 1] @ Range[6],
         Sum[6! / (6 - inputCount)!, {inputCount, 6}]],
+
+      (* The matcher treats different numbers in each of these pairs as the same. *)
+      Function[values,
+          VerificationTest[
+            eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{x_, x_} :> {0}], MaxGeneration -> 1] @ values,
+            2]] /@ {
+        Developer`ToPackedArray /@ {{1., 2.}, {1. + $MachineEpsilon, 2.}},
+        f[NumericArray[#, "Real64"]] & /@ {{1., 2.}, {1. + $MachineEpsilon, 2.}},
+        SparseArray /@ {{1., 0.}, {1. + $MachineEpsilon, 0.}}},
+
+      VerificationTest[
+        eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{}]] @ {1, 2},
+        0],
+
+      (* Evolutions inside rules *)
+      VerificationTest[
+        allExpressions @ GenerateMultihistory[
+            MultisetSubstitutionSystem[
+              {n_} :> {eventCount @
+                GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], MaxGeneration -> 1] @ Range[n]}],
+            MaxGeneration -> 1] @ {2, 3},
+        {2, 3, 2, 6}],
+
+      VerificationTest[
+        TimeConstrained[GenerateSingleHistory[MultisetSubstitutionSystem[{x_} :> {x + 1}]] @ {1}, 0.1, "Aborted"],
+        "Aborted"],
+
+      VerificationTest[
+        Catch[GenerateSingleHistory[MultisetSubstitutionSystem[{x_} :> Throw[x]]] @ {1}],
+        1],
 
       (* Large evolutions *)
       VerificationTest[

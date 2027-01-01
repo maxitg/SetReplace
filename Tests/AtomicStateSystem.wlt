@@ -40,7 +40,14 @@
         {x_String :> x <> "x", MaxEvents -> 2, 0, {}}},
 
       VerificationTest[allExpressions @ GenerateMultihistory[AtomicStateSystem[{1 -> 3, 2 -> 3, 0 -> 1, 0 -> 2}]][0],
-                       {0, 1, 2, 3, 3}]
+                       {0, 1, 2, 3, 3}],
+
+      VerificationTest[
+        Block[{SetReplace`PackageScope`$libSetReplaceAvailable = False},
+          Hold[Evaluate[GenerateMultihistory[AtomicStateSystem[1 -> 2], MaxEvents -> 1] @ 1]]
+        ],
+        Hold[GenerateMultihistory[AtomicStateSystem[1 -> 2], MaxEvents -> 1] @ 1],
+        {GenerateMultihistory::noLibSetReplace}]
     }
   |>
 |>

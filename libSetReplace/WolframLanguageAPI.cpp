@@ -3,6 +3,7 @@
 #include <algorithm>
 // NOLINTNEXTLINE(build/c++11)
 #include <chrono>  // <chrono> is banned in Chromium, so cpplint flags it https://stackoverflow.com/a/33653404/905496
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -480,6 +481,12 @@ int hypergraphEvolve(WolframLibraryData libData, mint argc, MArgument* argv, MAr
   return LIBRARY_NO_ERROR;
 }
 
+template <typename Result, typename Value>
+Result checkedCast(const Value value) {
+  if (!std::in_range<Result>(value)) throw LIBRARY_FUNCTION_ERROR;
+  return static_cast<Result>(value);
+}
+
 /** @brief Runs a function that uses a system with the ID in the first argument.
  */
 int withSetSubstitutionSystem(mint argc, const mint expectedArgc, MArgument* argv, const auto& function) {
@@ -505,6 +512,7 @@ std::vector<SetSubstitutionSystem::PatternMatchesPtr> getPatternMatches(
   const mint tensorLength = libData->MTensor_getFlattenedLength(tensor);
   const mint* tensorData = libData->MTensor_getIntegerData(tensor);
   mint readIndex = 0;
+  if (tokensCount < 0) throw LIBRARY_FUNCTION_ERROR;
   std::vector<SetSubstitutionSystem::PatternMatchesPtr> result;
   for (mint token = 0; token < tokensCount; ++token) {
     auto patternMatches = std::make_shared<TokenPatternMatches>(patternVariableCounts.size());
@@ -529,9 +537,14 @@ std::vector<SetSubstitutionSystem::PatternMatchesPtr> getPatternMatches(
 int setSubstitutionSystemCreate(WolframLibraryData libData, mint argc, MArgument* argv, MArgument) {
   if (argc != 6) return LIBRARY_FUNCTION_ERROR;
   try {
+    const auto systemIterator = setSubstitutionSystems_.find(MArgument_getInteger(argv[0]));
+    if (systemIterator == setSubstitutionSystems_.end()) return LIBRARY_FUNCTION_ERROR;
     const auto countsTensor = MArgument_getMTensor(argv[1]);
     const mint* counts = libData->MTensor_getIntegerData(countsTensor);
-    const std::vector<size_t> patternVariableCounts(counts, counts + libData->MTensor_getFlattenedLength(countsTensor));
+    const mint patternsCount = libData->MTensor_getFlattenedLength(countsTensor);
+    std::vector<size_t> patternVariableCounts;
+    std::transform(
+        counts, counts + patternsCount, std::back_inserter(patternVariableCounts), checkedCast<size_t, mint>);
     const auto initialTokens =
         getPatternMatches(libData, MArgument_getMTensor(argv[3]), patternVariableCounts, MArgument_getInteger(argv[2]));
     const auto limits = MArgument_getMTensor(argv[4]);
@@ -540,8 +553,8 @@ int setSubstitutionSystemCreate(WolframLibraryData libData, mint argc, MArgument
                                  initialTokens,
                                  {getLimit(libData, limits, 0), getLimit(libData, limits, 1)},
                                  orderingSpec);
-    setSubstitutionSystems_[MArgument_getInteger(argv[0])] = std::make_unique<DrivenSetSubstitutionSystem>(
-        DrivenSetSubstitutionSystem{patternVariableCounts, system, std::nullopt});
+    systemIterator->second = std::make_unique<DrivenSetSubstitutionSystem>(
+        DrivenSetSubstitutionSystem{patternVariableCounts, std::move(system), std::nullopt});
   } catch (...) {
     return LIBRARY_FUNCTION_ERROR;
   }
@@ -553,17 +566,18 @@ int setSubstitutionSystemAddRule(WolframLibraryData libData, mint argc, MArgumen
     std::vector<TokenMatcher::RuleInput> inputs;
     for (const auto& patternAndVariables : getHypergraph(libData, MArgument_getMTensor(argv[2]))) {
       if (patternAndVariables.empty()) throw LIBRARY_FUNCTION_ERROR;
-      auto& input = inputs.emplace_back(TokenMatcher::RuleInput{static_cast<PatternID>(patternAndVariables[0]), {}});
+      auto& input = inputs.emplace_back(TokenMatcher::RuleInput{checkedCast<PatternID>(patternAndVariables[0]), {}});
       for (size_t i = 1; i < patternAndVariables.size(); ++i) {
-        input.variables.push_back(static_cast<int>(patternAndVariables[i]));
+        input.variables.push_back(checkedCast<int>(patternAndVariables[i]));
       }
     }
-    driven->system.addRule(static_cast<RuleID>(MArgument_getInteger(argv[1])), inputs);
+    driven->system.addRule(checkedCast<RuleID>(MArgument_getInteger(argv[1])), inputs);
   });
 }
 
 int setSubstitutionSystemNextMatch(WolframLibraryData libData, mint argc, MArgument* argv, MArgument result) {
   return withSetSubstitutionSystem(argc, 1, argv, [&](DrivenSetSubstitutionSystem* driven) {
+    driven->match.reset();  // in case nextMatch is aborted
     driven->match = driven->system.nextMatch(shouldAbort(libData));
     std::vector<mint> numbers;
     if (driven->match) {
@@ -582,6 +596,7 @@ int setSubstitutionSystemAddEvent(WolframLibraryData libData, mint argc, MArgume
   return withSetSubstitutionSystem(argc, 3, argv, [&](DrivenSetSubstitutionSystem* driven) {
     if (!driven->match) throw LIBRARY_FUNCTION_ERROR;
     const auto outputsCount = MArgument_getInteger(argv[1]);
+    if (outputsCount < 0) throw LIBRARY_FUNCTION_ERROR;
     if (driven->system.canOutputsBeInputs(*driven->match)) {
       driven->system.addEvent(
           *driven->match,
@@ -599,6 +614,7 @@ int setSubstitutionSystemDeleteMatch([[maybe_unused]] WolframLibraryData libData
   return withSetSubstitutionSystem(argc, 1, argv, [](DrivenSetSubstitutionSystem* driven) {
     if (!driven->match) throw LIBRARY_FUNCTION_ERROR;
     driven->system.deleteMatch(*driven->match);
+    driven->match.reset();
   });
 }
 
