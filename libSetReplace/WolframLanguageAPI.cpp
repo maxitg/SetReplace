@@ -550,10 +550,11 @@ int setSubstitutionSystemCreate(WolframLibraryData libData, mint argc, MArgument
         getPatternMatches(libData, MArgument_getMTensor(argv[3]), patternVariableCounts, MArgument_getInteger(argv[2]));
     const auto limits = MArgument_getMTensor(argv[4]);
     const auto orderingSpec = getOrderingSpec(libData, MArgument_getMTensor(argv[5]));
-    SetSubstitutionSystem system(patternVariableCounts,
-                                 initialTokens,
-                                 {getLimit(libData, limits, 0), getLimit(libData, limits, 1)},
-                                 orderingSpec);
+    SetSubstitutionSystem system(
+        patternVariableCounts,
+        initialTokens,
+        {getLimit(libData, limits, 0), getLimit(libData, limits, 1), getLimit(libData, limits, 2) != 0},
+        orderingSpec);
     systemIterator->second = std::make_unique<DrivenSetSubstitutionSystem>(
         DrivenSetSubstitutionSystem{patternVariableCounts, std::move(system), std::nullopt});
   } catch (...) {

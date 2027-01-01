@@ -67,8 +67,9 @@ EXTERN_C DLLEXPORT int hypergraphEvolve(WolframLibraryData libData, mint argc, M
 
 /** @brief Creates a system for which Wolfram Language determines the outputs of events.
  * @details The arguments are the ID, numbers of variables in each of the patterns, number of initial tokens, their
- * pattern matches, {maxGeneration, maxDestroyerEvents}, and the ordering spec. For each token and pattern, there is a
- * number of ways to match it, which is followed by values of all variables for each of them.
+ * pattern matches, {maxGeneration, maxDestroyerEvents, 1 if inputs should be spacelike and 0 otherwise}, and the
+ * ordering spec. For each token and pattern, there is a number of ways to match it, which is followed by values of all
+ * variables for each of them.
  */
 EXTERN_C DLLEXPORT int setSubstitutionSystemCreate(WolframLibraryData libData,
                                                    mint argc,

@@ -20,7 +20,7 @@ importLibSetReplaceFunction[
    {Integer, 1, "Constant"}, (* number of variables in each pattern *)
    Integer,                  (* number of initial tokens *)
    {Integer, 1, "Constant"}, (* pattern matches of initial tokens *)
-   {Integer, 1, "Constant"}, (* {max generation, max destroyer events} *)
+   {Integer, 1, "Constant"}, (* {max generation, max destroyer events, whether inputs should be spacelike} *)
    {Integer, 1, "Constant"}}, (* event order *)
   "Void"];
 
@@ -75,7 +75,8 @@ evolveSetSubstitutionSystem[leftHandSides_, instantiate_, init_, parameters_] :=
       variableCounts,
       Length[init],
       encodeTokens[init],
-      toMachineLimit /@ Lookup[parameters, {MaxGeneration, MaxDestroyerEvents}],
+      (* A single input is always spacelike, so there is no need to keep track of it. *)
+      Append[toMachineLimit /@ Lookup[parameters, {MaxGeneration, MaxDestroyerEvents}], Boole[maxInputCount > 1]],
       $eventOrder];
 
     terminationReason = Catch[
