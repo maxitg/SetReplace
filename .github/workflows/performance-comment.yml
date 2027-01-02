@@ -1,0 +1,62 @@
+# Comments on a pull request if performance-test on CircleCI finds tests that became slower. Later runs edit it.
+name: performance-comment
+
+on: status # CircleCI sets one for each job.
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  comment:
+    if: >-
+      github.event.context == 'ci/circleci: performance-test' && github.event.state == 'success'
+    # To update, set to the latest version from https://github.com/actions/runner-images#available-images.
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.event.sha }}
+          STATUS_URL: ${{ github.event.target_url }}
+        run: |
+          # The CircleCI API needs no token for public projects.
+          circleCI=https://circleci.com/api/v2
+          workflow=$(grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' <<<"${STATUS_URL}" | head -n 1)
+          job=$(curl -fsS "${circleCI}/workflow/${workflow}/job" |
+            jq -r '.items[] | select(.name == "performance-test") | .job_number')
+          url=$(curl -fsS "${circleCI}/project/gh/${REPOSITORY}/${job}/artifacts" |
+            jq -r '.items[] | select(.path == "performanceTest.txt") | .url')
+          # Remove colors, progress, and anything that would end the code block below.
+          results=$(curl -fsSL "${url}" |
+            sed $'s/\x1b\\[[0-9;]*m//g' |
+            tr -d '\r`' |
+            sed -n '/^Old: /,$p' |
+            sed '/^Round /d' |
+            cat -s)
+
+          # Skip pull requests that have newer commits.
+          pullRequests=$(gh api "repos/${REPOSITORY}/commits/${SHA}/pulls" \
+            --jq '.[] | select(.state == "open" and .head.sha == env.SHA) | .number')
+          for pullRequest in ${pullRequests}; do
+            marker='<!-- performance-comment -->'
+            comment=$(gh api --paginate "repos/${REPOSITORY}/issues/${pullRequest}/comments" --jq \
+              '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("'"${marker}"'"))) | .id')
+            if grep -q '^Slower:$' <<<"${results}"; then
+              title='Some performance tests became slower'
+            elif [[ -n ${comment} ]]; then
+              title='No performance tests are slower anymore'
+            else
+              continue
+            fi
+
+            body=$(printf '%s\n### %s\n\n```text\n%s\n```\n\n[Details](%s)' \
+              "${marker}" "${title}" "${results}" "${STATUS_URL}")
+            if [[ -n ${comment} ]]; then
+              gh api --method PATCH "repos/${REPOSITORY}/issues/comments/${comment}" -f body="${body}" --jq .html_url
+            else
+              gh api "repos/${REPOSITORY}/issues/${pullRequest}/comments" -f body="${body}" --jq .html_url
+            fi
+          done

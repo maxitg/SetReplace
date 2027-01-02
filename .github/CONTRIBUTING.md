@@ -297,7 +297,7 @@ Run `./performanceTest.wls --help` to see how likely the results are to be wrong
 
 You can keep using the repository and the machine while it's running, but other activity can make it take longer.
 
-The CI runs it with a target of `50%` (in performance-test).
+The CI runs it with a target of `50%` (in performance-test), and comments on the pull request if something became slower.
 
 ### Code review
 
@@ -642,6 +642,7 @@ Each row of this table is updated separately:
 | CircleCI orbs (Windows image) | [.circleci/config.yml](/.circleci/config.yml)                                  |
 | Xcode                         | [.circleci/config.yml](/.circleci/config.yml)                                  |
 | Visual Studio (on that image) | [.circleci/config.yml](/.circleci/config.yml)                                  |
+| GitHub Actions runner         | [performance-comment.yml](/.github/workflows/performance-comment.yml)          |
 | CMake on CI                   | [.circleci/config.yml](/.circleci/config.yml)                                  |
 | Minimum CMake version         | [CMakeLists.txt](/CMakeLists.txt)                                              |
 | C++ standard                  | [CMakeLists.txt](/CMakeLists.txt)                                              |
