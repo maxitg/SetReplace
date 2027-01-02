@@ -242,6 +242,21 @@
             Range[20],
         0],
 
+      (* Packed and unpacked arrays are the same keys of an Association, but the matcher treats them differently. *)
+      With[{
+          packed = Developer`ToPackedArray[{1., 2.}],
+          unpacked = Developer`FromPackedArray[Developer`ToPackedArray[{1., 2.}]],
+          nearlyEqual = Developer`ToPackedArray[{1. + $MachineEpsilon, 2.}]},
+        Function[{rules, init},
+            VerificationTest[
+              eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[rules], MaxGeneration -> 1] @ init,
+              1]] @@@ {
+          {{nearlyEqual} :> {0}, {packed, unpacked}},
+          {{nearlyEqual} :> {0}, {unpacked, packed}},
+          {{{packed} :> {0}, {unpacked} :> {0}}, {nearlyEqual}},
+          {{{unpacked} :> {0}, {packed} :> {0}}, {nearlyEqual}}}
+      ],
+
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{}]] @ {1, 2},
         0],

@@ -4,6 +4,7 @@ PackageImport["GeneralUtilities`"]
 
 PackageScope["evolveSetSubstitutionSystem"]
 PackageScope["decodeEvolution"]
+PackageScope["hasExactIdentityQ"]
 PackageScope["toMachineLimit"]
 
 (* This is the implementation of systems that replace sets of tokens. libSetReplace finds candidates for events based on
@@ -135,12 +136,15 @@ $eventOrder = {5, 0, 0, 0, 2, 0, 3, 0};
 
 encodeTokens[tokens_] := Catenate[encodeToken /@ tokens];
 
-encodeToken[token_] := Lookup[
-  encodedTokens,
-  Key[token],
-  encodedTokens[token] = Catenate[Function[match, encodeMatches[match[token]]] /@ matchFunctions]];
+encodeToken[token_] /; hasExactIdentityQ[heldValue[token]] :=
+  Lookup[encodedTokens, Key[token], encodedTokens[token] = matchAndEncodeToken[token]];
+encodeToken[token_] := matchAndEncodeToken[token];
 
-encodeMatches[matches_] := Prepend[valueIndex /@ Catenate[matches], Length[matches]];
+matchAndEncodeToken[token_] := Catenate[Function[match, encodeMatches[match[token]]] /@ matchFunctions];
+
+encodeMatches[matches_] := With[{ways = DeleteDuplicates[Map[valueIndex, matches, {2}]]},
+  Prepend[Catenate[ways], Length[ways]]
+];
 
 (* Values have the same index if the pattern matcher treats them as the same. If that can't be determined without
    comparing them to each other, they don't have an index, so they don't restrict candidates. *)
@@ -150,8 +154,10 @@ valueIndex[value_] := Lookup[
 (* Same as anyValue in libSetReplace *)
 $anyValue = -1;
 
-(* The pattern matcher treats some nearly equal numbers as the same. It does that for arbitrary-precision numbers, and
-   for machine-precision ones in packed arrays and some of the other atomic objects such as NumericArray. *)
+(* Whether the pattern matcher treats an expression as the same as another one if and only if they are the same key of
+   an Association. This is not the case for some nearly equal numbers. They match each other if they have arbitrary
+   precision, or if they are in packed arrays and some of the other atomic objects such as NumericArray. However, packed
+   arrays have the same keys as unpacked ones, in which nearly equal numbers don't match each other. *)
 hasExactIdentityQ[heldValue[]] := False;
 hasExactIdentityQ[heldValue[value_Real]] := MachineNumberQ[Unevaluated[value]];
 hasExactIdentityQ[value_] :=

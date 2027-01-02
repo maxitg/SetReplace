@@ -22,15 +22,19 @@ PackageScope["heldAtomQ"]
 
 compileLeftHandSides[leftHandSides_] := ModuleScope[
   parsed = parseLeftHandSide /@ leftHandSides;
-  patterns = distinctKeys @ Catenate[parsed[[All, 2, All, 3]]];
-  patternIndices = AssociationThread[patterns -> Range[Length[patterns]] - 1];
-  {patterns, MapAt[encodeElements[patternIndices], 2] /@ parsed}
+  elements = parsed[[All, 2]];
+  (* Only patterns that certainly match the same tokens can have the same key. *)
+  patternKeys = MapIndexed[If[hasExactIdentityQ[#1], #1, {#1, #2}] &, elements[[All, All, 3]], {2}];
+  patternsByKey = AssociationThread[Catenate[patternKeys] -> Catenate[elements[[All, All, 3]]]];
+  patternIndices = AssociationThread[Keys[patternsByKey] -> Range[Length[patternsByKey]] - 1];
+  {Values[patternsByKey],
+   Transpose[{parsed[[All, 1]], MapThread[encodeElements, {elements, Map[patternIndices, patternKeys, {2}]}]}]}
 ];
 
-encodeElements[patternIndices_][elements_] := ModuleScope[
+encodeElements[elements_, patternIndices_] := ModuleScope[
   variables = DeleteDuplicates @ Catenate[elements[[All, 3, 2]]];
   variableIndices = AssociationThread[variables -> Range[Length[variables]] - 1];
-  {#1, #2, Prepend[variableIndices /@ Last[#3], patternIndices[#3]]} & @@@ elements
+  MapThread[{#1[[1]], #1[[2]], Prepend[variableIndices /@ #1[[3, 2]], #2]} &, {elements, patternIndices}]
 ];
 
 $anyToken = {HoldComplete[_], {}};
@@ -169,7 +173,7 @@ Attributes[heldValues] = Attributes[heldValue] = {HoldAllComplete};
 matchToken[_, variableCount_, True][token_] /; !inertTokenQ[token] := {ConstantArray[heldValue[], variableCount]};
 matchToken[rule_, variableCount_, _][token_] := tryMatching[
   ConstantArray[heldValue[], variableCount],
-  DeleteDuplicates[List @@@ ReplaceList[{token}, rule, If[variableCount === 0, 1, Infinity]]]];
+  List @@@ ReplaceList[{token}, rule, If[variableCount === 0, 1, Infinity]]];
 
 (* If there are messages, for example, because the pattern is invalid, we can't tell if the token matches, so it is
    always a candidate. Then, the rule shows the same messages if it gets the same token. *)
