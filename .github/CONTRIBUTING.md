@@ -598,8 +598,8 @@ with invalid (or missing) arguments.
 The tests should be deterministic so that they can be easily reproduced. If the test cases are randomly generated, this
 can be achieved by setting [`SeedRandom`](https://reference.wolfram.com/language/ref/SeedRandom.html).
 
-If you want to implement performance tests, put them in the [`./performanceTest.wls` script](/performanceTest.wls)
-instead of the [Tests directory](/Tests).
+If you want to implement performance tests, put them in the [PerformanceTests directory](/PerformanceTests) instead
+of the [Tests directory](/Tests). `./performanceTest.wls` uses the tests from the current checkout for both commits.
 
 ### Documentation
 
