@@ -55,7 +55,7 @@
           SetReplaceTypeConvert[WolframModelEvolutionObject] @ Multihistory[SetReplaceType[#1, 0], #2],
           SetReplaceTypeConvert::corruptMultihistory] & @@@
         Tuples[{
-          {HypergraphSubstitutionSystem, MultisetSubstitutionSystem},
+          {HypergraphSubstitutionSystem, MultisetSubstitutionSystem, AtomicStateSystem},
           {<|"Rules" -> {}|>, Last @ GenerateMultihistory[HypergraphSubstitutionSystem[{}]][{}] // KeyDrop["Rules"]}}],
 
       (* The same evolution of different systems is the same object, unlike the objects of these systems. *)

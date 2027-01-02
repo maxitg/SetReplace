@@ -14,30 +14,35 @@ SyntaxInformation[AtomicStateSystem] = {"ArgumentsPattern" -> {rules_}};
 
 declareSystem[AtomicStateSystem, generateAtomicStateSystem, _, {MaxGeneration, MaxDestroyerEvents, MaxEvents}, True];
 
-generateAtomicStateSystem[AtomicStateSystem[rules___], init_, parameters_] := ModuleScope[
-  toAtomicStateMultihistory[rules] @ generateMultihistory[
-    MultisetSubstitutionSystem[toMultisetRules[rules]],
-    Join[parameters, <|MinEventInputs -> 1, MaxEventInputs -> 1|>]] @ {init}
+generateAtomicStateSystem[AtomicStateSystem[rawRules___], init_, parameters_] := ModuleScope[
+  rules = parseRules[rawRules];
+  Multihistory[
+    SetReplaceType[AtomicStateSystem, 0],
+    <|"Rules" -> rules,
+      "TokenEventMultihistory" -> evolveSetSubstitutionSystem[
+        (* Every state is a single token. There are no other ones to match it with, so it's enough to evaluate the rules
+           for each of them. *)
+        ConstantArray[HoldComplete[{_}], Length[rules]], instantiate[rules], {init}, parameters]|>]
+];
+
+instantiate[rules_][ruleIndex_, {state_}] := ModuleScope[
+  rule = rules[[ruleIndex]];
+  List /@ Check[
+    ReplaceList[state, rule], throw[Failure["ruleInstantiationMessage", <|"rule" -> rule, "inputs" -> state|>]]]
 ];
 
 (* Parsing *)
 
 $singleRulePattern = _Rule | _RuleDelayed;
-toMultisetRules[atomicRules : $singleRulePattern] := toMultisetRules @ {atomicRules};
-toMultisetRules[atomicRules : {$singleRulePattern...}] := Map[List, atomicRules, {2}];
+parseRules[rawRules : $singleRulePattern] := {rawRules};
+parseRules[rawRules : {$singleRulePattern...}] := rawRules;
 declareMessage[General::invalidAtomicStateRules, "Rules `rules` must be a Rule, a RuleDelayed or a List of them."];
-toMultisetRules[atomicRules_] := throw[Failure["invalidAtomicStateRules", <|"rules" -> atomicRules|>]];
-toMultisetRules[atomicRules___] /; !CheckArguments[AtomicStateSystem[atomicRules], 1] := throw[Failure[None, <||>]];
+parseRules[rawRules_] := throw[Failure["invalidAtomicStateRules", <|"rules" -> rawRules|>]];
+parseRules[rawRules___] /; !CheckArguments[AtomicStateSystem[rawRules], 1] := throw[Failure[None, <||>]];
 
-(* Conversion to Atomic State Multihistory *)
-(* Not done as a normal translation because it should fail if rules have multiple inputs/outputs. *)
-
-toAtomicStateMultihistory[rules_][multisetMultihistory_] := Multihistory[
-  SetReplaceType[AtomicStateSystem, 0], <|"Rules" -> rules, "MultisetMultihistory" -> multisetMultihistory|>];
-
-(* Conversion to Multiset Multihistory *)
+(* Conversion to Token Event Multihistory *)
 
 declareTypeTranslation[
-  toMultisetMultihistory, SetReplaceType[AtomicStateSystem, 0], SetReplaceType[MultisetSubstitutionSystem, 0]];
+  toTokenEventMultihistory, SetReplaceType[AtomicStateSystem, 0], SetReplaceType[TokenEventSystem, 0]];
 
-toMultisetMultihistory[Multihistory[_, data_]] := data["MultisetMultihistory"];
+toTokenEventMultihistory[multihistory_] := containedTokenEventMultihistory[multihistory];

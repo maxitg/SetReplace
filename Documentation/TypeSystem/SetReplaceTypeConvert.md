@@ -9,22 +9,22 @@ SetReplaceTypeConvert[newType][object]
 
 For example, one can convert an
 [`AtomicStateSystem` multihistory](/Documentation/Types/Multihistory/AtomicStateSystem0.md) to a
-[`MultisetSubstitutionSystem` multihistory](/Documentation/Types/Multihistory/MultisetSubstitutionSystem0.md):
+[`TokenEventSystem` multihistory](/Documentation/Types/Multihistory/TokenEventSystem0.md):
 
-<img src="/Documentation/Images/AtomicStateToMultisetMultihistory.png"
-     width="517.8"
+<img src="/Documentation/Images/AtomicStateToTokenEventMultihistory.png"
+     width="429.0"
      alt="
-       In[] := SetReplaceTypeConvert[MultisetSubstitutionSystem] @ Multihistory[... AtomicStateSystem v0 ...]
-       Out[] = Multihistory[... MultisetSubstitutionSystem v0 ...]
+       In[] := SetReplaceTypeConvert[TokenEventSystem] @ Multihistory[... AtomicStateSystem v0 ...]
+       Out[] = Multihistory[... TokenEventSystem v0 ...]
      ">
 
 To convert to a specific version of a type, one can use the full type specification:
 
-<img src="/Documentation/Images/AtomicStateToMultisetMultihistoryVersioned.png"
-     width="693.0"
+<img src="/Documentation/Images/AtomicStateToTokenEventMultihistoryVersioned.png"
+     width="603.0"
      alt="
        In[] := SetReplaceTypeConvert[
-         SetReplaceType[MultisetSubstitutionSystem, 0]
+         SetReplaceType[TokenEventSystem, 0]
        ] @ Multihistory[... AtomicStateSystem v0 ...]
-       Out[] = Multihistory[... MultisetSubstitutionSystem v0 ...]
+       Out[] = Multihistory[... TokenEventSystem v0 ...]
      ">

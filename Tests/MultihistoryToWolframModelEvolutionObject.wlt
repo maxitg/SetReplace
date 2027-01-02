@@ -24,7 +24,9 @@
             "TerminationReason"],
           expectedTerminationReason]
       ] @@@ Flatten /@ Tuples[{
-        {HypergraphSubstitutionSystem[{{1}} -> {{1, 2}}], MultisetSubstitutionSystem[{{a_}} :> {{a, 2}}]},
+        {HypergraphSubstitutionSystem[{{1}} -> {{1, 2}}],
+         MultisetSubstitutionSystem[{{a_}} :> {{a, 2}}],
+         AtomicStateSystem[{{a_}} :> {{a, 2}}]},
         {{MaxEvents -> 10, "FixedPoint"}, {MaxEvents -> 1, "MaxEvents"}}}]
     }
   |>

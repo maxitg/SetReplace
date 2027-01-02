@@ -12,6 +12,9 @@ In[] := GenerateMultihistory[AtomicStateSystem[a_ :> a + 1], MaxEvents -> 10][0]
      width="378.6"
      alt="Out[] = Multihistory[... AtomicStateSystem v0 ...]">
 
-Internally, [`AtomicStateSystem`](/Documentation/Systems/AtomicStateSystem.md) is implemented by running a special case
-of the [`MultisetSubstitutionSystem`](/Documentation/Systems/MultisetSubstitutionSystem.md). The object contains a
-[`MultisetSubstitutionSystem` multihistory](MultisetSubstitutionSystem0.md) and can be converted to it.
+It contains the rules and a [`TokenEventSystem` multihistory](TokenEventSystem0.md) with all states and events, to which
+it can be [converted](/Documentation/TypeSystem/SetReplaceTypeConvert.md).
+
+There are no properties implemented for it yet, however, it can also be converted to a
+[WolframModelEvolutionObject](/Documentation/SymbolsAndFunctions/WolframModelAndWolframModelEvolutionObject/WolframModelAndWolframModelEvolutionObject.md)
+for backwards compatibility.
