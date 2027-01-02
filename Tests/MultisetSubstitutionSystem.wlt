@@ -168,6 +168,12 @@
          (* A rule that can't match doesn't stop the others. *)
          {{HoldPattern[{Sequence[a_, b_]}] :> {0}, {x_} :> {x + 1}}, MaxGeneration -> 1, {1}, {2}},
          {HoldPattern @ {_[x_ + x_]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[2 + 3], Hold[x + x]}, {0, 0, 0, 0}},
+         (* These numbers are the same according to SameQ, but the matcher tells them apart. *)
+         {{{1., x_} :> {x}, {1. + $MachineEpsilon, x_} :> {{x}}}, MaxGeneration -> 1, {1., 1. + $MachineEpsilon, 5},
+          {1. + $MachineEpsilon, {1.}, 5, {5}}},
+         {{1., 1. + $MachineEpsilon} :> {0}, MaxGeneration -> 1, {1., 1. + $MachineEpsilon}, {0}},
+         {{{___, x_, ___}, x_} :> {0}, MaxGeneration -> 1, {{1., 1. + $MachineEpsilon}, 1. + $MachineEpsilon}, {0}},
+         {HoldPattern @ {_[2 + 2]} :> {0}, MaxGeneration -> 1, {Hold[2 + 2], Hold[4], f[4]}, {0}},
          {{x_} | HoldPattern[{x_, y_}] :> {x + y}, MaxGeneration -> 1, {1, 2, 3}, {1, 2, 3, 3, 3, 4, 4, 5, 5}},
          {{a_, b_} /; OddQ[a] && EvenQ[b] :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 5, 5, 7}},
          {x : {_, _} :> {Total[x]}, MaxGeneration -> 1, {1, 2, 3, 4}, {3, 3, 4, 4, 5, 5, 5, 5, 6, 6, 7, 7}},
@@ -175,10 +181,176 @@
          {x_List /; Total[x] == 5 :> {x}, {MaxGeneration -> 1, MaxEventInputs -> 2}, {1, 2, 3, 4, 5},
           {{5}, {1, 4}, {4, 1}, {2, 3}, {3, 2}}},
          {Except[{1, 2}, {a_, b_}] /; a < b :> {a + b}, MaxGeneration -> 1, {1, 2, 3, 4}, {4, 5, 5, 6, 7}},
-         {Verbatim[{_, __}] :> {0}, MaxGeneration -> 1, {_, __, 1}, {0}}},
+         {Verbatim[{_, __}] :> {0}, MaxGeneration -> 1, {_, __, 1}, {0}},
+         {{x_ | 1, f[x_]} :> {x}, MaxGeneration -> 1, {1, f[2]}, {2}},
+         {{Repeated[___], 1} :> {0}, {MaxGeneration -> 1, MaxEventInputs -> 1}, {1, 2}, {0}},
+         {{HoldComplete[Slot[1]]} :> {0}, MaxGeneration -> 1, {HoldComplete[Slot[1]], HoldComplete[1]}, {0}},
+         {{f[x_, Slot[1]]} :> {x}, MaxGeneration -> 1, {f[3, Slot[1]], f[4, 5]}, {3}},
+         {{f[HoldComplete_], g[HoldComplete_]} :> {0}, MaxGeneration -> 1, {f[Unique], g[Unique]}, {0}},
+         {{1} :> {2}, MaxGeneration -> 1, {Key[1], 1}, {2}},
+         {{a_, <|Except[a_] -> 1|>} :> {a}, MaxGeneration -> 1, {1, <|2 -> 1|>}, {1}},
+         {{a_, b_} ? (Total[#] == 5 &) :> {a b}, MaxGeneration -> 1, {1, 2, 3, 4}, {4, 4, 6, 6}},
+         {{x_?(Mod[#, 3] == 1 &)} :> {10 x}, MaxGeneration -> 1, Range[5], {10, 40}},
+         {{x : Except[_?EvenQ]} :> {10 x}, MaxGeneration -> 1, Range[5], {10, 30, 50}},
+         {{x : Except[_?(Function[n, n > 2])]} :> {10 x}, MaxGeneration -> 1, Range[5], {10, 20}}},
 
       VerificationTest[
         eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{{1}} :> {}], MaxGeneration -> 1] @ {{1}}, 1],
+
+      Function[literal,
+          VerificationTest[
+            eventCount @
+              GenerateMultihistory[MultisetSubstitutionSystem[{Verbatim[literal], x_} :> {0}], MaxGeneration -> 1] @
+                {literal, 1, 2},
+            2]] /@
+        {_?f, x_, x_ /; f[x]},
+
+      (* The number of inputs is not limited, but outputs can't be used because of MaxGeneration. So, all matches have
+         at most 6 inputs, even though there are more tokens. The second rule never matches. *)
+      VerificationTest[
+        eventCount @
+          GenerateMultihistory[
+              MultisetSubstitutionSystem[{{n__} :> {Total[{n}]}, {Alternatives[]} :> {}}], MaxGeneration -> 1] @
+            Range[6],
+        Sum[6! / (6 - inputCount)!, {inputCount, 6}]],
+
+      (* The matcher treats different numbers in each of these pairs as the same. *)
+      Function[values,
+          VerificationTest[
+            eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{x_, x_} :> {0}], MaxGeneration -> 1] @ values,
+            2]] /@ {
+        Developer`ToPackedArray /@ {{1., 2.}, {1. + $MachineEpsilon, 2.}},
+        f[NumericArray[#, "Real64"]] & /@ {{1., 2.}, {1. + $MachineEpsilon, 2.}},
+        SparseArray /@ {{1., 0.}, {1. + $MachineEpsilon, 0.}}},
+
+      (* There are many ways to split tokens between sequences. *)
+      VerificationTest[
+        eventCount @
+          GenerateMultihistory[
+              MultisetSubstitutionSystem[Catenate @ ConstantArray[{___Integer, ___String}, 20] :> {}],
+              MinEventInputs -> 8] @
+            Range[1/2, 15/2],
+        0],
+
+      (* There are too few tokens for elements after the first 20. *)
+      VerificationTest[
+        eventCount @
+          GenerateMultihistory[
+              MultisetSubstitutionSystem[
+                Join[ConstantArray[_String, 20], Catenate @ ConstantArray[{___Integer, ___String}, 20]] :> {}],
+              MaxGeneration -> 1] @
+            Range[20],
+        0],
+
+      (* Packed and unpacked arrays are the same keys of an Association, but the matcher treats them differently. *)
+      With[{
+          packed = Developer`ToPackedArray[{1., 2.}],
+          unpacked = Developer`FromPackedArray[Developer`ToPackedArray[{1., 2.}]],
+          nearlyEqual = Developer`ToPackedArray[{1. + $MachineEpsilon, 2.}]},
+        Function[{rules, init},
+            VerificationTest[
+              eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[rules], MaxGeneration -> 1] @ init,
+              1]] @@@ {
+          {{nearlyEqual} :> {0}, {packed, unpacked}},
+          {{nearlyEqual} :> {0}, {unpacked, packed}},
+          {{{packed} :> {0}, {unpacked} :> {0}}, {nearlyEqual}},
+          {{{unpacked} :> {0}, {packed} :> {0}}, {nearlyEqual}}}
+      ],
+
+      VerificationTest[
+        eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[{}]] @ {1, 2},
+        0],
+
+      (* Evolutions inside rules *)
+      VerificationTest[
+        allExpressions @ GenerateMultihistory[
+            MultisetSubstitutionSystem[
+              {n_} :> {eventCount @
+                GenerateMultihistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}], MaxGeneration -> 1] @ Range[n]}],
+            MaxGeneration -> 1] @ {2, 3},
+        {2, 3, 2, 6}],
+
+      VerificationTest[
+        TimeConstrained[GenerateSingleHistory[MultisetSubstitutionSystem[{x_} :> {x + 1}]] @ {1}, 0.1, "Aborted"],
+        "Aborted"],
+
+      VerificationTest[
+        Catch[GenerateSingleHistory[MultisetSubstitutionSystem[{x_} :> Throw[x]]] @ {1}],
+        1],
+
+      (* Large evolutions *)
+      VerificationTest[
+        lastEventGeneration @
+          GenerateMultihistory[MultisetSubstitutionSystem[{n_} :> {n + 1}], MaxGeneration -> 2000] @ {0},
+        2000],
+
+      VerificationTest[
+        Last @ allExpressions @ GenerateSingleHistory[MultisetSubstitutionSystem[{a_, b_} :> {a + b}]] @ Range[1000],
+        Total[Range[1000]]],
+
+      (* Tests with side effects are only evaluated once for each candidate. *)
+      Function[rule,
+          VerificationTest[
+            evaluationCount = 0;
+            {allExpressions @ GenerateMultihistory[MultisetSubstitutionSystem[rule], MaxGeneration -> 1] @ {1, 2, 3},
+             evaluationCount},
+            {{1, 2, 3, 20}, 3}],
+          HoldFirst] /@ Unevaluated @ {
+        {n_?(++evaluationCount == 2 &)} :> {10 n},
+        {n_ /; ++evaluationCount == 2} :> {10 n},
+        {n_} /; ++evaluationCount == 2 :> {10 n}},
+
+      (* Common functions can also evaluate parts of tokens. *)
+      Function[{rule, token},
+          VerificationTest[
+            evaluationCount = 0;
+            {eventCount @ GenerateMultihistory[MultisetSubstitutionSystem[rule], MaxGeneration -> 1] @ {token},
+             evaluationCount},
+            {1, 1}]] @@@ {
+        {{_?(#[] &)} :> {0}, ++evaluationCount == 1 &},
+        {{f_ /; f[]} :> {0}, ++evaluationCount == 1 &},
+        {{{list_, f_} /; VectorQ[list, f]} :> {0}, {{1}, ++evaluationCount == 1 &}},
+        {{_?(First[#] == 1 &)} :> {0}, Hold[++evaluationCount]},
+        {{Hold[n_] /; n == 1} :> {0}, Hold[++evaluationCount]},
+        {{_?(Total[#] == 1 &)} :> {0}, <|1 :> ++evaluationCount|>},
+        {{<|_?(First[#] == 1 &) -> 2|>} :> {0}, <|Hold[++evaluationCount] -> 2|>},
+        {{HoldComplete_ /; ++evaluationCount == 1} :> {0}, 1}},
+
+      (* ReplaceList evaluates conditions twice if there are default values. *)
+      VerificationTest[
+        evaluationCount = 0;
+        {eventCount @
+           GenerateMultihistory[
+               MultisetSubstitutionSystem[{{f_ : (++evaluationCount <= 2 &)} /; f[]} :> {0}], MaxGeneration -> 1] @
+             {{}},
+         evaluationCount},
+        {1, 2}],
+
+      VerificationTest[
+        evaluationCount = 0;
+        {eventCount @
+           GenerateMultihistory[
+               MultisetSubstitutionSystem[{HoldPattern[<|1 -> ++evaluationCount|>]} :> {0}], MaxGeneration -> 1] @
+             {1},
+         evaluationCount},
+        {0, 0}],
+
+      (* Right-hand sides are only evaluated for matches that become events, and once for each of them. *)
+      VerificationTest[
+        evaluationCount = 0;
+        {eventCount @
+           GenerateSingleHistory[
+               MultisetSubstitutionSystem[{a_, b_} /; a < b :> (evaluationCount++; {a, b + 1})], MaxEvents -> 10] @
+             {1, 2, 3},
+         evaluationCount},
+        {10, 10}],
+
+      VerificationTest[
+        Block[{SetReplace`PackageScope`$libSetReplaceAvailable = False},
+          Hold[Evaluate[GenerateMultihistory[MultisetSubstitutionSystem[{1} -> {2}], MaxEvents -> 1] @ {1}]]
+        ],
+        Hold[GenerateMultihistory[MultisetSubstitutionSystem[{1} -> {2}], MaxEvents -> 1] @ {1}],
+        {GenerateMultihistory::noLibSetReplace}],
 
       Function[{rules, parameters, init, expectedMaxGeneration, expectedEventCount},
           VerificationTest[
@@ -188,6 +360,7 @@
         {{{{a_, b_}} :> Module[{c}, {{a, c}, {c, b}}], MaxGeneration -> 7, {{1, 2}}, 7, 2^7 - 1},
          {{{_}} :> {}, {}, {{1}, {2}, {3}, {4}, {5}}, 1, 5},
          {{{x_}} :> {{x}}, MaxGeneration -> 0, {{1}, {2}, {3}, {4}, {5}}, 0, 0},
+         {{{x_}} :> {{x}}, MaxGeneration -> 0.9, {{1}, {2}}, 0, 0},
          {{{{_}} :> {}, {{x_, _}} :> {{x}}}, MaxGeneration -> 2, {{1, 2}, {2}, {3}, {4}, {5}}, 2, 6}},
 
       (* Test invalid patterns *)
