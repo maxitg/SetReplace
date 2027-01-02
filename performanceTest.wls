@@ -120,16 +120,13 @@ Check[
 
   $defaultTarget = "10%";
 
-  (* The largest probability that any of the confidence intervals misses the actual change. *)
+  (* The probability that any of the confidence intervals misses the actual change, if the noise is normally
+     distributed *)
   $defaultErrorProbability = "0.3%";
 
-  (* With fewer rounds, confidence intervals are usually too wide to be useful, and are wrong more often than they
-     should be if the noise is not normally distributed. *)
-  $minRounds = 6;
-
-  (* Each round runs each test at least this many times with the old and the new code, and uses the fastest runs. Other
-     processes can only make tests slower, and the first run in a kernel can have one-time costs. *)
-  $minRepetitions = 2;
+  (* Times are for the fastest of this many runs. Other processes can only make tests slower, and the first run in a
+     kernel can have one-time costs. *)
+  $repetitions = 2;
 
   (* Progress is only shown on a terminal. CI might have one too, but it keeps every update in its log. *)
   $terminalQ = $OperatingSystem =!= "Windows" && Environment["CI"] =!= "true" && Run["test -t 1"] === 0;
@@ -153,7 +150,7 @@ Check[
 
   updateTerminalSize[] := If[$terminalQ,
     {$terminalHeight, $terminalWidth} = Replace[
-      FromDigits /@ StringSplit[RunProcess[{"sh", "-c", "stty size < /dev/tty"}, "StandardOutput"]],
+      FromDigits /@ StringSplit[RunProcess[{"/bin/sh", "-c", "stty size < /dev/tty"}, "StandardOutput"]],
       Except[{_ ? Positive, _ ? Positive}] -> {24, 80}];
   ];
   updateTerminalSize[];
@@ -165,7 +162,7 @@ Check[
   fail[message__] := (
     clearProgress[];
     printLine[$redColor, message, $endColor];
-    Throw[$Failed, fail]
+    Throw[$Failed, $$fail]
   );
 
   (* run git by its absolute path, to work around the RunProcess weed described in GitExecutable *)
@@ -203,12 +200,13 @@ Check[
      shell stays there, and creates the file if it gets the signal. It exits when this kernel closes its input. *)
   detectInterrupts[file_] := If[$OperatingSystem =!= "Windows",
     $interruptFile = file;
-    $interruptDetector = OpenWrite["!trap 'touch \"" <> file <> "\"' INT HUP TERM; cat > /dev/null"];
+    SetEnvironment["INTERRUPT_FILE" -> file];
+    $interruptDetector = OpenWrite["!trap 'touch \"$INTERRUPT_FILE\"' INT HUP TERM; cat > /dev/null"];
     (* setpgid is from the C library. macOS does not have a file for it, but it can be found as a dependency. *)
     ForeignFunctionLoad[$SetReplaceLibraryPath, "setpgid", {"CInt", "CInt"} -> "CInt"][0, 0];
   ];
 
-  stopIfInterrupted[] := If[StringQ[$interruptFile] && FileExistsQ[$interruptFile], Throw[Null, interrupt]];
+  stopIfInterrupted[] := If[StringQ[$interruptFile] && FileExistsQ[$interruptFile], Throw[Null, $$interrupt]];
 
   (* The name is followed by the process ID, so that the next runs can tell if the directory is still used. *)
   $directoryName = "SetReplacePerformanceTest-";
@@ -224,21 +222,21 @@ Check[
     ];
   );
 
-  removeWorktree[directory_] := (
-    git["worktree", "remove", "--force", directory];
-    (* This is the directory with both worktrees, so it might have been deleted already. *)
-    If[DirectoryQ[DirectoryName[directory]], DeleteDirectory[DirectoryName[directory], DeleteContents -> True]];
+  (* Only deletes what the script has created. If git can't remove a worktree, the directory is not empty and stays. *)
+  removeWorktrees[parentDirectory_] := (
+    git["worktree", "remove", "--force", FileNameJoin[{parentDirectory, #}]] & /@ {"old", "new"};
+    Quiet[DeleteFile[FileNameJoin[{parentDirectory, "interrupted"}]]];
+    Quiet[DeleteDirectory[parentDirectory]];
   );
 
   (* Removes the worktrees of the runs that did not do it themselves, e.g., because they were killed. *)
   removeStaleWorktrees[] := ModuleScope[
-    processIDs = StringCases[
-      gitOutput["worktree", "list", "--porcelain"],
-      StartOfLine ~~ "worktree " ~~ directory : (Except["\n"]... ~~ $directoryName ~~ id : DigitCharacter.. ~~
-        "/" ~~ ("old" | "new")) ~~ EndOfLine :> (directory -> FromDigits[id])];
-    If[processIDs =!= {},
-      usedIDs = DeleteCases[#["PID"] & /@ SystemProcesses[], $ProcessID];
-      removeWorktree /@ Keys[Select[Association[processIDs], !MemberQ[usedIDs, #] &]];
+    parentDirectories = FileNames[$directoryName ~~ DigitCharacter.., $TemporaryDirectory];
+    processes = If[parentDirectories === {}, {}, SystemProcesses[]];
+    If[ListQ[processes],
+      usedIDs = ToString /@ DeleteCases[#["PID"] & /@ processes, $ProcessID];
+      removeWorktrees /@
+        Select[parentDirectories, !MemberQ[usedIDs, StringDelete[FileNameTake[#], $directoryName]] &];
     ];
   ];
 
@@ -256,11 +254,31 @@ Check[
     kernels
   ];
 
-  (* Returns $Failed if there are messages. *)
-  timeTest[test_Hold, kernel_] := ParallelEvaluate[
-    (* AbsoluteTiming can return zero. *)
-    Quiet @ Check[Max[First @ AbsoluteTiming @ ReleaseHold @ test, 1.*^-6], $Failed],
-    kernel];
+  (* The symbol at the start of a test, such as WolframModel. A test that evaluates to an expression that still starts
+     with it was not evaluated, e.g., because the old code does not have this function. *)
+  testFunction[test_Hold] := ReleaseHold[NestWhile[Extract[#, {1, 0}, Hold] &, test, !MatchQ[#, Hold[_Symbol]] &]];
+
+  (* Returns $Failed if the test fails, has messages, or is not evaluated. *)
+  timeTest[test_Hold, kernel_] := With[{function = testFunction[test]},
+    ParallelEvaluate[
+      Quiet @ Check[
+        Replace[
+          AbsoluteTiming[ReleaseHold[test]],
+          {time_, result_} :> If[result === $Failed || NestWhile[Head, result, !AtomQ[#] &] === function,
+            $Failed
+          ,
+            Max[time, 1.*^-6] (* AbsoluteTiming can return zero. *)
+          ]
+        ]
+      ,
+        $Failed
+      ],
+      kernel]
+  ];
+
+  (* With fewer rounds, confidence intervals are usually too wide to be useful. Smaller error probabilities also need
+     more rounds, as otherwise they are exceeded if the noise is not exactly normally distributed. *)
+  setMinRounds[errorProbability_] := ($minRounds = If[errorProbability < 0.05, 6, 4]);
 
   (* Student's t confidence interval for a mean of count values. Tests stop when their interval is conclusive, and if
      every check used the entire error probability, one of them would eventually be wrong by chance. So, the k-th check
@@ -270,7 +288,7 @@ Check[
 
   studentTQuantile[count_, errorProbability_] := studentTQuantile[count, errorProbability] =
     With[{check = count - $minRounds + 1},
-      Quantile[StudentTDistribution[count - 1], 1 - errorProbability / (check * (check + 1)) / 2]
+      -Quantile[StudentTDistribution[count - 1], errorProbability / (check * (check + 1)) / 2]
     ];
 
   (* A difference is ignored if its entire interval is within the margin, even if it is statistically significant. An
@@ -290,32 +308,34 @@ Check[
       Return[<|"Conclusion" -> "Undecided", "Times" -> times, "RemainingRounds" -> $minRounds - count|>]
     ];
     differences = #2 - #1 & @@@ logTimes;
-    interval[rounds_, mean_] := confidenceInterval[rounds, mean, StandardDeviation[differences], errorProbability];
+    mean = Mean[differences];
+    standardDeviation = StandardDeviation[differences];
+    intervalFor[roundCount_, meanDifference_] :=
+      confidenceInterval[roundCount, meanDifference, standardDeviation, errorProbability];
+    undecidedQ[roundCount_, meanDifference_] :=
+      intervalConclusion[intervalFor[roundCount, meanDifference], margin] === "Undecided";
+    interval = intervalFor[count, mean];
+
     (* The estimate assumes that the standard deviation stays the same, and that the mean either does too, or approaches
        zero, whichever is conclusive sooner. *)
-    mean = Mean[differences];
-    rounds = count;
-    While[
-      intervalConclusion[interval[rounds, mean], margin] === "Undecided" &&
-        intervalConclusion[interval[rounds, mean * count / rounds], margin] === "Undecided",
-      rounds++;
-    ];
+    rounds = count + 1;
+    While[undecidedQ[rounds, mean] && undecidedQ[rounds, mean * count / rounds], rounds = Ceiling[1.1 * rounds]];
     <|
-      "Conclusion" -> intervalConclusion[interval[count, mean], margin],
+      "Conclusion" -> intervalConclusion[interval, margin],
       "Times" -> times,
-      "Ratios" -> Exp[interval[count, mean]],
+      "Ratios" -> Exp[interval],
       "RemainingRounds" -> rounds - count|>
   ];
 
-  (* Returns {Log[oldTime], Log[newTime]}, or $Failed if there are messages with the old code. The old and the new code
-     run one right after the other, so that changes in the system load affect both. *)
+  (* Returns {Log[oldTime], Log[newTime]}, or $Failed if the test does not work with the old code. The old and the new
+     code run one right after the other, so that changes in the system load affect both. *)
   timePair[name_, test_, kernels_] := ModuleScope[
     (* Random order, here and in compare, prevents systematic differences between the first and the second. *)
     times = AssociationMap[timeTest[test, kernels[#]] &, RandomSample[{"Old", "New"}]];
     If[times["New"] === $Failed,
       clearProgress[];
       ParallelEvaluate[ReleaseHold[test];, kernels["New"]]; (* This shows the messages, as timeTest hides them. *)
-      fail["Messages occurred while running \"", name, "\" with the new code."];
+      fail["\"", name, "\" does not work with the new code."];
     ];
     If[times["Old"] === $Failed, $Failed, Log[Lookup[times, {"Old", "New"}]]]
   ];
@@ -323,20 +343,28 @@ Check[
   selectConclusion[results_, conclusion_] := Select[results, #["Conclusion"] === conclusion &];
 
   (* Each round launches kernels, and then runs the tests for at least as long, see compare. *)
-  remainingTime[undecided_, launchTime_] := Total @ Table[
-    launchTime + Max[
-      launchTime, $minRepetitions * Total[Select[undecided, #["RemainingRounds"] >= round &][[All, "Times"]], 2]],
-    {round, Max[undecided[[All, "RemainingRounds"]]]}];
+  remainingTime[undecided_, launchTime_] := Total @ BlockMap[
+    Function[{rounds},
+      (Last[rounds] - First[rounds]) * (launchTime + Max[
+        launchTime,
+        $repetitions * Total[Select[undecided, #["RemainingRounds"] >= Last[rounds] &][[All, "Times"]], 2]])],
+    Union[{0}, Values[undecided[[All, "RemainingRounds"]]]],
+    2,
+    1];
 
   (* Runs rounds of tests until there is a conclusion for each of them, or until an interrupt. Each round uses new
      kernels, because some tests are consistently a few percent slower in some kernels than in others with the same
      code, so repeating them in the same kernels would not average that out. *)
-  compare[tests_, directories_, margin_, errorProbability_] := ModuleScope[
+  compare[tests_, commits_, directories_, margin_, errorProbability_] := ModuleScope[
     results = AssociationMap[<|"Conclusion" -> "Undecided"|> &, Keys[tests]];
     logTimes = AssociationMap[{} &, Keys[tests]];
     round = 0;
     launchTime = None;
     Catch[
+      showStatus["Checking out the commits"];
+      KeyValueMap[(stopIfInterrupted[]; addWorktree[directories[#1], #2]) &, commits];
+      stopIfInterrupted[];
+
       (* Building the library now keeps it out of launchTime. *)
       showStatus["Building libSetReplace"];
       launchKernels[Values[directories]];
@@ -347,15 +375,16 @@ Check[
         updateTerminalSize[];
         If[!$terminalQ, printLine["Round ", round, ", undecided tests: ", Length[undecided]]];
         endTime = If[round == 1, None, AbsoluteTime[] + remainingTime[undecided, launchTime]];
+        lines = Replace[resultLines[results, True], Except[{___ ? fitsTerminalQ}] :> resultLines[results]];
         showRoundProgress[activity_] := showProgress @ Join[
-          Replace[resultLines[results, True], Except[{___ ? fitsTerminalQ}] :> resultLines[results]],
+          lines,
           {StringJoin[
             $cyanColor, "[", ToString[Length[tests] - Length[undecided]], "/", ToString[Length[tests]], "] Round ",
             ToString[round], ", ", activity,
             If[endTime === None,
               ""
             ,
-              If[round <= $minRounds, ", at least ", ", up to "] <> formatDuration[endTime - AbsoluteTime[]] <> " left"
+              If[round <= $minRounds, ", at least ", ", about "] <> formatDuration[endTime - AbsoluteTime[]] <> " left"
             ],
             $endColor]}];
 
@@ -364,28 +393,31 @@ Check[
           AssociationThread[order -> launchKernels[Lookup[directories, order]]]
         ];
 
-        (* If only a few tests are left, repeat them more, so that most of the time is not spent launching kernels. *)
-        repetitions = AssociationMap[{} &, Keys[undecided]];
+        (* If only a few tests are left, repeat them more, so that most of the time is not spent launching kernels. This
+           averages more groups of $repetitions, instead of making them larger, which would change what is measured. *)
+        logTimePairs = AssociationMap[{} &, Keys[undecided]];
         measuringStart = AbsoluteTime[];
-        While[Min[Length /@ repetitions] < $minRepetitions || AbsoluteTime[] - measuringStart < launchTime,
-          MapIndexed[Function[{name, index},
-            stopIfInterrupted[];
-            showRoundProgress[StringTemplate["test `1` of `2`: `3`"][First[index], Length[undecided], name]];
-            AppendTo[repetitions[name], timePair[name, tests[name], kernels]];
-          ], Keys[undecided]];
+        While[MemberQ[logTimePairs, {}] || AbsoluteTime[] - measuringStart < launchTime,
+          Do[
+            MapIndexed[Function[{name, index},
+              stopIfInterrupted[];
+              showRoundProgress[StringTemplate["test `1` of `2`: `3`"][First[index], Length[undecided], name]];
+              AppendTo[logTimePairs[name], timePair[name, tests[name], kernels]];
+            ], Keys[undecided]],
+            $repetitions];
         ];
 
         KeyValueMap[Function[{name, pairs},
           If[MemberQ[pairs, $Failed],
             results[name] = <|"Conclusion" -> "Failed"|>;
           ,
-            AppendTo[logTimes[name], Min /@ Transpose[pairs]];
+            AppendTo[logTimes[name], Mean[Min /@ Transpose[#] & /@ Partition[pairs, $repetitions]]];
             results[name] = testResult[logTimes[name], errorProbability / Length[tests], margin];
           ];
-        ], repetitions];
+        ], logTimePairs];
       ];
     ,
-      interrupt
+      $$interrupt
     ];
     If[$terminalQ, clearProgress[], printLine[""]];
     results
@@ -418,7 +450,7 @@ Check[
       color, StringPadLeft[change, 7], $endColor,
       If[interval === {}, "", " (" <> StringRiffle[interval, " to "] <> ")"],
       If[showRemainingQ && result["Conclusion"] === "Undecided" && interval =!= {},
-        StringTemplate[", up to `1` round`2`"][
+        StringTemplate[", about `1` round`2`"][
           result["RemainingRounds"], If[result["RemainingRounds"] === 1, "", "s"]]
       ,
         ""
@@ -445,16 +477,18 @@ Check[
       {before___, "--error-probability" | "-ep", value_, after___} :> {{before, after}, value},
       all_ :> {all, $defaultErrorProbability}
     }];
+    If[Length[arguments] > 3, fail["Unexpected arguments: ", StringRiffle[Drop[arguments, 3]], "."]];
     errorProbability = parsePercentage["error probability", errorProbabilityString, 100];
+    setMinRounds[errorProbability];
     (* The full name of the branch, as a tag named master would take precedence over it *)
-    oldSHA = commitSHA[If[Length[arguments] >= 1, arguments[[1]], "refs/heads/master"]];
-    newSHA = commitSHA[If[Length[arguments] >= 2, arguments[[2]], "HEAD"]];
+    commits = <|
+      "Old" -> commitSHA[If[Length[arguments] >= 1, arguments[[1]], "refs/heads/master"]],
+      "New" -> commitSHA[If[Length[arguments] >= 2, arguments[[2]], "HEAD"]]|>;
     targetString = If[Length[arguments] >= 3, arguments[[3]], $defaultTarget];
     margin = Log[1 + parsePercentage["target", targetString, Infinity]];
 
-    printLine["Old: ", oldSHA];
-    printLine["New: ", newSHA];
-    If[newSHA === commitSHA["HEAD"] && gitOutput["status", "--porcelain", "--untracked-files=normal"] =!= "",
+    KeyValueMap[printLine[#1, ": ", #2] &, commits];
+    If[MemberQ[commits, commitSHA["HEAD"]] && gitOutput["status", "--porcelain", "--untracked-files=normal"] =!= "",
       printLine[$yellowColor, "Warning: uncommitted changes are not tested.", $endColor];
     ];
     printLine[""];
@@ -467,31 +501,31 @@ Check[
     results = Internal`WithLocalSettings[
       detectInterrupts[FileNameJoin[{parentDirectory, "interrupted"}]]
     ,
-      showStatus["Checking out the commits"];
-      MapThread[addWorktree, {Values[directories], {oldSHA, newSHA}}];
-      compare[heldTests, directories, margin, errorProbability]
+      compare[heldTests, commits, directories, margin, errorProbability]
     ,
       (* Windows does not delete libraries while they are loaded. *)
       CloseKernels[];
       (* The shell would print errors if it got the signal after its directory is deleted. *)
       If[Head[$interruptDetector] === OutputStream, Close[$interruptDetector]];
-      removeWorktree /@ Values[directories];
+      removeWorktrees[parentDirectory];
     ];
 
     printLine /@ resultLines[results];
-    counts = Join[<|"Same" -> 0, "Undecided" -> 0|>, Counts[Values[results][[All, "Conclusion"]]]];
-    printLine[counts["Same"], " of ", Length[results], " tests changed by less than ", targetString, "."];
+    printLine[
+      Length[selectConclusion[results, "Same"]], " of ", Length[results], " tests changed by less than ", targetString,
+      "."];
     failed = Keys[selectConclusion[results, "Failed"]];
     If[failed =!= {},
-      printLine["Not compared, because of messages with the old code: ", StringRiffle[failed, ", "], "."];
+      printLine["Not compared, because they don't work with the old code: ", StringRiffle[failed, ", "], "."];
     ];
-    If[counts["Undecided"] > 0,
-      printLine["Interrupted, undecided tests: ", counts["Undecided"], "."];
+    undecided = selectConclusion[results, "Undecided"];
+    If[undecided =!= <||>,
+      printLine["Interrupted, undecided tests: ", Length[undecided], "."];
       Exit[130];
     ];
   ];
 
-  If[Catch[main[], fail] === $Failed, Exit[1]];
+  If[Catch[main[], $$fail] === $Failed, Exit[1]];
 ,
   Print["Message occurred while running the script. Exiting."];
   Exit[1];
