@@ -265,48 +265,39 @@ Your code must successfully complete all builds and pass all tests to be mergeab
 For commits on master, the CI only builds the paclet (in wolfram-language-paclet-build). These are the paclets we use for
 releases, as the ones from other branches have different version numbers and commits.
 
-In addition to correctness tests, we have a performance testing tool, which is currently in the early stage of
-development, and only allows testing of the performance of the evolution. To use it, run in the repository root:
+In addition to correctness tests, we have a performance testing tool, which currently only tests the evolution. To use
+it, run in the repository root:
 
 ```bash
-./performanceTest.wls oldCommit newCommit testCount
+./performanceTest.wls oldCommit newCommit target
 ```
 
-Here `oldCommit` and `newCommit` are the git SHAs or branch names which should be compared, and `testCount` determines
-how many times to run each test for averaging (higher numbers decrease errors proportional to the square root, but take
-linearly longer to evaluate).
-
-A short-hand syntax is available as well, specifically, `./performanceTest.wls oldCommit newCommit` runs each test 5
-times, `./performanceTest.wls oldCommit` compares the `HEAD` to the `oldCommit`, and `./performanceTest.wls` compares
-the `HEAD` to `master`.
-
-The tool will checkout other branches while testing, so don't use git/modify any files while it's running. Results
-depend on the other activity happening on the machine, so do not perform any CPU-intensive tasks while running tests to
-avoid introducing bias to the results.
-
-As an example, test an optimization done to _libSetReplace_ by [@aokellermann](https://github.com/aokellermann):
+Here `oldCommit` and `newCommit` are the git SHAs or branch names to compare (`master` and `HEAD` by default), and
+`target` is the difference that is small enough to ignore (`10%` by default). For example:
 
 ```console
-$ ./performanceTest.wls db6f15c7b4ae1be98be5ced0c188859e2f9eef29 8910175fe9be3847f96a1cf3c877a3b54a64823d
+$ ./performanceTest.wls c4128df fe5a0bd
+Old: c4128df054117e6c3082477f78d4fc51d67afcdc
+New: fe5a0bd73bd40c41e14185f096dd84e58168a305
 
-Testing db6f15c7b4ae1be98be5ced0c188859e2f9eef29
-Build done.
-Installed. Restart running kernels to complete installation.
+Faster:
+  Pattern rule with a condition       337 ms ->  259 ms   -23.0% (-30.0% to -15.4%)
 
-Testing 8910175fe9be3847f96a1cf3c877a3b54a64823d
-Build done.
-Installed. Restart running kernels to complete installation.
+Slower:
+  Multiset addition                   157 ms ->  175 ms   +11.4% (+0.1% to +23.9%)
+  Multiset addition, single history   172 ms ->  197 ms   +14.7% (+11.4% to +18.2%)
 
-Single-input rule                       15.2 ± 0.6 %
-Medium rule                             6.6 ± 0.8 %
-Sequential rule                         6.6 ± 1.4 %
-Large rule                              8.7 ± 0.5 %
-Exponential-match-count rule            23.7 ± 0.8 %
-CA emulator                             0.42 ± 0.21 %
+15 of 18 tests changed by less than 10%.
 ```
 
-Note, percentages correspond to runtime difference compared to the `oldBranch`, so, e.g., a positive `67 %` means there
-is a 3x improvement, whereas `-100 %` implies a 2x regression.
+Smaller targets take longer, up to about four times as long for half the target. You can press Ctrl-C (except on
+Windows) to stop early and see the results so far.
+
+Run `./performanceTest.wls --help` to see how likely the results are to be wrong, and how to change that.
+
+You can keep using the repository and the machine while it's running, but other activity can make it take longer.
+
+The CI runs it with a target of `50%` (in performance-test).
 
 ### Code review
 
