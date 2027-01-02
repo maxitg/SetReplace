@@ -154,6 +154,9 @@ Check[
   (* Progress is only shown on a terminal. CI might have one too, but it keeps every update in its log. *)
   $terminalQ = $OperatingSystem =!= "Windows" && Environment["CI"] =!= "true" && Run["test -t 1"] === 0;
 
+  (* Otherwise, arrows are printed as \[UpArrow] if the locale is not UTF-8. *)
+  $CharacterEncoding = "UTF-8";
+
   (* Print uses a different channel, so its output can appear in a wrong order relative to WriteString. *)
   printLine[text___] := WriteString["stdout", text, "\n"];
 
@@ -472,10 +475,11 @@ Check[
   (* StringPadLeft would truncate longer strings. *)
   padLeft[string_] := StringPadLeft[string, Max[7, StringLength[string]]];
 
-  (* Returns strings for the ratio of times and its confidence interval. Large changes are easier to read as factors. *)
+  (* Returns strings for the ratio of times and its confidence interval. Large changes are easier to read as factors.
+     Their arrows show if the time went up or down, like the signs of percentages. *)
   formatChange[ratio_, interval_] := Which[
-    ratio >= 2, {formatFactor[ratio], formatFactor /@ interval},
-    ratio <= 1/2, {formatFactor[1 / ratio], formatFactor /@ Reverse[1 / interval]},
+    ratio >= 2, {"\[UpArrow] " <> formatFactor[ratio], formatFactor /@ interval},
+    ratio <= 1/2, {"\[DownArrow] " <> formatFactor[1 / ratio], formatFactor /@ Reverse[1 / interval]},
     True, {formatPercentage[ratio], formatPercentage /@ interval}
   ];
 
