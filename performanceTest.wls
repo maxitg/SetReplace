@@ -22,7 +22,8 @@ If[MemberQ[Rest[$ScriptCommandLine], "--help" | "-h"],
     "      for each test separately, " <> $defaultFalseNegativeRate <> " by default.",
     "      Only tests that changed can be missed. Smaller values take longer.",
     "  --tests NAMES, -t NAMES",
-    "      The files in PerformanceTests to run, separated by commas. Runs all of them by default.",
+    "      The names of the files in PerformanceTests to run, such as WolframModel, separated by commas.",
+    "      Runs all of them by default.",
     "  --help, -h",
     "      Show this message.",
     "",
@@ -128,7 +129,7 @@ Check[
 
   $testsDirectory = FileNameJoin[{$setReplaceRoot, "PerformanceTests"}];
 
-  (* Returns an association of held tests from the files with names separated by commas, or from All files. *)
+  (* Returns an association of held tests from the selected files. *)
   loadTests[names_] := ModuleScope[
     availableNames = FileBaseName /@ FileNames["*.wl", $testsDirectory];
     selectedNames = If[names === All, availableNames, DeleteDuplicates[StringTrim[StringSplit[names, ","]]]];
@@ -143,10 +144,11 @@ Check[
   ];
 
   loadTestFile[file_] := ModuleScope[
-    tests = Cases[
-      ToExpression[Import[file, "Text"], InputForm, Hold], HoldPattern[name_ -> test_] :> (name -> Hold[test]), {2}];
-    If[tests === {}, fail["Could not read performance tests from ", file, "."]];
-    tests
+    heldFile = ToExpression[Import[file, "Text"], InputForm, Hold];
+    If[!MatchQ[heldFile, HoldPattern[Hold[Association[(_String -> _)..]]]],
+      fail[file, " should be an association of names and tests."];
+    ];
+    Cases[heldFile, HoldPattern[name_ -> test_] :> (name -> Hold[test]), {2}]
   ];
 
   (* Ctrl-C makes kernels wait for an answer to a menu, which wolframscript does not show (a Wolfram weed). To work
