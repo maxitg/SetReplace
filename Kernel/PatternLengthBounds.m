@@ -4,6 +4,9 @@ PackageImport["GeneralUtilities`"]
 
 PackageExport["PatternLengthBounds"]
 
+PackageScope["$knownSystemSymbols"]
+PackageScope["$unknownSystemSymbols"]
+
 (* Documentation *)
 
 SetUsage @ "
@@ -15,7 +18,7 @@ match pattern$.
 SyntaxInformation[PatternLengthBounds] = {"ArgumentsPattern" -> {pattern_}};
 
 (* main, first, as the argument count check would evaluate parts of an argument that the caller keeps unevaluated *)
-PatternLengthBounds[pattern_] := patternLengthBounds[pattern];
+PatternLengthBounds[pattern_] := If[unknownSystemSymbolFreeQ[pattern], patternLengthBounds[pattern], {0, Infinity}];
 
 (* Argument count *)
 PatternLengthBounds[args___] := 0 /;
@@ -126,7 +129,41 @@ patternSequenceLengthBounds[Verbatim[IgnoringInactive][___]] := {Infinity, 0};
 patternSequenceLengthBounds[Verbatim[Literal][p_]] := patternSequenceLengthBounds[p];
 patternSequenceLengthBounds[Verbatim[Literal][___]] := {Infinity, 0};
 
-(* Since we have enumerated all pattern constructs above, this case does not correspond to a pattern.
-   However, the completeness of checks above needs to be checked for every new WL version: raise the version here, and
-   check that the "PatternLengthBounds Pattern Constructs" tests pass. Before that, they pass trivially. *)
-patternSequenceLengthBounds[_] := If[$VersionNumber <= 15.0, {1, 1}, {0, Infinity}];
+(* Other elements match a single element. The "PatternLengthBounds Pattern Constructs" tests check that the constructs
+   among the known System` symbols are enumerated above. *)
+patternSequenceLengthBounds[_] := {1, 1};
+
+(* A System` symbol that isn't known, such as one added in a later WL version, might be a new pattern construct, or
+   change what other parts of the pattern match, wherever it is in the pattern. So a pattern with one anywhere, keys of
+   associations included, gets the bounds of any expression. *)
+Attributes[unknownSystemSymbolFreeQ] = {HoldAllComplete};
+unknownSystemSymbolFreeQ[expr_] :=
+  FreeQ[HoldComplete[expr], _Symbol ? unknownSystemSymbolQ | _ ? unknownSystemSymbolKeyQ, {0, Infinity}, Heads -> True];
+
+(* FreeQ enters the values of associations, but not their keys *)
+Attributes[unknownSystemSymbolKeyQ] = {HoldAllComplete};
+unknownSystemSymbolKeyQ[association_] :=
+  AssociationQ[Unevaluated[association]] && !AllTrue[Keys[association, HoldComplete], unknownSystemSymbolFreeQ @@ # &];
+
+(* A structural lookup, as Context and SymbolName would run code that a user attaches to them with upvalues *)
+Attributes[unknownSystemSymbolQ] = {HoldAllComplete};
+unknownSystemSymbolQ[symbol_] := KeyExistsQ[$unknownSystemSymbols, HoldComplete[symbol]];
+
+(* The names of the System` symbols of WL 15.0, from scripts/updateKnownSystemSymbols.wls, which writes the characters
+   outside of ASCII as hexadecimal escapes *)
+$knownSystemSymbols = AssociationThread[
+  StringReplace[
+    ReadList[FileNameJoin[{$packageRoot, "Kernel", "knownSystemSymbols.txt"}], String],
+    (* A rule for each escape form, \:xxxx and \|xxxxxx *)
+    {"\\:" ~~ code : Repeated[HexadecimalCharacter, {4}] :> FromCharacterCode[FromDigits[code, 16]],
+     "\\|" ~~ code : Repeated[HexadecimalCharacter, {6}] :> FromCharacterCode[FromDigits[code, 16]]}] -> True];
+
+(* The System` symbols of the running WL version that aren't known, as keys HoldComplete[symbol]. Built-in symbols,
+   pattern constructs among them, exist from the start, so the ones that exist when SetReplace loads are enough. They
+   can include stray symbols that WL creates in System`, such as NearestFailure, which only loosens their bounds. Names
+   runs with only System` on the context path, as it gives the full name of a System` symbol that another context
+   shadows. *)
+$unknownSystemSymbols = AssociationMap[
+  True &,
+  ToExpression["System`" <> #, InputForm, HoldComplete] & /@
+    Select[Block[{$ContextPath = {"System`"}}, Names["System`*"]], !KeyExistsQ[$knownSystemSymbols, #] &]];

@@ -11,6 +11,13 @@
       (* Bounds that match nothing, in any of the forms that adding {Infinity, 0} to other bounds gives *)
       noMatchBounds = {min : _Integer ? NonNegative | Infinity, max : _Integer ? NonNegative | Infinity} /;
         min === Infinity || min > max;
+      definedSymbolQ = Function[
+        symbol,
+        AtomQ[Unevaluated[symbol]] && !MemberQ[Attributes[Unevaluated[symbol]], Temporary] && AnyTrue[
+          {Attributes, OwnValues, DownValues, UpValues, SubValues, FormatValues, NValues, DefaultValues, Options,
+           Messages, SyntaxInformation},
+          #[Unevaluated[symbol]] =!= {} &],
+        HoldAllComplete];
     ),
     "tests" -> {
       (* Symbol Leak *)
@@ -129,17 +136,74 @@
       (* A Sequence that the caller keeps unevaluated is one argument. *)
       VerificationTest[PatternLengthBounds[Unevaluated[Sequence[1, 2]]], {_, _}, SameTest -> MatchQ],
 
-      (* Fails on WL versions newer than the version gate in patternSequenceLengthBounds, as a reminder to raise it and
-         to check the "PatternLengthBounds Pattern Constructs" tests there. *)
-      VerificationTest[PatternLengthBounds[{v[a_], v[b_]}], {2, 2}]
+      (* Elements that aren't pattern constructs match one element each, if they have no System` symbols that aren't
+         known *)
+      VerificationTest[PatternLengthBounds[#1], #2] & @@@ {
+        {{v[a_], v[b_]}, {2, 2}},
+        {{1, "s", 2.5, x, {}, {_, __}}, {6, 6}},
+        {{f[1][x_], _[y__], (h : _)[z___]}, {3, 3}},
+        {HoldPattern[{Map[f][x_], Composition[f, g][y__], Blank, BlankSequence}], {4, 4}},
+        {HoldPattern[{Symbol["name"][x_]}], {1, 1}},
+        {{x_ + y_, z_ ^ 2, a_ -> b_, Hold[c__], Infinity}, {5, 5}},
+        {First @ ToPatternRules[{{1, 2}, {2, 3}} -> {{1, 3}}], {2, 2}}},
+
+      (* A pattern with a System` symbol that isn't known anywhere gets the bounds of any expression, as the symbol
+         might be a pattern construct of a later WL version, or change what other parts of the pattern match. These are
+         the intended bounds, not loose ones that may get tighter. The symbol is created for the test, as every System`
+         symbol of the running WL version should be known, and registered as unknown, as only the symbols that exist
+         when SetReplace loads are looked up. *)
+      VerificationTest[
+        Internal`WithLocalSettings[
+          Null,
+          With[{symbol = Symbol["System`PatternLengthBoundsTestSymbol"]},
+            Block[{SetReplace`PackageScope`$unknownSystemSymbols = <|HoldComplete[symbol] -> True|>},
+              PatternLengthBounds[#1[symbol]]]],
+          Remove["System`PatternLengthBoundsTestSymbol"]],
+        #2] & @@@ {
+        {{#[x_]} &, {0, Infinity}},
+        {{#, y_} &, {0, Infinity}},
+        {{#[x_][y_], z_} &, {0, Infinity}},
+        {HoldPattern[{f[#], y_}] &, {0, Infinity}},
+        {HoldPattern[{x_[#], y_}] &, {0, Infinity}},
+        {HoldPattern[{x_ /; #[x], y_}] &, {0, Infinity}},
+        {HoldPattern[{x_, y_} /; #] &, {0, Infinity}},
+        {{<|# -> 1|>, y_} &, {0, Infinity}},
+        {{<|"a" -> #|>, y_} &, {0, Infinity}}},
+
+      (* Looking up the symbols of a pattern doesn't evaluate them or run code that a user attaches to Context or
+         SymbolName with upvalues. *)
+      VerificationTest[
+        Block[{evaluationCount = 0, symbol},
+          symbol /: HoldPattern[Context[symbol]] := (++evaluationCount; "System`");
+          symbol /: HoldPattern[SymbolName[symbol]] := (++evaluationCount; "PatternLengthBoundsTestSymbol");
+          symbol := (++evaluationCount; Null);
+          {PatternLengthBounds[HoldPattern[{symbol[x_], symbol, symbol[x_][y_]}]], evaluationCount}],
+        {{3, 3}, 0}],
+
+      (* Fails on WL versions with System` symbols that aren't known, and names them. Add them with
+         scripts/updateKnownSystemSymbols.wls, and check them with the "PatternLengthBounds Pattern Constructs" tests.
+         Local variables (with the attribute Temporary) and symbols without attributes, values, options, messages or
+         syntax information are left out: built-in symbols, decorative ones such as CirclePlus among them, have some of
+         these, and the System` symbols that WL creates later, which a fresh kernel doesn't have (a WL weed), usually
+         don't, as NearestFailure from WolframAlphaClient and the local variable \[FormalX]$ from RulePlot's tests on
+         15.0.1. SingularValues, which Interpreter creates with syntax information, is in the list. The names are
+         printed in ASCII, as many System` names are private-use characters that don't show in a terminal. Names runs
+         with only System` on the context path, as it gives the full name of a System` symbol that another context
+         shadows. *)
+      VerificationTest[
+        ToString[#, InputForm, CharacterEncoding -> "PrintableASCII"] & /@ Select[
+          Complement[
+            Block[{$ContextPath = {"System`"}}, Names["System`*"]], Keys[SetReplace`PackageScope`$knownSystemSymbols]],
+          ToExpression["System`" <> #, InputForm, definedSymbolQ] &],
+        {}]
     }
   |>,
   "PatternLengthBounds Pattern Constructs" -> <|
     "init" -> (
       (* Compare the computed bounds with the pattern matcher for every System` symbol s, in {s[args]} and
          {s[_], s[args]}. A violation shows the pattern, the list lengths the matcher matched and the bounds computed
-         for it. On WL versions newer than the version gate, symbols that are not handled as patterns get
-         {0, Infinity}, so this only checks a version once the gate is raised. *)
+         for it. Symbols that aren't known (see scripts/updateKnownSystemSymbols.wls) get {0, Infinity} unless they are
+         handled as pattern constructs, so this only checks them once they are known. *)
       trueQ[___] := True;
       $patternArgumentForms = {
         Hold[], Hold[_], Hold[__], Hold[___], Hold[x__], Hold[x___], Hold[_.], Hold[x_.], Hold[_Integer],
@@ -192,7 +256,11 @@
     "tests" -> {
       (* One test per System` symbol, so that a failure names the construct. *)
       With[{name = #}, VerificationTest[symbolPatternBoundsViolations[name], {}]] & /@
-        Select[Names["System`*"], MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
+        (* Names runs with only System` on the context path, as it gives the full name of a System` symbol that another
+           context shadows. *)
+        Select[
+          Block[{$ContextPath = {"System`"}}, Names["System`*"]],
+          MatchQ[ToExpression["System`" <> #, InputForm, Hold], Hold[_Symbol]] &]
     }
   |>
 |>
