@@ -297,7 +297,7 @@ Run `./performanceTest.wls --help` to see how likely the results are to be wrong
 
 You can keep using the repository and the machine while it's running, but other activity can make it take longer.
 
-The CI runs it with a target of `50%` (in performance-test), and comments on the pull request if something became slower.
+The CI runs it with a target of `50%` (in performance-test), and comments on the pull request if something changed.
 
 ### Code review
 

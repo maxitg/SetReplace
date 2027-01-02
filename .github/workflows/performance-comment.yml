@@ -1,4 +1,5 @@
-# Comments on a pull request if performance-test on CircleCI finds tests that became slower. Later runs edit it.
+# Comments on a pull request if performance-test on CircleCI finds tests that became faster or slower. Later runs edit
+# the comment.
 name: performance-comment
 
 on: status # CircleCI sets one for each job.
@@ -46,8 +47,10 @@ jobs:
               '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("'"${marker}"'"))) | .id')
             if grep -q '^Slower:$' <<<"${results}"; then
               title='Some performance tests became slower'
+            elif grep -q '^Faster:$' <<<"${results}"; then
+              title='Some performance tests became faster'
             elif [[ -n ${comment} ]]; then
-              title='No performance tests are slower anymore'
+              title='No performance tests changed'
             else
               continue
             fi
