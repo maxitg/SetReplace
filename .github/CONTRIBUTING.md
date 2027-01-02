@@ -629,6 +629,9 @@ The four main scripts of _SetReplace_ are:
 
 All four scripts use functionality defined in the [DevUtils](/DevUtils) package.
 
+To complete commits, tests and flags of `performanceTest.wls` and `test.wls` with Tab in zsh or bash, run
+[installCompletion.sh](/scripts/installCompletion.sh).
+
 Note that the `pack.wls` script will auto-generate the paclet version number based on the number of commits to master
 from the checkpoint defined in [version.wl](/scripts/version.wl).
 
