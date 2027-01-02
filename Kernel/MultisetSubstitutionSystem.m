@@ -28,8 +28,6 @@ generateMultisetSubstitutionSystem[MultisetSubstitutionSystem[rawRules___], init
         evolveSetSubstitutionSystem[Extract[#, 1, HoldComplete] & /@ rules, instantiate[rules], init, parameters]|>]
 ];
 
-declareMessage[General::ruleInstantiationMessage,
-               "Messages encountered while instantiating the rule `rule` for inputs `inputs`."];
 declareMessage[General::ruleOutputNotList, "Rule `rule` for inputs `inputs` did not generate a List."];
 
 instantiate[rules_][ruleIndex_, inputs_] := ModuleScope[

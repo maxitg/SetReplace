@@ -20,7 +20,7 @@ declareTypeTranslation[atomicStateToWolframModelEvolutionObject,
 
 atomicStateToWolframModelEvolutionObject[multihistory_] := toWolframModelEvolutionObject[multihistory];
 
-(* Works for all systems that have rules supported by WolframModel, and contain a TokenEventSystem Multihistory. *)
+(* Works for all systems with multihistories that contain rules and a TokenEventSystem multihistory. *)
 
 toWolframModelEvolutionObject[multihistory : Multihistory[_, KeyValuePattern["Rules" -> rules_]]] := With[{
     data = Last @ containedTokenEventMultihistory[multihistory]},

@@ -54,6 +54,11 @@
       VerificationTest[allExpressions @ GenerateMultihistory[AtomicStateSystem[{1 -> 3, 2 -> 3, 0 -> 1, 0 -> 2}]][0],
                        {0, 1, 2, 3, 3}],
 
+      (* Only one of the ways to match a state is used in a single history. *)
+      VerificationTest[allExpressions @ GenerateSingleHistory[AtomicStateSystem[x_ + y_ :> x]][a + b], {a + b, a}],
+
+      VerificationTest[allExpressions @ GenerateMultihistory[AtomicStateSystem[{}]][0], {0}],
+
       VerificationTest[
         Block[{SetReplace`PackageScope`$libSetReplaceAvailable = False},
           Hold[Evaluate[GenerateMultihistory[AtomicStateSystem[1 -> 2], MaxEvents -> 1] @ 1]]

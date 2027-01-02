@@ -54,6 +54,10 @@ importLibSetReplaceFunction[
 declareMessage[General::noLibSetReplace, "libSetReplace is required to evaluate `expr`, but it is not available."];
 declareMessage[General::setSubstitutionFailed, "libSetReplace failed to evaluate `expr`."];
 
+(* This is for instantiate functions of multiple systems. *)
+declareMessage[General::ruleInstantiationMessage,
+               "Messages encountered while instantiating the rule `rule` for inputs `inputs`."];
+
 evolveSetSubstitutionSystem[leftHandSides_, instantiate_, init_, parameters_] := Block[{
     matchFunctions, encodedTokens = <||>, valueIndices = <||>},
   Module[{
