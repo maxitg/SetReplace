@@ -103,7 +103,11 @@ jobs:
 
       - run:
           name: Performance Test
-          command: ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 50%
+          command: ./.circleci/withCpuLimit.py ./performanceTest.wls master HEAD 50% | tee performanceTest.txt
+
+      # .github/workflows/performance-comment.yml uses this.
+      - store_artifacts:
+          path: performanceTest.txt
 
   lint:
     docker:
