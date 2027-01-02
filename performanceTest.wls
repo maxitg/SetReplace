@@ -14,12 +14,15 @@ If[MemberQ[Rest[$ScriptCommandLine], "--help" | "-h"],
     "  newCommit  HEAD by default.",
     "  target     The difference that is small enough to ignore, " <> $defaultTarget <> " by default.",
     "",
-    "  --false-positive-rate, -fpr  The largest probability that any of the listed changes is not real,",
-    "                               " <> $defaultFalsePositiveRate <> " by default. It is for all tests together.",
-    "  --false-negative-rate, -fnr  The largest probability to miss a change as large as the target,",
-    "                               " <> $defaultFalseNegativeRate <> " by default. It is for each test separately, as",
-    "                               only tests that changed can be missed. Smaller values take longer.",
-    "  --help, -h                   Show this message.",
+    "  --false-positive-rate RATE, -fpr RATE",
+    "      The largest probability that any of the listed changes is not real, for all tests together,",
+    "      " <> $defaultFalsePositiveRate <> " by default.",
+    "  --false-negative-rate RATE, -fnr RATE",
+    "      The largest probability that a change as large as the target is missed, i.e., reported as smaller,",
+    "      for each test separately, " <> $defaultFalseNegativeRate <> " by default. Only tests that changed can be missed.",
+    "      Smaller values take longer.",
+    "  --help, -h",
+    "      Show this message.",
     "",
     "The probabilities assume that the noise is close to normally distributed and independent between rounds."
   }, "\n"]];
@@ -212,7 +215,7 @@ Check[
   parsePercentage[name_, string_String, max_] := ModuleScope[
     percentage = If[StringMatchQ[string, NumberString ~~ "%"], ToExpression[StringDrop[string, -1]], 0];
     If[!(10^-9 < percentage < max),
-      fail["The ", name, " should be a percentage", If[max < Infinity, " below " <> ToString[max] <> "%", ""],
+      fail["The ", name, " should be a positive percentage", If[max < Infinity, " below " <> ToString[max] <> "%", ""],
         ", such as 1%, instead of ", string, "."];
     ];
     percentage / 100.
@@ -316,8 +319,9 @@ Check[
       -Quantile[StudentTDistribution[count - 1], errorProbability / (check * (check + 1)) / 2]
     ];
 
-  (* A difference is ignored if its entire interval is within the margin, even if it is statistically significant. If
-     both intervals are narrower than the margin, one of them is always conclusive, so every test stops eventually. *)
+  (* A difference is ignored if the entire interval for the "Same" is within the margin, even if it is statistically
+     significant. The output shows the interval for "Changed". If both are narrower than the margin, one of them is
+     always conclusive, so every test stops eventually. *)
   intervalConclusion[intervals_, margin_] := Which[
     -margin < First[intervals["Same"]] && Last[intervals["Same"]] < margin, "Same",
     Last[intervals["Changed"]] < 0, "Faster",
@@ -465,22 +469,22 @@ Check[
     ToString[DecimalForm[100. * (ratio - 1), {Infinity, 1}, NumberSigns -> {"-", "+"}]] <> "%";
   formatFactor[factor_] := formatNumber[factor] <> "x";
 
-  (* Returns strings for the ratio of times and its confidence interval. Large changes are easier to read as factors,
-     but these don't show the direction, so undecided tests always use percentages. *)
-  formatChange[ratio_, interval_, conclusion_] := Which[
-    conclusion === "Slower" && ratio >= 2, {formatFactor[ratio], formatFactor /@ interval},
-    conclusion === "Faster" && ratio <= 1/2, {formatFactor[1 / ratio], formatFactor /@ Reverse[1 / interval]},
+  (* StringPadLeft would truncate longer strings. *)
+  padLeft[string_] := StringPadLeft[string, Max[7, StringLength[string]]];
+
+  (* Returns strings for the ratio of times and its confidence interval. Large changes are easier to read as factors. *)
+  formatChange[ratio_, interval_] := Which[
+    ratio >= 2, {formatFactor[ratio], formatFactor /@ interval},
+    ratio <= 1/2, {formatFactor[1 / ratio], formatFactor /@ Reverse[1 / interval]},
     True, {formatPercentage[ratio], formatPercentage /@ interval}
   ];
 
   resultLine[name_, result_, color_, nameLength_, showRemainingQ_] := ModuleScope[
     If[!KeyExistsQ[result, "Times"], Return["  " <> name]];
-    {change, interval} =
-      formatChange[Divide @@ Reverse[result["Times"]], Lookup[result, "Ratios", {}], result["Conclusion"]];
+    {change, interval} = formatChange[Divide @@ Reverse[result["Times"]], Lookup[result, "Ratios", {}]];
     StringJoin[
       "  ", StringPadRight[name, nameLength], "  ",
-      StringRiffle[StringPadLeft[formatTime[#], 7] & /@ result["Times"], " -> "], "  ",
-      color, StringPadLeft[change, 7], $endColor,
+      StringRiffle[padLeft[formatTime[#]] & /@ result["Times"], " -> "], "  ", color, padLeft[change], $endColor,
       If[interval === {}, "", " (" <> StringRiffle[interval, " to "] <> ")"],
       If[showRemainingQ && result["Conclusion"] === "Undecided" && KeyExistsQ[result, "Ratios"],
         StringTemplate[", about `1` round`2`"][
