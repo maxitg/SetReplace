@@ -281,11 +281,11 @@ Old: c4128df054117e6c3082477f78d4fc51d67afcdc
 New: fe5a0bd73bd40c41e14185f096dd84e58168a305
 
 Faster:
-  Pattern rule with a condition       332 ms ->  258 ms   -22.4% (-27.1% to -17.3%)
+  Pattern rule with a condition       337 ms ->  259 ms   -23.0% (-30.0% to -15.4%)
 
 Slower:
-  Multiset addition                   156 ms ->  171 ms    +9.8% (+0.8% to +19.7%)
-  Multiset addition, single history   172 ms ->  197 ms   +14.5% (+8.1% to +21.2%)
+  Multiset addition                   157 ms ->  175 ms   +11.4% (+0.1% to +23.9%)
+  Multiset addition, single history   172 ms ->  197 ms   +14.7% (+11.4% to +18.2%)
 
 15 of 18 tests changed by less than 10%.
 ```
@@ -293,13 +293,11 @@ Slower:
 Smaller targets take longer, up to about four times as long for half the target. You can press Ctrl-C (except on
 Windows) to stop early and see the results so far.
 
-There is at most about a 0.3% chance that any of the results is wrong, if the noise is close to normally distributed and
-independent between rounds. If you are in a hurry, `--error-probability 5%` (or `-ep 5%`) takes about a quarter less
-time.
+Run `./performanceTest.wls --help` to see how likely the results are to be wrong, and how to change that.
 
 You can keep using the repository and the machine while it's running, but other activity can make it take longer.
 
-The CI runs it with a target of `50%` and an error probability of `5%` (in performance-test).
+The CI runs it with a target of `50%` (in performance-test).
 
 ### Code review
 

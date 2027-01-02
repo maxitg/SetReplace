@@ -1,5 +1,31 @@
 #!/usr/bin/env wolframscript
 
+$defaultTarget = "10%";
+$defaultFalsePositiveRate = "0.3%";
+$defaultFalseNegativeRate = "1%";
+
+If[MemberQ[Rest[$ScriptCommandLine], "--help" | "-h"],
+  Print[StringRiffle[{
+    "Usage: ./performanceTest.wls [oldCommit [newCommit [target]]] [flags]",
+    "",
+    "Compares the performance of two commits, and lists the tests that became faster or slower.",
+    "",
+    "  oldCommit  master by default.",
+    "  newCommit  HEAD by default.",
+    "  target     The difference that is small enough to ignore, " <> $defaultTarget <> " by default.",
+    "",
+    "  --false-positive-rate, -fpr  The largest probability that any of the listed changes is not real,",
+    "                               " <> $defaultFalsePositiveRate <> " by default. It is for all tests together.",
+    "  --false-negative-rate, -fnr  The largest probability to miss a change as large as the target,",
+    "                               " <> $defaultFalseNegativeRate <> " by default. It is for each test separately, as",
+    "                               only tests that changed can be missed. Smaller values take longer.",
+    "  --help, -h                   Show this message.",
+    "",
+    "The probabilities assume that the noise is close to normally distributed and independent between rounds."
+  }, "\n"]];
+  Exit[0];
+];
+
 Check[
   Needs["GeneralUtilities`"];
 
@@ -118,12 +144,6 @@ Check[
   $cyanColor = "\033[0;36m";
   $endColor = "\033[0m";
 
-  $defaultTarget = "10%";
-
-  (* The largest probability that any of the confidence intervals misses the actual change, if the noise is normally
-     distributed and independent between rounds *)
-  $defaultErrorProbability = "0.3%";
-
   (* Times are for the fastest of this many runs. Other processes can only make tests slower, and the first run in a
      kernel can have one-time costs. *)
   $repetitions = 2;
@@ -191,7 +211,10 @@ Check[
 
   parsePercentage[name_, string_String, max_] := ModuleScope[
     percentage = If[StringMatchQ[string, NumberString ~~ "%"], ToExpression[StringDrop[string, -1]], 0];
-    If[!(10^-9 < percentage < max), fail["The ", name, " should be a percentage such as 5%, instead of ", string, "."]];
+    If[!(10^-9 < percentage < max),
+      fail["The ", name, " should be a percentage", If[max < Infinity, " below " <> ToString[max] <> "%", ""],
+        ", such as 1%, instead of ", string, "."];
+    ];
     percentage / 100.
   ];
 
@@ -275,43 +298,50 @@ Check[
 
   (* With fewer rounds, confidence intervals are usually too wide to be useful. Smaller error probabilities also need
      more rounds, as otherwise they are exceeded if the noise is not exactly normally distributed. *)
-  setMinRounds[errorProbability_] := ($minRounds = If[errorProbability < 0.05, 6, 4]);
+  firstCheckedRound[errorProbability_] := If[errorProbability < 0.002, 6, 4];
+  minRounds[errorProbabilities_] := Min[firstCheckedRound /@ Values[errorProbabilities]];
 
   (* Student's t confidence interval for a mean of count values. Tests stop when their interval is conclusive, and if
      every check used the entire error probability, one of them would eventually be wrong by chance. So, the k-th check
      only uses 1 / (k (k + 1)) of it, which adds up to at most 1 for any number of checks. *)
   confidenceInterval[count_, mean_, standardDeviation_, errorProbability_] :=
-    mean + {-1, 1} * studentTQuantile[count, errorProbability] * standardDeviation / Sqrt[count];
+    If[count < firstCheckedRound[errorProbability],
+      {-Infinity, Infinity}
+    ,
+      mean + {-1, 1} * studentTQuantile[count, errorProbability] * standardDeviation / Sqrt[count]
+    ];
 
   studentTQuantile[count_, errorProbability_] := studentTQuantile[count, errorProbability] =
-    With[{check = count - $minRounds + 1},
+    With[{check = count - firstCheckedRound[errorProbability] + 1},
       -Quantile[StudentTDistribution[count - 1], errorProbability / (check * (check + 1)) / 2]
     ];
 
-  (* A difference is ignored if its entire interval is within the margin, even if it is statistically significant. An
-     interval narrower than the margin is always conclusive, so every test stops eventually. *)
-  intervalConclusion[{low_, high_}, margin_] := Which[
-    -margin < low && high < margin, "Same",
-    high < 0, "Faster",
-    low > 0, "Slower",
+  (* A difference is ignored if its entire interval is within the margin, even if it is statistically significant. If
+     both intervals are narrower than the margin, one of them is always conclusive, so every test stops eventually. *)
+  intervalConclusion[intervals_, margin_] := Which[
+    -margin < First[intervals["Same"]] && Last[intervals["Same"]] < margin, "Same",
+    Last[intervals["Changed"]] < 0, "Faster",
+    First[intervals["Changed"]] > 0, "Slower",
     True, "Undecided"
   ];
 
-  (* logTimes are {Log[oldTime], Log[newTime]} for each round. *)
-  testResult[logTimes_, errorProbability_, margin_] := ModuleScope[
+  (* logTimes are {Log[oldTime], Log[newTime]} for each round. errorProbabilities are for the intervals that are used to
+     conclude that the test is the "Same" or "Changed". *)
+  testResult[logTimes_, errorProbabilities_, margin_] := ModuleScope[
     times = Exp[Mean[logTimes]];
     count = Length[logTimes];
-    If[count < $minRounds,
-      Return[<|"Conclusion" -> "Undecided", "Times" -> times, "RemainingRounds" -> $minRounds - count|>]
+    If[count < minRounds[errorProbabilities],
+      Return[<|
+        "Conclusion" -> "Undecided", "Times" -> times, "RemainingRounds" -> minRounds[errorProbabilities] - count|>]
     ];
     differences = #2 - #1 & @@@ logTimes;
     mean = Mean[differences];
     standardDeviation = StandardDeviation[differences];
-    intervalFor[roundCount_, meanDifference_] :=
-      confidenceInterval[roundCount, meanDifference, standardDeviation, errorProbability];
+    intervalsFor[roundCount_, meanDifference_] :=
+      confidenceInterval[roundCount, meanDifference, standardDeviation, #] & /@ errorProbabilities;
     undecidedQ[roundCount_, meanDifference_] :=
-      intervalConclusion[intervalFor[roundCount, meanDifference], margin] === "Undecided";
-    interval = intervalFor[count, mean];
+      intervalConclusion[intervalsFor[roundCount, meanDifference], margin] === "Undecided";
+    intervals = intervalsFor[count, mean];
 
     (* The estimate assumes that the standard deviation stays the same, and that the mean either does too, or approaches
        zero, whichever is conclusive sooner. Quantiles are slow for very large numbers of rounds. *)
@@ -320,9 +350,9 @@ Check[
       rounds = Ceiling[1.1 * rounds];
     ];
     <|
-      "Conclusion" -> intervalConclusion[interval, margin],
+      "Conclusion" -> intervalConclusion[intervals, margin],
       "Times" -> times,
-      "Ratios" -> Exp[interval],
+      "Ratios" -> If[MemberQ[intervals["Changed"], Infinity], {}, Exp[intervals["Changed"]]],
       "RemainingRounds" -> rounds - count|>
   ];
 
@@ -354,7 +384,7 @@ Check[
   (* Runs rounds of tests until there is a conclusion for each of them, or until an interrupt. Each round uses new
      kernels, because some tests are consistently a few percent slower in some kernels than in others with the same
      code, so repeating them in the same kernels would not average that out. *)
-  compare[tests_, commits_, directories_, margin_, errorProbability_] := ModuleScope[
+  compare[tests_, commits_, directories_, margin_, errorProbabilities_] := ModuleScope[
     results = AssociationMap[<|"Conclusion" -> "Undecided"|> &, Keys[tests]];
     logTimes = AssociationMap[{} &, Keys[tests]];
     round = 0;
@@ -383,7 +413,8 @@ Check[
             If[endTime === None,
               ""
             ,
-              If[round <= $minRounds, ", at least ", ", about "] <> formatDuration[endTime - AbsoluteTime[]] <> " left"
+              If[round <= minRounds[errorProbabilities], ", at least ", ", about "] <>
+                formatDuration[endTime - AbsoluteTime[]] <> " left"
             ],
             $endColor]}];
 
@@ -414,7 +445,7 @@ Check[
             results[name] = <|"Conclusion" -> "Failed"|>;
           ,
             AppendTo[logTimes[name], Mean[Min /@ Transpose[#] & /@ Partition[pairs, $repetitions]]];
-            results[name] = testResult[logTimes[name], errorProbability / Length[tests], margin];
+            results[name] = testResult[logTimes[name], errorProbabilities, margin];
           ];
         ], logTimePairs];
       ];
@@ -451,7 +482,7 @@ Check[
       StringRiffle[StringPadLeft[formatTime[#], 7] & /@ result["Times"], " -> "], "  ",
       color, StringPadLeft[change, 7], $endColor,
       If[interval === {}, "", " (" <> StringRiffle[interval, " to "] <> ")"],
-      If[showRemainingQ && result["Conclusion"] === "Undecided" && interval =!= {},
+      If[showRemainingQ && result["Conclusion"] === "Undecided" && KeyExistsQ[result, "Ratios"],
         StringTemplate[", about `1` round`2`"][
           result["RemainingRounds"], If[result["RemainingRounds"] === 1, "", "s"]]
       ,
@@ -473,15 +504,27 @@ Check[
     ]
   ], <|"Faster" -> $greenColor, "Slower" -> $redColor, "Undecided" -> $yellowColor|>];
 
+  (* Returns arguments without the flag and its value, and the value. *)
+  extractFlag[arguments_, flag_, default_] := Replace[arguments, {
+    {before___, flag, value_, after___} :> {{before, after}, value},
+    _ :> {arguments, default}
+  }];
+
   main[] := ModuleScope[
     If[!StringQ[$git], fail["Could not find git on the PATH, which is ", Environment["PATH"], "."]];
-    {arguments, errorProbabilityString} = Replace[Rest[$ScriptCommandLine], {
-      {before___, "--error-probability" | "-ep", value_, after___} :> {{before, after}, value},
-      all_ :> {all, $defaultErrorProbability}
-    }];
-    If[Length[arguments] > 3, fail["Unexpected arguments: ", StringRiffle[Drop[arguments, 3]], "."]];
-    errorProbability = parsePercentage["error probability", errorProbabilityString, 100];
-    setMinRounds[errorProbability];
+    arguments = Rest[$ScriptCommandLine];
+    {arguments, falsePositiveRate} =
+      extractFlag[arguments, "--false-positive-rate" | "-fpr", $defaultFalsePositiveRate];
+    {arguments, falseNegativeRate} =
+      extractFlag[arguments, "--false-negative-rate" | "-fnr", $defaultFalseNegativeRate];
+    unexpectedArguments = Union[Select[arguments, StringStartsQ["-"]], Drop[arguments, UpTo[3]]];
+    If[unexpectedArguments =!= {}, fail["Unexpected arguments: ", StringRiffle[unexpectedArguments], ". See --help."]];
+    heldTests = Association @ Cases[tests, HoldPattern[name_ -> test_] :> (name -> Hold[test]), {2}];
+    errorProbabilities = <|
+      "Changed" -> parsePercentage["false positive rate", falsePositiveRate, 100] / Length[heldTests],
+      (* A change can only be missed at one of the ends of the interval. *)
+      "Same" -> 2 * parsePercentage["false negative rate", falseNegativeRate, 50]|>;
+
     (* The full name of the branch, as a tag named master would take precedence over it *)
     commits = <|
       "Old" -> commitSHA[If[Length[arguments] >= 1, arguments[[1]], "refs/heads/master"]],
@@ -495,7 +538,6 @@ Check[
     ];
     printLine[""];
 
-    heldTests = Association @ Cases[tests, HoldPattern[name_ -> test_] :> (name -> Hold[test]), {2}];
     removeStaleWorktrees[];
     parentDirectory = CreateDirectory[FileNameJoin[{$TemporaryDirectory, $directoryName <> ToString[$ProcessID]}]];
     (* These have the same length, because the length of a path can affect performance. *)
@@ -503,7 +545,7 @@ Check[
     results = Internal`WithLocalSettings[
       detectInterrupts[FileNameJoin[{parentDirectory, "interrupted"}]]
     ,
-      compare[heldTests, commits, directories, margin, errorProbability]
+      compare[heldTests, commits, directories, margin, errorProbabilities]
     ,
       (* Windows does not delete libraries while they are loaded. *)
       CloseKernels[];
