@@ -22,6 +22,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           SHA: ${{ github.event.sha }}
           STATUS_URL: ${{ github.event.target_url }}
+        shell: bash # Unlike the default, this stops if any command in a pipeline fails.
         run: |
           # The CircleCI API needs no token for public projects.
           circleCI=https://circleci.com/api/v2
@@ -30,6 +31,11 @@ jobs:
             jq -r '.items[] | select(.name == "performance-test") | .job_number')
           url=$(curl -fsS "${circleCI}/project/gh/${REPOSITORY}/${job}/artifacts" |
             jq -r '.items[] | select(.path == "performanceTest.txt") | .url')
+          if [[ -z ${url} ]]; then
+            echo 'CircleCI did not save the results. The branch might need an update from master.'
+            exit
+          fi
+
           # Remove colors, progress, and anything that would end the code block below.
           results=$(curl -fsSL "${url}" |
             sed $'s/\x1b\\[[0-9;]*m//g' |
