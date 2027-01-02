@@ -256,26 +256,98 @@ maxCompleteGeneration[output_, rulesNoMetadata_] := ModuleScope[
   ]
 ];
 
-(* This function renames all rule inputs to avoid collisions with outputs from other rules. *)
+(* This function renames the pattern variables of each rule to new symbols. toNormalRules merges all rules into one
+   pattern, so otherwise a pattern variable of one rule would capture the same symbol in other rules (#128). *)
 
-renameRuleInputs[patternRules_] := Catch[Module[{pattern, inputAtoms, newInputAtoms},
-  SetAttributes[pattern, HoldFirst];
-  inputAtoms = Union[
-    Quiet[
-      Cases[
-        # /. Pattern -> pattern,
-        p : pattern[s_, rest___] :> If[MatchQ[Hold[s], Hold[_Symbol]],
-          Hold[s]
-        ,
-          With[{originalP = p /. pattern -> Pattern}, Message[Pattern::patvar, originalP]]; Throw[$Failed]
-        ],
-        All]
-    ,
-      {RuleDelayed::rhs}
-    ]];
-  newInputAtoms = Table[Unique["inputAtom", {Temporary}], Length[inputAtoms]];
-  # /. (((HoldPattern[#1] /. Hold[s_] :> s) -> #2) & @@@ Thread[inputAtoms -> newInputAtoms])
-] & /@ patternRules];
+renameRuleInputs[patternRules_] := Catch[renamePatternVariables /@ patternRules];
+
+(* Only the symbols that Replace would substitute are renamed, so that the rule keeps its meaning: the names of the
+   patterns on the left-hand side, and the same symbols in the tests and outputs that see these patterns. *)
+
+renamePatternVariables[rule_] := ModuleScope[
+  heldRule = associationsToExpressions[HoldComplete[rule]];
+  patternPositions = Position[heldRule, Verbatim[Pattern][_, _], Heads -> True];
+  bindingPositions = Select[patternPositions, scope[heldRule, #] === $$pattern &];
+  (* An invalid name on the left-hand side is reported once here, rather than at every match. Patterns elsewhere are
+     kept as written, as in Replace. *)
+  FirstCase[
+    Extract[heldRule, bindingPositions, HoldComplete],
+    HoldComplete[p : Verbatim[Pattern][Except[_Symbol], _]] :> (
+      Message[Pattern::patvar, Extract[expressionsToAssociations[HoldComplete[p]], 1, HoldForm]];
+      Throw[$Failed])];
+  First @ expressionsToAssociations @ ReplacePart[heldRule, Catenate @ KeyValueMap[
+    Function[{name, nameBindings}, Thread[
+      Select[Position[heldRule, HoldPattern @@ name, Heads -> True], patternVariableQ[heldRule, nameBindings]] ->
+        Unique["inputAtom", {Temporary}]]],
+    GroupBy[bindingPositions, Extract[heldRule, Append[#, 1], HoldComplete] &]]]
+];
+
+(* Position enters the values of associations, and ReplacePart changes them in place, but neither works with keys, and
+   ReplacePart reads keys in positions as patterns. So while the pattern variables are renamed, the associations of the
+   pattern with keys other than strings, symbols and numbers are $$association expressions, one at a time, outermost
+   first. Only these are built again, because building an association evaluates its keys and values, which can give
+   different ones if, e.g., a symbol in a key got a value after the association was made. A pattern in the value of
+   such a symbol key can't be renamed in place either, as Key evaluates the symbol, so it gives Extract::keyw. *)
+
+associationsToExpressions[heldRule_] := FixedPoint[
+  Function[held, With[{position = SelectFirst[Reverse @ Position[held, _ ? heldCompoundKeysAssociationQ],
+        Function[candidate, scope[held, candidate] === $$pattern]]},
+    If[MissingQ[position], held, ReplacePart[held, position -> Extract[held, position, associationToExpression]]]]],
+  heldRule];
+
+associationToExpression[association_] := $$association @@ Normal[association];
+
+Attributes[heldCompoundKeysAssociationQ] = Attributes[heldAtomQ] = {HoldAllComplete};
+heldCompoundKeysAssociationQ[expr_] := AssociationQ[Unevaluated[expr]] &&
+  !MatchQ[Keys[expr, HoldComplete], {HoldComplete[_String | _Symbol | _Integer | _Real | _Rational | _Complex]...}];
+heldAtomQ[expr_] := AtomQ[Unevaluated[expr]];
+
+expressionsToAssociations[heldRule_] := heldRule /. $$association[rules___] :>
+  With[{association = Association @@ expressionsToAssociations[{rules}]}, association /; True];
+
+(* Whether the symbol at the position refers to the pattern variable of the Patterns at bindingPositions: it is their
+   name, or it is in a test or an output that sees one of them. A test or an output sees the patterns in the first
+   argument of its Condition or RuleDelayed. As in Replace, matched values are not substituted into atoms, such as
+   associations in outputs, including their heads. *)
+
+patternVariableQ[heldRule_, bindingPositions_][position_] := Replace[scope[heldRule, position], {
+  $$pattern :> Last[position] === 1 && AnyTrue[bindingPositions, Function[binding, binding === Most[position]]],
+  $$literal -> False,
+  scopePosition_ :> !insideAtomQ[heldRule, position, Length[scopePosition] + 1] && AnyTrue[bindingPositions,
+    Function[binding, Take[binding, UpTo[Length[scopePosition] + 1]] === Append[scopePosition, 1]]]
+}];
+
+(* Whether a part that contains the position, at the given depth or deeper, is an atom. *)
+
+insideAtomQ[heldRule_, position_, depth_] :=
+  AnyTrue[Range[depth, Length[position] - 1], Function[length, Extract[heldRule, Take[position, length], heldAtomQ]]];
+
+(* The scope of the part at the position of the canonical rule lhs /; condition :> Module[variables, outputs]:
+   $$pattern if it is part of the pattern, the position of the Condition or RuleDelayed if it is in its test or outputs,
+   or $$literal if it is in a part that Replace keeps as is: a PatternTest function, an Optional default, the head that
+   a Blank requires, the second argument of Repeated, RepeatedNull, Longest or Shortest, or the contents of Verbatim or
+   OptionsPattern. The outermost such part counts, e.g., a PatternTest function in a Condition test is part of the
+   test. The lists of Module variables and outputs are structure, not part of the outputs, so their heads are
+   literals. *)
+
+scope[heldRule_, position_] := Which[
+  MatchQ[position, {1, 2, 1 | 2, _Integer ? Positive, ___}], {1},
+  MatchQ[position, {1, 1, ___}], leftHandSideScope[heldRule, position, 2],
+  True, $$literal (* heads of the canonical rule *)
+];
+
+leftHandSideScope[_, position_, depth_] /; depth == Length[position] := $$pattern;
+
+leftHandSideScope[heldRule_, position_, depth_] := Switch[
+    {Extract[heldRule, Append[Take[position, depth], 0], HoldComplete], position[[depth + 1]]},
+  {HoldComplete[Condition], Except[0 | 1, _Integer]},
+    Take[position, depth],
+  {HoldComplete[PatternTest | Optional | Repeated | RepeatedNull | Longest | Shortest], 2} |
+      {HoldComplete[Verbatim | OptionsPattern | Blank | BlankSequence | BlankNullSequence], _},
+    $$literal,
+  _,
+    leftHandSideScope[heldRule, position, depth + 1]
+];
 
 (* This yields unique elements in the expressions upto level 1. *)
 
