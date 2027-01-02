@@ -508,6 +508,13 @@ Check[
       printLine["Interrupted, undecided tests: ", Length[undecided], "."];
       Exit[130];
     ];
+
+    (* All worktrees share the Git configuration. scripts/installCompletion.sh changes it too. *)
+    completionTip = git["config", "--type=bool", "--get", "setReplace.completionTip"]["StandardOutput"];
+    If[$terminalQ && StringTrim[completionTip] =!= "false",
+      printLine["\nTip: run ./scripts/installCompletion.sh to complete commits, tests and flags with Tab."];
+      printLine["To hide this, run git config setReplace.completionTip false"];
+    ];
   ];
 
   If[Catch[main[], $$fail] === $Failed, Exit[1]];
