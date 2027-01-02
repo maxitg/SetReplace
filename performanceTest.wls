@@ -120,7 +120,7 @@ Check[
 
   $defaultTarget = "10%";
 
-  (* The probability that any of the confidence intervals misses the actual change, if the noise is normally
+  (* The largest probability that any of the confidence intervals misses the actual change, if the noise is normally
      distributed *)
   $defaultErrorProbability = "0.3%";
 
@@ -150,7 +150,7 @@ Check[
 
   updateTerminalSize[] := If[$terminalQ,
     {$terminalHeight, $terminalWidth} = Replace[
-      FromDigits /@ StringSplit[RunProcess[{"/bin/sh", "-c", "stty size < /dev/tty"}, "StandardOutput"]],
+      Quiet[FromDigits /@ StringSplit[RunProcess[{"/bin/sh", "-c", "stty size < /dev/tty"}, "StandardOutput"]]],
       Except[{_ ? Positive, _ ? Positive}] -> {24, 80}];
   ];
   updateTerminalSize[];
@@ -191,7 +191,7 @@ Check[
 
   parsePercentage[name_, string_String, max_] := ModuleScope[
     percentage = If[StringMatchQ[string, NumberString ~~ "%"], ToExpression[StringDrop[string, -1]], 0];
-    If[!(0 < percentage < max), fail["The ", name, " should be a percentage such as 5%, instead of ", string, "."]];
+    If[!(10^-9 < percentage < max), fail["The ", name, " should be a percentage such as 5%, instead of ", string, "."]];
     percentage / 100.
   ];
 
@@ -232,7 +232,7 @@ Check[
   (* Removes the worktrees of the runs that did not do it themselves, e.g., because they were killed. *)
   removeStaleWorktrees[] := ModuleScope[
     parentDirectories = FileNames[$directoryName ~~ DigitCharacter.., $TemporaryDirectory];
-    processes = If[parentDirectories === {}, {}, SystemProcesses[]];
+    processes = If[parentDirectories === {}, {}, Quiet[SystemProcesses[]]];
     If[ListQ[processes],
       usedIDs = ToString /@ DeleteCases[#["PID"] & /@ processes, $ProcessID];
       removeWorktrees /@
@@ -254,27 +254,22 @@ Check[
     kernels
   ];
 
-  (* The symbol at the start of a test, such as WolframModel. A test that evaluates to an expression that still starts
-     with it was not evaluated, e.g., because the old code does not have this function. *)
-  testFunction[test_Hold] := ReleaseHold[NestWhile[Extract[#, {1, 0}, Hold] &, test, !MatchQ[#, Hold[_Symbol]] &]];
-
-  (* Returns $Failed if the test fails, has messages, or is not evaluated. *)
-  timeTest[test_Hold, kernel_] := With[{function = testFunction[test]},
-    ParallelEvaluate[
-      Quiet @ Check[
-        Replace[
-          AbsoluteTiming[ReleaseHold[test]],
-          {time_, result_} :> If[result === $Failed || NestWhile[Head, result, !AtomQ[#] &] === function,
-            $Failed
-          ,
-            Max[time, 1.*^-6] (* AbsoluteTiming can return zero. *)
-          ]
+  (* Returns $Failed if the test fails, has messages, or is not evaluated, e.g., because the old code does not have a
+     function that it uses. In that case, the result starts with a symbol from the test. *)
+  timeTest[test_Hold, kernel_] := ParallelEvaluate[
+    Quiet @ Check[
+      Replace[
+        AbsoluteTiming[ReleaseHold[test]],
+        {time_, result_} :> If[FailureQ[result] || !FreeQ[test, NestWhile[Head, Head[result], !AtomQ[#] &]],
+          $Failed
+        ,
+          Max[time, 1.*^-6] (* AbsoluteTiming can return zero. *)
         ]
-      ,
-        $Failed
-      ],
-      kernel]
-  ];
+      ]
+    ,
+      $Failed
+    ],
+    kernel];
 
   (* With fewer rounds, confidence intervals are usually too wide to be useful. Smaller error probabilities also need
      more rounds, as otherwise they are exceeded if the noise is not exactly normally distributed. *)
@@ -394,18 +389,21 @@ Check[
         ];
 
         (* If only a few tests are left, repeat them more, so that most of the time is not spent launching kernels. This
-           averages more groups of $repetitions, instead of making them larger, which would change what is measured. *)
-        logTimePairs = AssociationMap[{} &, Keys[undecided]];
-        measuringStart = AbsoluteTime[];
-        While[MemberQ[logTimePairs, {}] || AbsoluteTime[] - measuringStart < launchTime,
-          Do[
-            MapIndexed[Function[{name, index},
-              stopIfInterrupted[];
-              showRoundProgress[StringTemplate["test `1` of `2`: `3`"][First[index], Length[undecided], name]];
-              AppendTo[logTimePairs[name], timePair[name, tests[name], kernels]];
-            ], Keys[undecided]],
-            $repetitions];
+           averages more groups of $repetitions, instead of making them larger, which would change what is measured. The
+           number of groups can't depend on the times in this round, as that would make fast groups more common. *)
+        groupCount = If[round == 1,
+          1
+        ,
+          Max[1, Ceiling[launchTime / ($repetitions * Total[undecided[[All, "Times"]], 2])]]
         ];
+        logTimePairs = AssociationMap[{} &, Keys[undecided]];
+        Do[
+          MapIndexed[Function[{name, index},
+            stopIfInterrupted[];
+            showRoundProgress[StringTemplate["test `1` of `2`: `3`"][First[index], Length[undecided], name]];
+            AppendTo[logTimePairs[name], timePair[name, tests[name], kernels]];
+          ], Keys[undecided]],
+          groupCount * $repetitions];
 
         KeyValueMap[Function[{name, pairs},
           If[MemberQ[pairs, $Failed],

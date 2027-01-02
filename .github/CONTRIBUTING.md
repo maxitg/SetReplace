@@ -293,8 +293,8 @@ Slower:
 Smaller targets take longer, up to about four times as long for half the target. You can press Ctrl-C (except on
 Windows) to stop early and see the results so far.
 
-There is about a 0.3% chance that any of the results is wrong, assuming that the noise is close to normally distributed.
-If you are in a hurry, `--error-probability 5%` (or `-ep 5%`) takes about a quarter less time.
+There is at most about a 0.3% chance that any of the results is wrong, if the noise is close to normally distributed. If
+you are in a hurry, `--error-probability 5%` (or `-ep 5%`) takes about a quarter less time.
 
 You can keep using the repository and the machine while it's running, but other activity can make it take longer.
 
