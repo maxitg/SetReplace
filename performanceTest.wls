@@ -139,7 +139,8 @@ Check[
         "."];
     ];
     tests = Catenate[loadTestFile[FileNameJoin[{$testsDirectory, # <> ".wl"}]] & /@ selectedNames];
-    If[!DuplicateFreeQ[Keys[tests]], fail["Several performance tests have the same name."]];
+    duplicateNames = Keys[Select[Counts[Keys[tests]], # > 1 &]];
+    If[duplicateNames =!= {}, fail["Several tests have the same name: ", StringRiffle[duplicateNames, ", "], "."]];
     Association[tests]
   ];
 
@@ -470,10 +471,10 @@ Check[
 
     KeyValueMap[printLine[#1, ": ", #2] &, commits];
     (* Changes in this script and the tests are used even if they are not committed. *)
-    uncommittedChanges = gitOutput[
-      "status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude)performanceTest.wls",
-      ":(exclude)PerformanceTests"];
-    If[MemberQ[commits, commitSHA["HEAD"]] && uncommittedChanges =!= "",
+    If[MemberQ[commits, commitSHA["HEAD"]] &&
+        gitOutput[
+          "status", "--porcelain", "--untracked-files=normal", "--", ".", ":(exclude)performanceTest.wls",
+          ":(exclude)PerformanceTests"] =!= "",
       printLine[$yellowColor, "Warning: uncommitted changes are not tested.", $endColor];
     ];
     printLine[""];
