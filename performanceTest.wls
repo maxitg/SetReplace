@@ -121,7 +121,7 @@ Check[
   $defaultTarget = "10%";
 
   (* The largest probability that any of the confidence intervals misses the actual change, if the noise is normally
-     distributed *)
+     distributed and independent between rounds *)
   $defaultErrorProbability = "0.3%";
 
   (* Times are for the fastest of this many runs. Other processes can only make tests slower, and the first run in a
@@ -255,15 +255,17 @@ Check[
   ];
 
   (* Returns $Failed if the test fails, has messages, or is not evaluated, e.g., because the old code does not have a
-     function that it uses. In that case, the result starts with a symbol from the test. *)
+     function that it uses. In that case, the result starts with this function. *)
   timeTest[test_Hold, kernel_] := ParallelEvaluate[
     Quiet @ Check[
       Replace[
         AbsoluteTiming[ReleaseHold[test]],
-        {time_, result_} :> If[FailureQ[result] || !FreeQ[test, NestWhile[Head, Head[result], !AtomQ[#] &]],
-          $Failed
-        ,
-          Max[time, 1.*^-6] (* AbsoluteTiming can return zero. *)
+        {time_, result_} :> With[{symbol = NestWhile[Head, Head[result], !AtomQ[#] &]},
+          If[FailureQ[result] || Context[symbol] === "SetReplace`" && !FreeQ[test, symbol],
+            $Failed
+          ,
+            Max[time, 1.*^-6] (* AbsoluteTiming can return zero. *)
+          ]
         ]
       ]
     ,
@@ -277,7 +279,7 @@ Check[
 
   (* Student's t confidence interval for a mean of count values. Tests stop when their interval is conclusive, and if
      every check used the entire error probability, one of them would eventually be wrong by chance. So, the k-th check
-     only uses 1 / (k (k + 1)) of it, which adds up to 1 for any number of checks. *)
+     only uses 1 / (k (k + 1)) of it, which adds up to at most 1 for any number of checks. *)
   confidenceInterval[count_, mean_, standardDeviation_, errorProbability_] :=
     mean + {-1, 1} * studentTQuantile[count, errorProbability] * standardDeviation / Sqrt[count];
 
@@ -312,9 +314,11 @@ Check[
     interval = intervalFor[count, mean];
 
     (* The estimate assumes that the standard deviation stays the same, and that the mean either does too, or approaches
-       zero, whichever is conclusive sooner. *)
+       zero, whichever is conclusive sooner. Quantiles are slow for very large numbers of rounds. *)
     rounds = count + 1;
-    While[undecidedQ[rounds, mean] && undecidedQ[rounds, mean * count / rounds], rounds = Ceiling[1.1 * rounds]];
+    While[rounds < 10^5 && undecidedQ[rounds, mean] && undecidedQ[rounds, mean * count / rounds],
+      rounds = Ceiling[1.1 * rounds];
+    ];
     <|
       "Conclusion" -> intervalConclusion[interval, margin],
       "Times" -> times,
@@ -363,9 +367,9 @@ Check[
       (* Building the library now keeps it out of launchTime. *)
       showStatus["Building libSetReplace"];
       launchKernels[Values[directories]];
-      stopIfInterrupted[];
 
       While[(undecided = selectConclusion[results, "Undecided"]) =!= <||>,
+        stopIfInterrupted[];
         round++;
         updateTerminalSize[];
         If[!$terminalQ, printLine["Round ", round, ", undecided tests: ", Length[undecided]]];
